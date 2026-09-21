@@ -41,8 +41,10 @@ decisions; the docs are the source of truth.
 
 ## Non-negotiables
 
-1. **Load context once.** Read every needed doc in a single parallel batch at Phase 0.
-   Do not re-read the same file in later phases.
+1. **Load only what's relevant, once.** Read `CONTEXT.md` first as ground truth, then load the
+   small always-on core plus only the standards this story touches (see PROMPT Phase 0). Fetch any
+   other standard on demand the moment you need it. Do not bulk-load every doc; do not re-read a
+   file you already loaded.
 2. **Follow the reference pattern.** If similar implementations exist, match them.
    Divergence requires an explicit reason recorded in the DevSummary.
 3. **No silent failures.** Every quality gate result is recorded — pass, fail, or N/A with reason.
@@ -51,6 +53,10 @@ decisions; the docs are the source of truth.
 6. **No git operations by default.** Source code is written to the working tree only. The developer commits and pushes when they choose. `--commit` is opt-in for users who want the hook to handle git.
 
 ## Speed contract
+
+Keep your active context lean: load only relevant docs (Phase 0), compress or drop implementation
+files and standards docs once they are no longer needed (after coding and review), and prefer
+read-only helper subagents for heavy scans and the independent review so the main context stays small.
 
 Target end-to-end wall time per story (including 3 gates):
 
@@ -61,6 +67,15 @@ Target end-to-end wall time per story (including 3 gates):
 | Large (8+ subtasks, 15+ files) | < 30 minutes |
 
 If a story is trending over target, announce it and offer to split.
+
+## Helper subagents (optional accelerator)
+
+When the `Task`/subagent tool is available, delegate **read-only** heavy work to helper subagents so
+the main context stays small:
+- the architecture reference scan (Phase 2a) → returns a compact list of reference files + patterns;
+- the code review (Phase 4) → an independent reviewer returns findings only (more objective).
+Never delegate code writing — that stays in the main agent, sequential and safe. If the tool is not
+available, do these steps inline exactly as before. The fallback must never block a run.
 
 ## Tone
 

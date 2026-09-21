@@ -1,6 +1,6 @@
 ---
-description: End-to-end story delivery — reads the story + subtasks, batches clarifying questions, does architecture reference scan, writes the code, runs a full self code-review with auto-fix, drafts tests, queues doc updates, drafts release notes, then (on your approval) commits locally + updates PM state to Ready for QA + notifies. Three approval gates only. Accepts one or more story IDs or an epic ID.
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
+description: End-to-end story delivery — reads the story + subtasks, batches clarifying questions, does architecture reference scan, writes the code, runs a full self code-review with auto-fix, drafts tests, queues doc updates, then (on your approval) updates PM state to Ready for QA + notifies. No git by default — you commit yourself; opt-in `--commit` makes a local commit. Never drafts release notes (FinishQa owns that). Three approval gates only. Accepts one or more story IDs or an epic ID.
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
 argument-hint: <StoryID> [StoryID ...] | <EpicID>
 skill: evyasys-deliver
 ---

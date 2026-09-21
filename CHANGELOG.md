@@ -10,6 +10,20 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [1.7.0] — 2026-09-21
+
+Improved `/evyasys:Deliver` reliability and reduced unnecessary workflow work.
+
+### Changed
+- **`skills/evyasys-deliver/hooks.js`** — added parsing for delimited artefact blocks,
+  while retaining compatibility with the previous JSON artefact format.
+- **`.ai/workflows/deliver/AGENT.md`**, **`.ai/workflows/deliver/PROMPT.md`**, and
+  **`.ai/workflows/deliver/CHECKLIST.md`** — aligned the delivery workflow with the
+  new artefact format and limited automatic code-fix passes to one iteration.
+- **`commands/Deliver.md`**, **`commands/command.json`**, and
+  **`skills/evyasys-deliver/SKILL.md`** — updated Deliver metadata and usage details
+  to match the current behaviour.
+
 ## [1.6.0] — 2026-08-12
 
 Refined `/evyasys:Deliver` after user feedback. The command now respects a clear

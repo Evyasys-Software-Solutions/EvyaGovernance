@@ -41,9 +41,38 @@ const contextDoc         = require('../../scripts/lib/context-doc');
  * the delimiter — the rest of the block is trusted but attributed to the
  * delimiter's ID so that PM updates and commits go to the right story.
  */
+/**
+ * Parse delimited artefact blocks (robust output format).
+ *
+ *   === EVYA_ARTEFACT: <storyId> :: <Name.md> ===
+ *   <plain markdown body>
+ *   === END_EVYA_ARTEFACT: <storyId> :: <Name.md> ===
+ *
+ * Returns { [storyId]: { [name]: body } }. Keeping artefact markdown OUT of the
+ * metadata JSON avoids fragile escaping and whole-run parse failures.
+ */
+function parseDelimitedArtefacts(text) {
+  const out     = {};
+  const startRe = /=== EVYA_ARTEFACT:\s*([\w-]+)\s*::\s*([^\n=]+?)\s*===/g;
+  let sm;
+  while ((sm = startRe.exec(text)) !== null) {
+    const storyId = sm[1];
+    const name    = sm[2].trim();
+    const after   = text.slice(sm.index + sm[0].length);
+    const endTag  = `=== END_EVYA_ARTEFACT: ${storyId} :: ${name} ===`;
+    const endIdx  = after.indexOf(endTag);
+    if (endIdx === -1) continue;
+    const body = after.slice(0, endIdx).replace(/^\n/, '').replace(/\n[ \t]*$/, '');
+    if (!out[storyId]) out[storyId] = {};
+    out[storyId][name] = body;
+  }
+  return out;
+}
+
 function parseArtefactBlocks(text) {
   const out    = [];
   const warnings = [];
+  const delimited = parseDelimitedArtefacts(text);
   const regex  = /<!--\s*EVYADELIVER:\s*([\w-]+)\s*([\s\S]*?)-->/g;
   let m;
   while ((m = regex.exec(text)) !== null) {
@@ -57,6 +86,13 @@ function parseArtefactBlocks(text) {
         );
       }
       parsed.storyId = delimiterId;
+      // Backward-compatible: prefer JSON `artefacts` when present (old format);
+      // otherwise attach the delimited artefact bodies for this story (new format).
+      const hasJsonArtefacts = parsed.artefacts && typeof parsed.artefacts === 'object'
+        && Object.keys(parsed.artefacts).length > 0;
+      if (!hasJsonArtefacts && delimited[delimiterId]) {
+        parsed.artefacts = delimited[delimiterId];
+      }
       out.push(parsed);
     } catch (err) {
       out.push({ storyId: delimiterId, _parseError: err.message });

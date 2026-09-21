@@ -1,14 +1,16 @@
 # Deliver Checklist
 
 ## Phase 0 — Batch load
-- [ ] Story `_UserStory.md` located and read (hard stop if missing)
+- [ ] `CONTEXT.md` read FIRST and treated as primary ground truth (fall back to core docs only if missing/stale)
+- [ ] Story `_UserStory.md` located and read (hard stop if missing); Impacted Areas flags noted
 - [ ] Subtasks read (warn but continue if missing)
 - [ ] All `.ai/rules/` and `.evyasys/rules/` loaded in one parallel batch
-- [ ] Universal quality-gate docs loaded (ARCHITECTURE, RULES, STANDARDS, PATTERNS, EXTENSION_PATTERNS, ERROR_HANDLING, LOCALISATION, DTO_STANDARDS, RBAC)
-- [ ] Domain docs loaded per Impacted Areas flags (Security / Frontend / API / DB / Performance)
-- [ ] Functional docs loaded if `.evyasys/docs/functional/` exists
-- [ ] Templates loaded (brainstorm, review, test plan, release notes)
-- [ ] Load time announced (target < 10s)
+- [ ] Always-on core loaded (ARCHITECTURE, RULES, STANDARDS, PATTERNS) + SECURITY + RBAC (always)
+- [ ] Only the RELEVANT standards loaded per Impacted Areas + file types touched (not the whole set)
+- [ ] Functional docs loaded ONLY for the module(s) this story touches (not the whole folder)
+- [ ] Templates loaded (brainstorm, review, test plan) — release-notes template NOT loaded (FinishQa owns it)
+- [ ] Any unexpectedly-needed standard is loaded on demand, not pre-loaded
+- [ ] Load count announced (only relevant docs; target < 10s)
 
 ## Phase 1 — Codebase probe + Gate 1
 - [ ] `git rev-parse --is-inside-work-tree` verified (hard stop if not a repo)
@@ -21,6 +23,7 @@
 
 ## Phase 2 — Architecture + Gate 2
 - [ ] Architecture reference scan located 2–3 similar implementations
+- [ ] Reference scan delegated to a read-only helper subagent when available (inline Grep/Glob fallback otherwise)
 - [ ] Reference files recorded for the DevSummary
 - [ ] Brainstorm contains max 3 options, each showing follow/deviate from reference
 - [ ] Recommendation stated with 1-sentence "why" and 1-sentence "top risk"
@@ -38,9 +41,11 @@
 - [ ] No git commands run (no `git add`, no `git commit`, no `git checkout`) — all changes remain in the working tree
 
 ## Phase 4 — Self review
-- [ ] Full ReviewDev criteria run against every changed file
-- [ ] Auto-fix attempted up to 2 iterations for Critical findings
-- [ ] `<id>_CodeReview.md` generated in memory with severity-graded findings
+- [ ] Review delegated to an independent reviewer subagent when available (inline self-review fallback otherwise)
+- [ ] Full ReviewDev criteria run once against every changed file
+- [ ] Auto-fix attempted at most 1 iteration for Critical findings; re-check only affected rows
+- [ ] Anti-hallucination fact-check run ONCE, scoped to changed files
+- [ ] `<id>_CodeReview.md` generated in memory — concise (only real findings/risks, no empty/N-A rows)
 - [ ] Verdict set: SUCCESS (0 Critical) / PARTIAL (0 Critical, some Important) / BLOCKED (Critical remains)
 
 ## Phase 5 — Test plan
@@ -48,7 +53,7 @@
 - [ ] ≥ 2 edge cases per major workflow branch
 - [ ] 1 regression check per file touched
 - [ ] Non-functional checks for Security/Performance/Accessibility/DB as flagged
-- [ ] `<id>_TestPlan.md` generated in memory (tests NOT executed here)
+- [ ] `<id>_TestPlan.md` generated in memory (tests NOT executed here) — concise, real cases, no boilerplate
 
 ## Phase 6 — Docs queue
 - [ ] Docs-to-update list built based on introduced patterns / schemas / permissions
@@ -56,6 +61,7 @@
 
 ## Phase 7 — DevSummary
 - [ ] DevSummary lists ACs met, files touched, tests added, manual QA hints, docs to update, assumptions, standards deviations
+- [ ] DevSummary is concise (short bullets/tables, not long prose)
 - [ ] ReleaseNotes NOT drafted here — FinishQa owns that artefact after QA sign-off
 
 ## Phase 8 — Gate 3

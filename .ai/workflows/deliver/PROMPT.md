@@ -55,35 +55,45 @@ presented as facts. No PM state change or notification without Gate 3 approval.
 
 ## Phase 0 — Batch load (parallel — do this in ONE message with many Read calls)
 
-**Target time: under 10 seconds. Load everything you need for the entire run in one shot.**
+**Target time: under 10 seconds. Load only what THIS story needs — relevance, not volume.**
 
-Load all of the following in a single parallel batch:
+Load the following in a single parallel batch. The guiding rule is **relevance, not volume** —
+read the small always-on core, then only the standards this story actually touches. If you later
+discover you need a standard you did not load, load it on demand at that moment.
 
 0. **`.evyasys/CONTEXT.md`** — the always-loaded project summary (small, ~50 lines).
-   This is the fastest path to accurate ground truth about the codebase. Read it FIRST.
-   If it does not exist, note it and continue — the individual docs below still give you
-   full coverage.
-1. **Story** — `.evyasys/board/**/<id>/<id>_UserStory.md` (via Glob to locate the folder)
+   **Read it FIRST and treat it as your primary ground truth** about the stack, architecture,
+   approved patterns, permission model, and recent stories. It is regenerated after every
+   Deliver / TrainDocs run, so when it is present, trust it and do NOT bulk-load every doc.
+   If it is missing or clearly stale, fall back to loading the core docs in step 5.
+1. **Story** — `.evyasys/board/**/<id>/<id>_UserStory.md` (via Glob to locate the folder).
+   Read its **Impacted Areas** flags — they decide which standards you load in steps 5–6.
 2. **Subtasks** — `.evyasys/board/**/<id>/subtasks/<id>_Subtasks.md`
 3. **Existing artefacts** — `<id>_TechBrainstorm.md`, `<id>_DevSummary.md`, `<id>_CodeReview*.md`,
    `<id>_TestPlan.md` (if they exist — used to detect resume vs. fresh start)
 4. **Project rules** — `.ai/rules/*.md` + `.evyasys/rules/*.md` (project rules override plugin rules)
-5. **Universal quality gate docs** — `.evyasys/docs/ARCHITECTURE.md`, `RULES.md`, `STANDARDS.md`,
-   `PATTERNS.md`, `EXTENSION_PATTERNS.md`, `ERROR_HANDLING.md`, `LOCALISATION.md`, `DTO_STANDARDS.md`,
-   `RBAC.md`
-6. **Domain-specific docs** — read the story's **Impacted Areas** flags before loading. Load:
-   - Security flag → `SECURITY.md`, `RBAC.md`
+5. **Always-on core standards (small — load every run)** — `.evyasys/docs/ARCHITECTURE.md`,
+   `RULES.md`, `STANDARDS.md`, `PATTERNS.md`, and **always** `SECURITY.md` + `RBAC.md`
+   (security and permissions are never skipped — cheap insurance regardless of story size).
+6. **Relevant standards — load ONLY what this story touches** (decide from the Impacted Areas
+   flags in step 1 AND the file types you will actually change):
+   - Extends a base class / shared wrapper → `EXTENSION_PATTERNS.md`
+   - Has error paths / logging → `ERROR_HANDLING.md`
+   - Has user-facing strings / enums → `LOCALISATION.md`
+   - API flag or request/response boundary → `API_STANDARDS.md`, `DTO_STANDARDS.md`
    - Frontend flag → `FRONTEND.md`, `DESIGN_SYSTEM.md`, `UI_UX_STANDARDS.md`,
      `fe/STYLING_MICRO_STANDARDS.md`, `fe/ACCESSIBILITY.md`, `fe/VISUAL_QUALITY.md`, `ADMINLTE.md`
-   - API flag → `API_STANDARDS.md`, `DTO_STANDARDS.md`
    - DB flag → `DB_STANDARDS.md`
    - Performance flag → `PERFORMANCE.md`
-7. **Functional docs** — `.evyasys/docs/functional/*.md` if the directory exists (for RAG-quality
-   business context)
+   Do **not** load a book for an area the story does not touch. If a probe or the coding itself
+   later shows the story touches an unexpected area, load that book at that moment (on demand).
+7. **Functional docs — only the module(s) this story touches** — from `.evyasys/docs/functional/`,
+   load just the file(s) matching the story's module(s). Do not bulk-load the whole folder.
 8. **Templates** — `<plugin-ai>/workflows/start-dev/BRAINSTORM_TEMPLATE.md`,
    `<plugin-ai>/workflows/review-dev/REVIEW_TEMPLATE.md`,
-   `<plugin-ai>/workflows/start-qa/TEST_PLAN_TEMPLATE.md`,
-   `<plugin-ai>/workflows/finish-qa/RELEASE_NOTES_TEMPLATE.md`
+   `<plugin-ai>/workflows/start-qa/TEST_PLAN_TEMPLATE.md`
+   (Do **not** load `finish-qa/RELEASE_NOTES_TEMPLATE.md` — Deliver never drafts release notes;
+   `/evyasys:FinishQa` owns that artefact.)
 
 If any critical doc is missing:
 - No `.evyasys/docs/` at all → stop: "Run `/evyasys:TrainDocs` first — Deliver depends on quality-gate docs."
@@ -101,7 +111,7 @@ If any critical doc is missing:
   to In Progress→Ready for QA. Confirm you want to redo it."
 
 After loading, announce (one line per story):
-> `📋 EVYA-XXXX — <title>. Impacted: Security · Frontend · API. Loaded 18 standards docs, 3 templates.`
+> `📋 EVYA-XXXX — <title>. Impacted: Security · Frontend · API. Loaded N relevant standards docs (only what this story touches), M templates.`
 
 ---
 
@@ -115,8 +125,11 @@ Run in parallel with the ambiguity analysis below:
   "Deliver requires a git repository — it commits changes locally at Gate 3."
 - **Diff base** — determine the base branch (default `main`). Verify with `git remote show origin`.
 - **Feature branch** — check `git branch --list "feature/<id>-*"`. If missing, plan to create it.
-- **Codebase scan** — either `python scripts/repo_scan.py --story <id>` (if Python available)
-  or a manual Glob/Grep of the layers the story touches.
+- **Codebase scan** — reuse the repo summary already loaded at session start (available in your
+  context and in `CONTEXT.md`) for the overview — do NOT re-scan the whole repo. Only run a
+  **story-specific** probe when you actually need it: `python scripts/repo_scan.py --story <id>`
+  (if Python available) or a targeted Glob/Grep of just the layers this story touches. Prefer
+  delegating this probe to a read-only helper subagent when available (see Phase 2a).
 
 ### 1b. Ambiguity analysis + batched clarifying questions
 
@@ -156,7 +169,10 @@ apply the most standards-compliant default and record it as an assumption in the
 ### 2a. Architecture reference scan
 
 From the story's feature type (CRUD / API endpoint / job / UI page / auth), find 2–3 existing
-similar implementations using Grep/Glob. Extract:
+similar implementations. **Prefer delegating this to a read-only helper subagent** (via the `Task`
+tool) so the heavy file reading happens in a separate context and only a compact summary returns
+to you — this keeps the main run fast. If the `Task`/subagent tool is not available, fall back to
+doing it inline with Grep/Glob (unchanged behaviour). Either way, extract:
 
 - Parent class / structural pattern
 - Error-handling style
@@ -246,7 +262,10 @@ Apply every standard from the loaded docs:
 | All required states | fe/VISUAL_QUALITY.md — hover, focus-visible, disabled, loading, error, empty |
 | Motion safety | fe/VISUAL_QUALITY.md — `prefers-reduced-motion` overrides |
 
-Use context compression on already-read implementation files if `headroom_compress` is available.
+**Speed:** if context compression (`headroom_compress`) is available, compress each implementation
+file after you finish editing it — you rarely need its full text again this run, and this keeps
+every later step fast. If compression is unavailable, do not re-read files you have already
+changed; work from your change plan.
 
 Announce progress **once per file** with a brief status:
 > `[3/8] src/services/UserService.js — 45 lines, follows BaseService pattern`
@@ -263,6 +282,11 @@ the branch + commit for you after Gate 3 approval. You still do not run git your
 ---
 
 ## Phase 4 — Self code review (autonomous)
+
+**Prefer an independent reviewer subagent** (via the `Task` tool): hand it the list of changed files
+and the review criteria below, and have it return findings only. A separate reviewer is more
+objective than reviewing your own work, and it keeps the main context small. If the `Task`/subagent
+tool is not available, run the review inline yourself (unchanged behaviour).
 
 Run the full `ReviewDev` criteria against the changes:
 
@@ -285,24 +309,24 @@ Run the full `ReviewDev` criteria against the changes:
 | Architecture consistency with references | Phase 2a scan | Important |
 | UI consistency with existing pages | Phase 2a scan (frontend only) | Important |
 
-### Auto-fix loop (max 2 iterations — hard cap)
+### Auto-fix loop (max 1 iteration — hard cap)
 
 If Critical issues are found on the first pass:
 1. Fix them autonomously using Edit/Write.
-2. **Re-run the FULL table above** — not just the previously-failed rows.
-   A fix can regress an unrelated check.
-3. If Critical issues remain → apply one more fix iteration and re-run the full table.
-4. After **exactly 2 auto-fix iterations**, if any Critical issue remains, stop the loop
-   and escalate the specific unresolved findings to Gate 3 as a **BLOCKED** verdict.
+2. **Re-check only the failed rows plus any row a fix could directly affect** — not the full
+   table. The initial pass already cleared everything else; a targeted re-check is enough and far
+   faster.
+3. After **1 auto-fix iteration**, if any Critical issue remains, stop the loop and escalate the
+   specific unresolved findings to Gate 3 as a **BLOCKED** verdict. Do not loop further.
 
 If only Important issues remain → record them in `<id>_CodeReview.md` and continue.
 The verdict is `PARTIAL` when 0 Critical + ≥1 Important remain; `SUCCESS` when both are 0.
 
-### Anti-hallucination fact-check (run before finalising the verdict)
+### Anti-hallucination fact-check (run ONCE, after any auto-fix, before finalising the verdict)
 
 Every "cite specific file:line" or "follows pattern X" claim in the CodeReview must be
-fact-checked against the actual code. Do this by invoking the plugin's verifier CLI in
-one Bash call per batch of claims:
+fact-checked against the actual code — scoped to the files you changed this run. Do this ONCE,
+in a single Bash call that batches all claims (not once per iteration):
 
 ```bash
 # Write your claims to a temp file, then batch-check them
@@ -339,11 +363,18 @@ Set-Content -Path $env:TEMP\evya-claims.json -Value $claims
 node "$EVYA_AI\..\scripts\lib\verifier.js" batch "$env:TEMP\evya-claims.json"
 ```
 
-Generate `<id>_CodeReview.md` with the standard REVIEW_TEMPLATE structure.
+Generate `<id>_CodeReview.md` following the REVIEW_TEMPLATE structure, but **keep it concise** —
+include only rows that have a real finding or a genuine risk; omit empty/N-A rows and boilerplate.
+Findings over filler.
 
 ---
 
 ## Phase 5 — Test plan
+
+**Context release (speed):** the code is written and reviewed — you no longer need the full
+standards docs. If context compression (`headroom_compress`) is available, compress the standards
+docs and already-read implementation files now; otherwise simply work from your notes and do NOT
+re-read them. Keep only the story ACs, the test template, and your change list active.
 
 Generate the test plan based on the ACs and Impacted Areas. Follow `TEST_PLAN_TEMPLATE.md`:
 
@@ -352,6 +383,7 @@ Generate the test plan based on the ACs and Impacted Areas. Follow `TEST_PLAN_TE
 - 1 regression check per file touched
 - Non-functional checks based on Impacted Areas flags
 
+**Keep it concise** — write the actual cases; omit template boilerplate and sections that do not apply.
 **Do not run the tests here.** The developer/CI does that. Save `<id>_TestPlan.md`.
 
 ---
@@ -378,6 +410,7 @@ in the DevSummary "Docs to update" section.
 
 - Fill `<id>_DevSummary.md`: ACs met, files touched, tests added, manual QA hints, docs to update,
   standards deviations (with justification), assumptions from Gate 1 defaults.
+- **Keep it concise** — short bullets and small tables, not long prose. Substance over length.
 - Held in memory until Gate 3 passes.
 
 > **Release notes are NOT drafted here.** `/evyasys:FinishQa` produces `_ReleaseNotes.md`
@@ -504,13 +537,15 @@ For each story, emit **one** artefact block. After all stories, emit **one** bat
 
 ### Per-story artefact block
 
-**Format rules — the hook uses strict JSON parsing:**
-- Emit exactly one block per story. The delimiter storyId (after `EVYADELIVER:`) is authoritative;
-  if the JSON body has a different `storyId`, the hook logs a warning and uses the delimiter.
-- The JSON must be **valid JSON only** — no comments (`//`, `/* */`), no trailing commas,
-  no single quotes. Verify with `JSON.parse` mentally before emitting.
+Emit **two things per story**: (1) a small `<!-- EVYADELIVER: ... -->` metadata comment with compact
+JSON only (no artefact bodies — so it always parses), then (2) the four artefact bodies as delimited
+blocks outside the comment (plain markdown, no escaping). Format rules:
+- Emit exactly one metadata block per story. The delimiter storyId (after `EVYADELIVER:`) is
+  authoritative; if the JSON `storyId` differs, the hook logs a warning and uses the delimiter.
+- The metadata JSON must be **valid JSON only** — no comments, no trailing commas, no single quotes.
 - Escape special characters in string values (`\n` for newlines inside `commitMessage`, `\"` for quotes).
-- Every markdown body in `artefacts` is a full document (headings, sections, all filled).
+- Do **not** put artefact markdown inside the JSON — emit each artefact as a delimited block (below);
+  inside a delimited block write plain markdown (headings, sections, all filled).
 - File paths in `filesChanged[].path` must be **relative to the repo root** and must NOT contain
   `..`, glob characters (`* ? [ ]`), or absolute prefixes — the hook rejects unsafe paths.
 
@@ -525,12 +560,7 @@ For each story, emit **one** artefact block. After all stories, emit **one** bat
     { "path": "src/services/UserService.js", "status": "added" },
     { "path": "src/controllers/UserController.js", "status": "modified" }
   ],
-  "artefacts": {
-    "TechBrainstorm.md": "<full body>",
-    "DevSummary.md":     "<full body>",
-    "CodeReview.md":     "<full body>",
-    "TestPlan.md":       "<full body>"
-  },
+  "artefactsFormat": "delimited",
   "docsToUpdate":  ["PATTERNS.md", "API_STANDARDS.md"],
   "qualityGates":  { "ac": "PASS", "arch": "PASS", "security": "PASS", "a11y": "N/A", "standards": "PASS", "verifier": "PASS" },
   "assumptions":   ["Q3 answered 'your call' — chose (b) event-driven per PATTERNS.md"],
@@ -540,10 +570,31 @@ For each story, emit **one** artefact block. After all stories, emit **one** bat
 -->
 ```
 
+Then emit the four artefact bodies as delimited blocks (plain markdown inside; the `Name.md` in the
+start and end lines must match exactly):
+```
+=== EVYA_ARTEFACT: EVYA-XXXX :: TechBrainstorm.md ===
+<full markdown body>
+=== END_EVYA_ARTEFACT: EVYA-XXXX :: TechBrainstorm.md ===
+
+=== EVYA_ARTEFACT: EVYA-XXXX :: DevSummary.md ===
+<full markdown body>
+=== END_EVYA_ARTEFACT: EVYA-XXXX :: DevSummary.md ===
+
+=== EVYA_ARTEFACT: EVYA-XXXX :: CodeReview.md ===
+<full markdown body>
+=== END_EVYA_ARTEFACT: EVYA-XXXX :: CodeReview.md ===
+
+=== EVYA_ARTEFACT: EVYA-XXXX :: TestPlan.md ===
+<full markdown body>
+=== END_EVYA_ARTEFACT: EVYA-XXXX :: TestPlan.md ===
+```
+
 - `verdict`: `"SUCCESS"` | `"PARTIAL"` (Important findings remain — user still approved) | `"BLOCKED"` (aborted).
 - `filesChanged`: always emit — used for traceability and for the summary counts, even without `--commit`.
 - `filesChanged.status`: `"added"` | `"modified"` | `"deleted"`.
-- `artefacts`: exactly 4 files (TechBrainstorm, DevSummary, CodeReview, TestPlan). **Never `ReleaseNotes.md`** — FinishQa owns that artefact.
+- `artefactsFormat`: `"delimited"` — the four artefact bodies follow as delimited blocks (above).
+- Artefact blocks: exactly 4 (TechBrainstorm, DevSummary, CodeReview, TestPlan). **Never `ReleaseNotes.md`** — FinishQa owns that artefact. Prefer this delimited form; the hook also still accepts an `"artefacts": {}` object inside the JSON (older format).
 - `docsToUpdate`: list of doc filenames flagged; the hook records them in traceability.
 - `qualityGates.verifier`: PASS only when the anti-hallucination fact-check batch returned all-pass. Never fake this.
 
