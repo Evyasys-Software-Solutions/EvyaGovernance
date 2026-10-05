@@ -8,13 +8,37 @@
  *   node azure_devops.js create-subtasks --story <EVYA-id> --file <path> [--story-ado-id <num>]
  *   node azure_devops.js set-state       --id <EVYA-id> --state <State>
  *   node azure_devops.js get-work-item   --id <EVYA-id>
+ *
+ * Plan-oriented API (used by /evyasys:Plan via lib/pm-adapter + lib/plan-sync):
+ *   listBoard, findByEvyaIds, upsertWorkItem, linkDependency, addComment —
+ *   idempotent: every item carries an `evya:<ID>` tag so a re-run updates the
+ *   existing work item instead of creating a duplicate. Each accepts an
+ *   already-loaded `cfg` to avoid re-reading config per call.
  */
 const fs = require('fs');
 const path = require('path');
 const { loadConfig } = require('../lib/config');
 const { markdownToHtml } = require('../lib/markdown-to-html');
+const { parseRetryAfter, isFatalNetworkError } = require('../lib/http-retry');
+
+const ADO_TAG_PREFIX    = 'evya:';
+const TAG_SEPARATOR     = '; ';
+const BATCH_SIZE        = 200;
+const TAG_QUERY_CHUNK   = 40;
+const MAX_ATTEMPTS      = 3;
+const BASE_DELAY_MS     = 500;
+const RETRYABLE_STATUS  = new Set([408, 429, 500, 502, 503, 504]);
+const RATE_LIMIT_STATUS = new Set([429]);
+const JSON_PATCH        = 'application/json-patch+json';
+const JSON_BODY         = 'application/json';
+const BOARD_FIELDS      = ['System.Id', 'System.Title', 'System.State', 'System.WorkItemType', 'System.Tags', 'System.Parent'];
+const HIERARCHY_PARENT  = 'System.LinkTypes.Hierarchy-Reverse';
+const DEPENDENCY_PRED   = 'System.LinkTypes.Dependency-Reverse';
+const AC_FIELD          = 'Microsoft.VSTS.Common.AcceptanceCriteria';
 
 function authHeader(pat) { return 'Basic ' + Buffer.from(':' + pat).toString('base64'); }
+
+function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
 function adoUrl(cfg, suffix) {
   return `https://dev.azure.com/${encodeURIComponent(cfg.azure.org)}/${encodeURIComponent(cfg.azure.project)}/_apis/wit/${suffix}`;
@@ -24,7 +48,12 @@ function witTypeUrl(type) {
   return `workitems/$${encodeURIComponent(type)}?api-version=7.1`;
 }
 
-async function adoFetch(cfg, suffix, { method = 'GET', body } = {}) {
+/**
+ * `safe` marks a call that can be repeated without side effects (reads, field
+ * replacement). Safe calls retry on 408/429/5xx; unsafe ones (creates) retry
+ * only on 429, where ADO guarantees the request was not processed.
+ */
+async function adoFetch(cfg, suffix, { method = 'GET', body, contentType = JSON_PATCH, safe = method === 'GET' } = {}) {
   const url = adoUrl(cfg, suffix);
   if (cfg.dryRun) {
     console.log(`[evyasys:dry-run] ADO ${method} ${url}`);
@@ -37,18 +66,34 @@ async function adoFetch(cfg, suffix, { method = 'GET', body } = {}) {
   if (!cfg.azure.pat) {
     throw new Error('No PAT available. Run scripts/login.sh (macOS/Linux) or scripts/setup.ps1 (Windows) once.');
   }
-  const fetchFn = typeof fetch !== 'undefined' ? fetch : require('node-fetch');
-  const res = await fetchFn(url, {
-    method,
-    headers: {
-      'Authorization': authHeader(cfg.azure.pat),
-      'Content-Type': 'application/json-patch+json',
-      'Accept': 'application/json',
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(`ADO ${method} ${url} failed: ${res.status} ${await res.text()}`);
-  return res.json();
+  const fetchFn   = typeof fetch !== 'undefined' ? fetch : require('node-fetch');
+  const retryable = safe ? RETRYABLE_STATUS : RATE_LIMIT_STATUS;
+
+  for (let attempt = 1; ; attempt++) {
+    let res;
+    try {
+      res = await fetchFn(url, {
+        method,
+        headers: {
+          'Authorization': authHeader(cfg.azure.pat),
+          'Content-Type': contentType,
+          'Accept': 'application/json',
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      if (!safe || isFatalNetworkError(err) || attempt >= MAX_ATTEMPTS) throw err;
+      await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
+      continue;
+    }
+    if (res.ok) return res.json();
+    if (!retryable.has(res.status) || attempt >= MAX_ATTEMPTS) {
+      const error  = new Error(`ADO ${method} ${url} failed: ${res.status} ${await res.text()}`);
+      error.status = res.status;
+      throw error;
+    }
+    await sleep(parseRetryAfter(res.headers.get('retry-after')) ?? BASE_DELAY_MS * 2 ** (attempt - 1));
+  }
 }
 
 /**
@@ -97,17 +142,15 @@ async function linkToParent(cfg, childAdoId, parentAdoId) {
     console.warn(`[evyasys] Invalid parent ADO ID "${parentAdoId}" — skipping hierarchy link.`);
     return;
   }
-  const parentUrl = adoUrl(cfg, `workitems/${numericParent}`);
-  const patch = [{
+  return adoFetch(cfg, `workitems/${childAdoId}?api-version=7.1`, { method: 'PATCH', body: [relationOp(cfg, HIERARCHY_PARENT, numericParent)] });
+}
+
+function relationOp(cfg, rel, targetAdoId) {
+  return {
     op: 'add',
     path: '/relations/-',
-    value: {
-      rel: 'System.LinkTypes.Hierarchy-Reverse',
-      url: parentUrl,
-      attributes: { comment: 'Linked by Evyasys' },
-    },
-  }];
-  return adoFetch(cfg, `workitems/${childAdoId}?api-version=7.1`, { method: 'PATCH', body: patch });
+    value: { rel, url: adoUrl(cfg, `workitems/${targetAdoId}`), attributes: { comment: 'Linked by Evyasys' } },
+  };
 }
 
 /**
@@ -125,7 +168,7 @@ async function findEpic({ epicId }) {
     query: `SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = '${safeType}' AND [System.Title] = '${safeEpicId}' AND [System.TeamProject] = '${safeProject}'`,
   };
   try {
-    const result = await adoFetch(cfg, 'wiql?api-version=7.1', { method: 'POST', body: wiql });
+    const result = await adoFetch(cfg, 'wiql?api-version=7.1', { method: 'POST', body: wiql, contentType: JSON_BODY, safe: true });
     if (result && result.workItems && result.workItems.length > 0) {
       return result.workItems[0].id;
     }
@@ -258,6 +301,232 @@ async function getWorkItem({ storyId }) {
   return adoFetch(cfg, `workitems/${numericId}?api-version=7.1`, { method: 'GET' });
 }
 
+// ── Plan-oriented API ─────────────────────────────────────────────────────────
+
+function parseTags(raw) {
+  return String(raw || '').split(';').map(t => t.trim()).filter(Boolean);
+}
+
+function mergeTags(existing, additions) {
+  const seen = new Set(existing.map(t => t.toLowerCase()));
+  return [...existing, ...additions.filter(t => !seen.has(t.toLowerCase()))];
+}
+
+function toBoardItem(item) {
+  const f    = item.fields || {};
+  const tags = parseTags(f['System.Tags']);
+  const tag  = tags.find(t => t.startsWith(ADO_TAG_PREFIX));
+  return {
+    adoId:    item.id,
+    type:     f['System.WorkItemType'],
+    title:    f['System.Title'],
+    state:    f['System.State'],
+    parentId: f['System.Parent'] ?? null,
+    tags,
+    evyaId:   tag ? tag.slice(ADO_TAG_PREFIX.length) : null,
+  };
+}
+
+async function fetchItems(cfg, ids) {
+  const items = [];
+  for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+    const res = await adoFetch(cfg, 'workitemsbatch?api-version=7.1', {
+      method: 'POST', contentType: JSON_BODY, safe: true,
+      body: { ids: ids.slice(i, i + BATCH_SIZE), fields: BOARD_FIELDS },
+    });
+    items.push(...(res.value || []).map(toBoardItem));
+  }
+  return items;
+}
+
+async function runWiql(cfg, query) {
+  const res = await adoFetch(cfg, 'wiql?api-version=7.1', { method: 'POST', contentType: JSON_BODY, safe: true, body: { query } });
+  return (res.workItems || []).map(w => w.id);
+}
+
+/**
+ * Read the board in one WIQL query + ceil(n/200) batch fetches.
+ * Epics and stories by default; pass includeTasks for the full tree.
+ */
+async function listBoard({ cfg: given, includeTasks = false } = {}) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  const types = [cfg.workItemTypes.epic, cfg.workItemTypes.story, ...(includeTasks ? [cfg.workItemTypes.task] : [])];
+  const list  = types.map(t => `'${t.replace(/'/g, "''")}'`).join(', ');
+  const ids   = await runWiql(cfg,
+    `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.WorkItemType] IN (${list}) AND [System.State] <> 'Removed' ORDER BY [System.Id]`);
+  return fetchItems(cfg, ids);
+}
+
+/**
+ * Fetch board items (tags, parent, state) for known ADO IDs in ceil(n/200) requests.
+ */
+async function getItems({ cfg: given, ids }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  return ids.length > 0 ? fetchItems(cfg, ids) : [];
+}
+
+/**
+ * Resolve Evyasys IDs to work items by their `evya:<ID>` tag, a chunk at a time.
+ * Returns { found: { evyaId: adoId }, items: { evyaId: boardItem }, duplicates: { evyaId: [adoId, ...] } };
+ * on duplicates the oldest work item wins. The items carry tags/parent/title so callers
+ * need no follow-up read.
+ */
+async function findByEvyaIds({ cfg: given, evyaIds }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  const wanted = new Set(evyaIds);
+  const hits   = {};
+  for (let i = 0; i < evyaIds.length; i += TAG_QUERY_CHUNK) {
+    const clause = evyaIds.slice(i, i + TAG_QUERY_CHUNK)
+      .map(id => `[System.Tags] CONTAINS '${ADO_TAG_PREFIX}${id.replace(/'/g, "''")}'`).join(' OR ');
+    const ids = await runWiql(cfg, `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] <> 'Removed' AND (${clause})`);
+    for (const item of await fetchItems(cfg, ids)) {
+      if (item.evyaId && wanted.has(item.evyaId)) (hits[item.evyaId] = hits[item.evyaId] || []).push(item);
+    }
+  }
+  const found = {}, items = {}, duplicates = {};
+  for (const [id, list] of Object.entries(hits)) {
+    list.sort((a, b) => a.adoId - b.adoId);
+    found[id] = list[0].adoId;
+    items[id] = list[0];
+    if (list.length > 1) duplicates[id] = list.map(x => x.adoId);
+  }
+  return { found, items, duplicates };
+}
+
+/**
+ * Translate process-neutral values into Azure DevOps field reference names. They are optional
+ * because the field set depends on the process template (Agile, Scrum, Basic, CMMI).
+ */
+function semanticFields({ storyPoints, acceptanceHtml, estimateHours, activity } = {}) {
+  const fields = {};
+  if (storyPoints !== undefined)    fields['Microsoft.VSTS.Scheduling.StoryPoints'] = storyPoints;
+  if (acceptanceHtml !== undefined) fields[AC_FIELD] = acceptanceHtml;
+  if (estimateHours !== undefined) {
+    fields['Microsoft.VSTS.Scheduling.OriginalEstimate'] = estimateHours;
+    fields['Microsoft.VSTS.Scheduling.RemainingWork']    = estimateHours;
+  }
+  if (activity !== undefined)       fields['Microsoft.VSTS.Common.Activity'] = activity;
+  return fields;
+}
+
+/**
+ * Create or update one work item, keyed by its Evyasys ID.
+ *   adoId absent  → create, with the parent link inside the same request.
+ *   adoId present → replace the supplied fields, merge tags (existing tags kept) and
+ *                   re-parent when `parentAdoId` differs from `currentParentId`.
+ * Pass `currentTags` / `currentParentId` (from a prior batch read) to avoid a per-item GET.
+ * `semantic` ({ storyPoints, acceptanceHtml, estimateHours, activity }) is mapped to this tool's fields; if the
+ * Acceptance Criteria field is refused, the criteria are folded into the description so they are never lost.
+ * `optionalFields` are process-dependent (Activity, StoryPoints on non-Agile templates…);
+ * if ADO rejects some with a 400, only the fields it names are dropped (all of them if it
+ * names none) and the dropped names are returned in `degraded`.
+ * Returns { id, created, degraded }.
+ */
+async function upsertWorkItem(params) {
+  const cfg = params.cfg || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+
+  const { type, evyaId, adoId, title, descriptionMd, currentTags, currentParentId } = params;
+  const parentAdoId = params.parentAdoId == null ? null : Number(params.parentAdoId);
+  const required = { ...(params.fields || {}) };
+  let   optional = { ...(params.optionalFields || {}), ...semanticFields(params.semantic) };
+  if (title !== undefined)         required['System.Title']       = title;
+  if (descriptionMd !== undefined) required['System.Description'] = markdownToHtml(stripWorkflowMeta(descriptionMd));
+  const newTags = [`${ADO_TAG_PREFIX}${evyaId}`, ...(params.tags || [])];
+
+  const toPatch = (fields) => Object.entries(fields).map(([name, value]) => ({ op: 'add', path: `/fields/${name}`, value }));
+  const write = async (patchFor, request) => {
+    const degraded = [];
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return { res: await request(patchFor({ ...required, ...optional })), degraded };
+      } catch (e) {
+        const keys = Object.keys(optional);
+        if (e.status !== 400 || keys.length === 0 || attempt >= MAX_ATTEMPTS) throw e;
+        const named = keys.filter(k => new RegExp(`\\b${k.split('.').pop()}\\b`, 'i').test(e.message));
+        const drop  = named.length > 0 ? named : keys;
+        degraded.push(...drop);
+        optional = Object.fromEntries(keys.filter(k => !drop.includes(k)).map(k => [k, optional[k]]));
+      }
+    }
+  };
+
+  if (!adoId) {
+    const tagged = { 'System.Tags': newTags.join(TAG_SEPARATOR) };
+    const patchFor = (fields) => {
+      const ops = toPatch({ ...fields, ...tagged });
+      if (parentAdoId) ops.push(relationOp(cfg, HIERARCHY_PARENT, parentAdoId));
+      return ops;
+    };
+    const { res, degraded } = await write(patchFor, body => adoFetch(cfg, witTypeUrl(type), { method: 'POST', body }));
+    await foldAcceptance(res.id, degraded);
+    return { id: res.id, created: true, degraded };
+  }
+
+  // The field was refused: keep the criteria visible inside the description instead of dropping them.
+  async function foldAcceptance(id, degraded) {
+    const html = params.semantic && params.semantic.acceptanceHtml;
+    if (!html || !degraded.includes(AC_FIELD)) return;
+    const body = [{ op: 'add', path: '/fields/System.Description', value: `${required['System.Description'] || ''}<h2>Acceptance Criteria</h2>${html}` }];
+    await adoFetch(cfg, `workitems/${id}?api-version=7.1`, { method: 'PATCH', body, safe: true });
+  }
+
+  const parentKnown = currentParentId !== undefined;
+  const parentOk    = !parentAdoId || (parentKnown && Number(currentParentId) === parentAdoId);
+  const hasNoParent = parentKnown && currentParentId === null;
+  const needRelations = !parentOk && !hasNoParent;
+
+  let existing = currentTags;
+  let relations = [];
+  if (!existing || needRelations) {
+    const current = await adoFetch(cfg, `workitems/${adoId}?$expand=relations&api-version=7.1`);
+    existing  = parseTags(current.fields['System.Tags']);
+    relations = current.relations || [];
+  }
+
+  const extraOps = [];
+  if (!parentOk) {
+    const at = relations.findIndex(r => r.rel === HIERARCHY_PARENT);
+    if (at >= 0) extraOps.push({ op: 'remove', path: `/relations/${at}` });
+    extraOps.push(relationOp(cfg, HIERARCHY_PARENT, parentAdoId));
+  }
+
+  const tagged   = { 'System.Tags': mergeTags(existing, newTags).join(TAG_SEPARATOR) };
+  const patchFor = (fields) => [...toPatch({ ...fields, ...tagged }), ...extraOps];
+  const { res, degraded } = await write(patchFor, body =>
+    adoFetch(cfg, `workitems/${adoId}?api-version=7.1`, { method: 'PATCH', body, safe: extraOps.length === 0 }));
+  await foldAcceptance(res.id, degraded);
+  return { id: res.id, created: false, degraded };
+}
+
+/**
+ * Make `predecessorAdoId` a predecessor of `successorAdoId` (Dependency link).
+ * An already-existing link is treated as success, so re-runs stay idempotent.
+ */
+async function linkDependency({ cfg: given, successorAdoId, predecessorAdoId }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  try {
+    await adoFetch(cfg, `workitems/${successorAdoId}?api-version=7.1`, {
+      method: 'PATCH', body: [relationOp(cfg, DEPENDENCY_PRED, predecessorAdoId)],
+    });
+  } catch (e) {
+    if (!/already exists/i.test(e.message)) throw e;
+  }
+  return { linked: true };
+}
+
+async function addComment({ cfg: given, adoId, text }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  return adoFetch(cfg, `workItems/${adoId}/comments?api-version=7.1-preview.4`, {
+    method: 'POST', contentType: JSON_BODY, body: { text: markdownToHtml(text) },
+  });
+}
+
 // CLI
 function parseArgs(argv) {
   const out = { _: [] };
@@ -283,4 +552,7 @@ if (require.main === module) {
             .catch((e) => { console.error(e); process.exit(1); });
 }
 
-module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, getWorkItem, createBug };
+module.exports = {
+  findEpic, createEpic, createStory, createSubtasks, setState, getWorkItem, createBug,
+  listBoard, getItems, findByEvyaIds, upsertWorkItem, linkDependency, addComment,
+};

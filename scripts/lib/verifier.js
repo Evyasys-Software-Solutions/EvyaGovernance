@@ -27,7 +27,8 @@
 const fs           = require('fs');
 const path         = require('path');
 const os           = require('os');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
+const { pythonCommand } = require('./tool-probe');
 
 const JS_EXTS  = new Set(['.js', '.mjs', '.cjs']);
 const MAX_GREP_FILES = 20;
@@ -60,8 +61,8 @@ function verifySymbolExists(repoRoot, symbol, opts = {}) {
   const pattern      = wordBoundary ? `\\b${escapeRegex(symbol)}\\b` : escapeRegex(symbol);
 
   try {
-    const out = execSync(
-      `git grep --files-with-matches -E "${pattern}"`,
+    const out = execFileSync(
+      'git', ['grep', '--files-with-matches', '-E', '-e', pattern],
       { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
     ).trim();
     const files = out ? out.split('\n').slice(0, MAX_GREP_FILES) : [];
@@ -132,7 +133,7 @@ function verifyPatternMarker(repoRoot, marker, filePath, opts = {}) {
 /**
  * Verify a file's syntax is valid. Supports:
  *   .js / .mjs / .cjs  — `node --check`
- *   .ts / .tsx         — attempts `tsc --noEmit` if tsc is available (skips otherwise)
+ *   .ts / .tsx         — skipped (the project's typecheck verifies TypeScript with its tsconfig)
  *   .py                — attempts `python -m py_compile` if python is available (skips otherwise)
  * Returns `{ ok: true, skipped: true }` for unsupported extensions.
  */
@@ -150,17 +151,18 @@ function verifyCodeParses(filePath, contentOverride) {
   try {
     if (JS_EXTS.has(ext)) {
       try {
-        execSync(`node --check "${target}"`, { stdio: 'pipe' });
+        execFileSync(process.execPath, ['--check', target], { stdio: 'pipe' });
         return { ok: true };
       } catch (e) {
         return { ok: false, error: (e.stderr || e.stdout || Buffer.from('')).toString().slice(0, 400).trim() };
       }
     }
     if (ext === '.ts' || ext === '.tsx') {
-      return tryToolParse('tsc', ['--noEmit', target], 'typescript (tsc)');
+      // A lone file cannot be type-checked without its tsconfig; the project's typecheck covers it.
+      return { ok: true, skipped: true, reason: 'TypeScript is verified by the project typecheck, not file by file' };
     }
     if (ext === '.py') {
-      return tryToolParse('python', ['-m', 'py_compile', target], 'python');
+      return tryToolParse(pythonCommand(), ['-m', 'py_compile', target], 'python');
     }
     return { ok: true, skipped: true, reason: `no parser wired for ${ext}` };
   } finally {
@@ -169,10 +171,11 @@ function verifyCodeParses(filePath, contentOverride) {
 }
 
 function tryToolParse(tool, args, label) {
-  try { execSync(`${tool} --version`, { stdio: 'pipe' }); }
+  // Argument arrays and no shell: the file name comes from agent output and is never interpreted.
+  try { execFileSync(tool, ['--version'], { stdio: 'pipe' }); }
   catch { return { ok: true, skipped: true, reason: `${label} not installed` }; }
   try {
-    execSync([tool, ...args].join(' '), { stdio: 'pipe' });
+    execFileSync(tool, args, { stdio: 'pipe' });
     return { ok: true };
   } catch (e) {
     return { ok: false, error: (e.stderr || e.stdout || Buffer.from('')).toString().slice(0, 400).trim() };

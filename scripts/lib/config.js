@@ -100,9 +100,14 @@ function writeUserCreds(updates) {
   return file;
 }
 
+/** The project the command runs against: EVYASYS_REPO_ROOT, else EVYA_REPO_ROOT, else the working directory. */
+function resolveRepoRoot() {
+  return process.env.EVYASYS_REPO_ROOT || process.env.EVYA_REPO_ROOT || process.cwd();
+}
+
 async function loadConfig({ ctx } = {}) {
   const pluginRoot = findPluginRoot(__dirname);
-  const repoRoot   = process.env.EVYASYS_REPO_ROOT || process.env.EVYA_REPO_ROOT || process.cwd();
+  const repoRoot   = resolveRepoRoot();
 
   const manifest    = readSimpleYaml(path.join(pluginRoot, '.ai', 'manifest.yaml'));
   const projectFile = path.join(repoRoot, '.evyasys', 'project.yaml');
@@ -406,6 +411,7 @@ function _writeProjectYaml(cfg, updates) {
 
 module.exports = {
   loadConfig,
+  resolveRepoRoot,
   writeUserCreds,
   readUserCreds,
   prompt,

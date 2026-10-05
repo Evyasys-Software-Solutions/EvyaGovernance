@@ -48,7 +48,7 @@ Complete this step before forming any technical opinion.
 
 **First, read `.evyasys/CONTEXT.md` if it exists** — this is the always-loaded project
 summary (tech stack, layers, patterns, permission model, recent deliveries, active board
-state) regenerated on every TrainDocs / CreateFunctionalDocs / Deliver run. It's small
+state) regenerated on every TrainDocs / CreateFunctionalDocs / Plan / Build run. It's small
 and gives you accurate ground truth in one file, so lean on it and only pull the
 underlying full docs when you need a specific detail.
 

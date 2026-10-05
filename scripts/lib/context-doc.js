@@ -3,7 +3,7 @@
  *
  * A small, always-loaded summary that every command reads at Phase 0 instead of
  * re-scanning the entire codebase and docs directory. It's the RAG summary of
- * the project's own state, regenerated on every TrainDocs / Deliver / CreateFunctionalDocs
+ * the project's own state, regenerated on every TrainDocs / Build / Plan / CreateFunctionalDocs
  * run so it stays fresh.
  *
  * Purpose:
@@ -23,7 +23,8 @@
  */
 const fs   = require('fs');
 const path = require('path');
-const traceability = require('./traceability');
+const traceability  = require('./traceability');
+const knowledgeBase = require('./knowledge-base');
 
 const CONTEXT_FILE = 'CONTEXT.md';
 const MAX_RECENT_STORIES = 5;
@@ -148,7 +149,7 @@ function build(repoRoot) {
 
   const recentBlock = recent.length > 0
     ? recent.map(r => `- **${r.storyId}** (${r.deliveredAt ? r.deliveredAt.slice(0, 10) : '?'}) · commit \`${r.commitSha || '—'}\` · verdict ${r.verdict || '?'} · files touched: ${(r.filesTouched || []).length}`).join('\n')
-    : '_No delivered stories recorded yet. `/evyasys:Deliver` populates this section on each successful delivery._';
+    : '_No delivered stories recorded yet. `/evyasys:Build` populates this section on each successful build._';
 
   const activeBlock = active.length > 0
     ? active.map(a => `- **${a.storyId}** [${a.stage}] — ${a.title || '(no title)'}`).join('\n')
@@ -157,12 +158,13 @@ function build(repoRoot) {
   const healthBlock = `- Quality-gate docs generated: **${health.count}**${health.latestMtime ? ` · latest update **${health.latestMtime}**` : ''}\n` +
                       `- Functional docs (RAG-ready modules): **${health.functionalCount}**\n` +
                       `- Recent deliveries tracked: **${recent.length}**\n` +
-                      `- Active board stories: **${active.length}**`;
+                      `- Active board stories: **${active.length}**\n` +
+                      `- Planning knowledge base: **${knowledgeBase.countEntries(repoRoot)}** entries — \`.evyasys/knowledge/index.md\``;
 
   return [
     `# Project Context — auto-generated`,
     ``,
-    `> Regenerated on **${today}** by /evyasys:TrainDocs · /evyasys:CreateFunctionalDocs · /evyasys:Deliver`,
+    `> Regenerated on **${today}** by /evyasys:TrainDocs · /evyasys:CreateFunctionalDocs · /evyasys:Plan · /evyasys:Build`,
     `> **Do not edit by hand.** Every command reads this file at Phase 0 as the ground-truth summary.`,
     section('Tech stack (from STACK.md)',           summary.stack),
     section('Architecture (from ARCHITECTURE.md)',  summary.architecture),

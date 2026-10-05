@@ -9,6 +9,9 @@
  * Map value formats:
  *   number              → plain PM ID (Epics)
  *   { adoId, dir }      → PM ID + absolute path to the story folder (Stories)
+ *   { adoId, dir, hash }→ as above, written by /evyasys:Plan: `hash` fingerprints what was last synced so an
+ *                         unchanged story makes no request. `adoId` may be null for a story saved but never published.
+ *   { adoId, hash? }    → Tasks, keyed by their task ID (e.g. EVYA-1042-T3); a missing `hash` means "re-sync me"
  *
  * File is committed alongside story artefacts so the mapping survives across
  * sessions and is shared with teammates.

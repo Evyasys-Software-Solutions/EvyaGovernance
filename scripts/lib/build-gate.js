@@ -1,0 +1,149 @@
+/**
+ * Deterministic verdict for one story built by /evyasys:Build.
+ *
+ * The agent proposes a verdict; this module recomputes it from evidence the agent cannot
+ * fabricate — the check results recorded by project-checks.js (with a fingerprint of the
+ * changed files), the static test-quality scan, the AC → test citations, and the
+ * existence/syntax of every changed file. The final verdict is the WORSE of the two.
+ *
+ * Verdicts: SUCCESS (all gates pass) · PARTIAL (only Important issues) · BLOCKED (any Critical).
+ *
+ * Pure and stateless — no I/O, no logging.
+ */
+
+const CRITICAL  = 'critical';
+const IMPORTANT = 'important';
+const RANK      = { SUCCESS: 0, PARTIAL: 1, BLOCKED: 2 };
+const MIN_SKIP_REASON = 15;
+const STATIC_CHECKS   = ['format', 'lint', 'typecheck', 'build'];
+
+function asArray(value) {
+  return Array.isArray(value) ? value.filter(x => x && typeof x === 'object') : [];
+}
+
+function worst(a, b) {
+  return RANK[a] >= RANK[b] ? a : b;
+}
+
+function gateStatus(issues, gate) {
+  const mine = issues.filter(i => i.gate === gate);
+  if (mine.some(i => i.severity === CRITICAL)) return 'FAIL';
+  return mine.length > 0 ? 'WARN' : 'PASS';
+}
+
+// A failing check the user knowingly accepted (e.g. already red before this story) is an
+// Important issue instead of a Critical one — but only with a written reason.
+function acceptedReason(entry, name) {
+  const hit = asArray(entry.acceptedFailures)
+    .find(a => a.check === name && typeof a.reason === 'string' && a.reason.length >= MIN_SKIP_REASON);
+  return hit ? hit.reason : null;
+}
+
+function describeFailure(label, result, entry, name) {
+  const what     = result.status === 'no-tests' ? 'ran but found no tests' : `failed (${result.status}, exit ${result.exitCode})`;
+  const accepted = acceptedReason(entry, name);
+  return `${label} ${what}${accepted ? ` — acceptance claimed by the agent: ${accepted}` : ''}`;
+}
+
+// One verdict for any recorded run: it must have passed, on the code as it is now.
+function judgeRun({ label, name, gate, result, entry, fingerprint, issue }) {
+  if (!result.ok) {
+    issue(acceptedReason(entry, name) ? IMPORTANT : CRITICAL, gate, describeFailure(label, result, entry, name));
+  } else if (result.fingerprint !== fingerprint) {
+    issue(CRITICAL, gate, `${label} passed on different code — files changed after it ran; re-run it`);
+  }
+}
+
+function lintStaticChecks({ entry, evidence, detected, fingerprint, issue }) {
+  const skipped = new Map(asArray(entry.checksSkipped).map(s => [s.name, typeof s.reason === 'string' ? s.reason : '']));
+
+  for (const name of STATIC_CHECKS.filter(n => detected.includes(n))) {
+    const result = evidence.checks[name];
+    const reason = skipped.get(name);
+    if (result)                                    judgeRun({ label: name, name, gate: name, result, entry, fingerprint, issue });
+    else if (reason && reason.length >= MIN_SKIP_REASON) issue(IMPORTANT, name, `${name} was not run: ${reason}`);
+    else                                           issue(CRITICAL, name, `${name} is configured for this project but was never run — run it with project-checks.js`);
+  }
+}
+
+function lintTestRun({ entry, evidence, detected, fingerprint, issue }) {
+  const result = evidence.checks.test;
+  if (!detected.includes('test')) {
+    issue(CRITICAL, 'tests', 'unit tests were requested but no test runner was detected — add a test command or .evyasys/checks.json');
+  } else if (!result) {
+    issue(CRITICAL, 'tests', 'unit tests were requested but the suite was never run');
+  } else {
+    judgeRun({ label: 'test suite', name: 'test', gate: 'tests', result, entry, fingerprint, issue });
+    if (result.ok && result.scope !== 'full') issue(IMPORTANT, 'tests', 'only the related tests were run — run the full suite (--scope full) before finishing');
+  }
+}
+
+function lintTests(ctx) {
+  if (ctx.entry.testsMode !== 'write') return;
+  const { testQuality, coverage, acIds, issue } = ctx;
+
+  lintTestRun(ctx);
+  if (testQuality.totals.files === 0) issue(CRITICAL, 'tests', 'unit tests were requested but no test file was added or changed');
+  testQuality.errors.forEach(e => issue(CRITICAL, 'testQuality', `${e.file}: ${e.message}`));
+  testQuality.warnings.forEach(w => issue(IMPORTANT, 'testQuality', `${w.file}: ${w.message}`));
+
+  coverage.uncovered.forEach(ac => issue(CRITICAL, 'acCoverage', `${ac} has no valid covering test citation`));
+  coverage.invalid.forEach(c => issue(IMPORTANT, 'acCoverage', `${c.ac}: citation "${c.citation}" — ${c.reason}`));
+  if (acIds.length === 0) {
+    issue(CRITICAL, 'acCoverage', 'no labelled acceptance criteria (AC1…) were found for this story, so tests cannot be mapped to them');
+  }
+}
+
+function lintIntegrity({ parse, configChanges, artefactsMissing, storyFound, isRepo, issue }) {
+  if (!isRepo)     issue(CRITICAL, 'integrity', 'Build requires a git repository — the evidence fingerprint cannot cover uncommitted files without one');
+  if (!storyFound) issue(CRITICAL, 'integrity', 'the story has no folder on the board — run /evyasys:Plan or /evyasys:CreateStory first');
+  if (parse.length === 0) issue(CRITICAL, 'integrity', 'no changed files were listed — a build must change something');
+  parse.filter(p => !p.ok).forEach(p => issue(CRITICAL, 'integrity', `${p.path}: ${p.error}`));
+  configChanges.forEach(c => issue(c.declared ? IMPORTANT : CRITICAL, 'integrity',
+    `check configuration ${c.path} changed${c.declared ? ' (declared) — review that no check was weakened' : ' but is not in filesChanged — checks may have been weakened'}`));
+  artefactsMissing.forEach(name => issue(IMPORTANT, 'integrity', `artefact ${name} was not provided`));
+}
+
+function lintReview({ entry, issue }) {
+  if ((entry.criticalFindings || 0) > 0) issue(CRITICAL, 'review', `${entry.criticalFindings} Critical review finding(s) remain`);
+  if ((entry.importantFindings || 0) > 0) issue(IMPORTANT, 'review', `${entry.importantFindings} Important review finding(s) remain`);
+}
+
+/**
+ * @param entry       the agent's per-story manifest object
+ * @param evidence    project-checks.js evidence ({ checks: { name: result } })
+ * @param detected    names of the checks detected for this project
+ * @param fingerprint fingerprint of the changed files right now
+ * @param testQuality test-quality.inspectTests() result
+ * @param coverage    test-quality.verifyCoverage() result
+ * @param acIds       the story's AC labels
+ * @param parse       [{ path, ok, error? }] existence/syntax of each changed file
+ */
+function evaluateStory(input) {
+  const issues = [];
+  const issue  = (severity, gate, message) => issues.push({ severity, gate, message });
+  const ctx    = { configChanges: [], artefactsMissing: [], storyFound: true, isRepo: true, ...input, issue };
+
+  lintStaticChecks(ctx);
+  lintTests(ctx);
+  lintIntegrity(ctx);
+  lintReview(ctx);
+
+  const computed = issues.some(i => i.severity === CRITICAL) ? 'BLOCKED' : issues.length > 0 ? 'PARTIAL' : 'SUCCESS';
+  const claimed  = RANK[input.entry.verdict] === undefined ? 'BLOCKED' : input.entry.verdict;
+  const verdict  = worst(claimed, computed);
+
+  const gates = {};
+  for (const name of [...STATIC_CHECKS.filter(n => input.detected.includes(n)), 'tests', 'testQuality', 'acCoverage', 'integrity', 'review']) {
+    gates[name] = gateStatus(issues, name);
+  }
+  if (input.entry.testsMode !== 'write') { gates.tests = 'N/A'; gates.testQuality = 'N/A'; gates.acCoverage = 'N/A'; }
+
+  const claims = {
+    acceptedFailures: asArray(input.entry.acceptedFailures),
+    checksSkipped:    asArray(input.entry.checksSkipped),
+  };
+  return { verdict, claimed, computed, downgraded: RANK[computed] > RANK[claimed], gates, issues, claims };
+}
+
+module.exports = { evaluateStory };

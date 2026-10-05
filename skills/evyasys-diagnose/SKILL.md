@@ -20,7 +20,7 @@ command hits them. Report actionable fixes. Never modify state.
 | Integrations reachability (10–12) | PM API reachable · notification webhook DNS · compression MCP registered | Fast-fail on unreachable — no long retries in a diagnostic run |
 | Docs & memory (13–16) | Universal docs present · docs freshness (90d / 180d thresholds) · CONTEXT.md present · functional docs | Age thresholds surface stale docs before they cause bad brainstorms |
 | Board consistency (17–18) | Every story has `_UserStory.md` · ado-map covers every synced story | Detects orphaned board entries |
-| Git state (19–20) | In git repo · default branch detected | Same detection Deliver uses (`origin/HEAD` → `main` → `master`) |
+| Git state (19–20) | In git repo · default branch detected | Same detection Build uses (`origin/HEAD` → `main` → `master`) |
 
 ## Output
 

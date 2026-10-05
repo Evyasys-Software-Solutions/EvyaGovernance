@@ -13,7 +13,8 @@
   },
   "scripts": {
     "setup": "node -e \"require('./scripts/lib/config')\" && echo 'Config loader OK'",
-    "scan": "python3 scripts/repo_scan.py --summary"
+    "scan": "python3 scripts/repo_scan.py --summary",
+    "test": "node --test"
   },
   "keywords": ["evyasys", "evya", "azure-devops", "teams", "agile", "delivery"]
 }

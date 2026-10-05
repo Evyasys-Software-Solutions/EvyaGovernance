@@ -108,4 +108,52 @@ async function createBug(cfg, params) {
   return null;
 }
 
-module.exports = { toolLabel, ensureCredentials, findEpic, createEpic, createStory, createSubtasks, setState, createBug };
+/**
+ * Idempotent upsert API used by /evyasys:Plan. Only Azure DevOps implements it
+ * today; other tools fall back to the create-only calls above (guarded by the
+ * local map in lib/plan-sync.js).
+ */
+function supportsUpsert(cfg) {
+  return cfg.pmTool === 'devops';
+}
+
+/** Read the board (epics + stories) in as few requests as the tool allows. Returns [] when unsupported. */
+async function listBoard(cfg, params = {}) {
+  if (!supportsUpsert(cfg)) return [];
+  return require('../integrations/azure_devops').listBoard({ cfg, ...params });
+}
+
+/** Fetch tags/parent/state for known PM IDs in batched requests. Returns [] when unsupported. */
+async function getItems(cfg, params) {
+  if (!supportsUpsert(cfg)) return [];
+  return require('../integrations/azure_devops').getItems({ cfg, ...params });
+}
+
+/** Resolve Evyasys IDs to PM items by tag. Returns { found, items, duplicates }. */
+async function findByEvyaIds(cfg, params) {
+  if (!supportsUpsert(cfg)) return { found: {}, items: {}, duplicates: {} };
+  return require('../integrations/azure_devops').findByEvyaIds({ cfg, ...params });
+}
+
+/** Create or update one work item keyed by its Evyasys ID. Returns { id, created, degraded } or null. */
+async function upsertWorkItem(cfg, params) {
+  if (!supportsUpsert(cfg)) return null;
+  return require('../integrations/azure_devops').upsertWorkItem({ cfg, ...params });
+}
+
+/** Link two work items as predecessor → successor. */
+async function linkDependency(cfg, params) {
+  if (!supportsUpsert(cfg)) return null;
+  return require('../integrations/azure_devops').linkDependency({ cfg, ...params });
+}
+
+/** Add a history comment to a work item. */
+async function addComment(cfg, params) {
+  if (!supportsUpsert(cfg)) return null;
+  return require('../integrations/azure_devops').addComment({ cfg, ...params });
+}
+
+module.exports = {
+  toolLabel, ensureCredentials, findEpic, createEpic, createStory, createSubtasks, setState, createBug,
+  supportsUpsert, listBoard, getItems, findByEvyaIds, upsertWorkItem, linkDependency, addComment,
+};

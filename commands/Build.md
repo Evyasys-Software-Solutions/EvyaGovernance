@@ -1,0 +1,37 @@
+---
+description: Development in one command — starts dev, writes the code and (if you opt in) the unit tests, reviews it as an independent reviewer, then runs the project's real format/lint/type-check/build/test commands and finishes with recorded evidence. Asks up front whether to write and run unit tests. The hook re-derives the verdict from the evidence, so a claimed success cannot outrun failing, missing or stale checks. Sets In Progress at approval and Ready for QA at the end. No git by default — you commit yourself; opt-in `--commit` makes a local commit (never pushed). Accepts one or more story IDs, an epic ID, or a mix.
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
+argument-hint: <StoryID> [StoryID ...] | <EpicID>  [--tests | --no-tests] [--commit]
+skill: evyasys-build
+---
+
+You are running **/evyasys:Build $ARGUMENTS**.
+
+## Step 0 — Load workflow
+
+**First — find the plugin's installed workflow directory** (do this before any file read):
+
+macOS / Linux — run via **Bash**:
+```bash
+EVYA_AI=$(find "$HOME/.claude/plugins" -maxdepth 6 -type d -name ".ai" 2>/dev/null | grep -i "EvyaGovernance" | head -1); [ -z "$EVYA_AI" ] && EVYA_AI=".ai"; echo "$EVYA_AI"
+```
+
+Windows — run via **PowerShell**:
+```powershell
+$EVYA_AI = (Get-ChildItem "$env:USERPROFILE\.claude\plugins" -Recurse -Directory -Filter ".ai" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*EvyaGovernance*' } | Select-Object -First 1 -ExpandProperty FullName); if (-not $EVYA_AI) { $EVYA_AI = ".ai" }; Write-Output $EVYA_AI
+```
+
+Use the printed path in place of `.ai` for every workflow file read below, and as `$EVYA_AI` in the script commands the
+prompt gives you (`$EVYA_AI/../scripts/lib/…`). If a file is not found at the plugin path (older install), fall back to the
+same path under `.ai/`. Project files under `.evyasys/workflows/build/` override same-named plugin files.
+
+Load these from `<plugin-ai>/workflows/build/`:
+1. `AGENT.md` — your role, mandate, test-writing standard and non-negotiables
+2. `PROMPT.md` — the phased workflow, the gates and the exact output contract
+3. `CHECKLIST.md` — the self-review checklist
+4. `QUESTIONING.md` — Gate 1, including the unit-test question
+
+The templates (`DEVSUMMARY_TEMPLATE.md` here; brainstorm, review and test-plan templates from the StartDev / ReviewDev / StartQa packs) are loaded in Phase 0 of the prompt.
+
+Then follow `PROMPT.md` exactly. **Never claim a check passed unless `project-checks.js` reported it for the code as it is now** —
+the hook compares a fingerprint of the changed files and will downgrade any claim the evidence does not support.

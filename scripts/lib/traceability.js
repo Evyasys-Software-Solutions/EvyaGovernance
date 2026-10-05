@@ -1,7 +1,9 @@
 /**
  * Traceability layer — `.evyasys/traceability.json`.
  *
- * Records what each Deliver run touched: files, docs flagged, commit SHA, branch.
+ * Records what each Build run touched: files, docs flagged, commit SHA, branch, and — from the evidence-verified
+ * gate — verdict, per-gate status, tests mode and the verified Critical/Important counts (the agent's own counts are
+ * kept separately as `reportedFindings`).
  * Enables downstream queries: "which stories touched this file?", "which docs need
  * a retrain?", "when was this feature last delivered?".
  *
@@ -24,7 +26,7 @@
  *   }
  *
  * All reads/writes use atomic tmp+rename via ado-map style so concurrent
- * Deliver runs (rare, but possible) never corrupt the file.
+ * Build runs (rare, but possible) never corrupt the file.
  */
 const fs   = require('fs');
 const path = require('path');

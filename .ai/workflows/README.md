@@ -9,6 +9,8 @@ a single `/evyasys:*` command. Adding a new workflow never requires touching the
 |---|---|---|
 | `create-story/` | `/evyasys:CreateStory` | BA drafts user story |
 | `create-subtask/` | `/evyasys:CreateSubtask <id>` | Tech Lead decomposes into tasks |
+| `build/` | `/evyasys:Build <id>` | Start dev + code + unit tests + review + real checks + finish, with evidence-verified verdict |
+| `plan/` | `/evyasys:Plan [doc]` | Epic decision → stories → expert tasks → knowledge base, in one run |
 | `start-dev/` | `/evyasys:StartDev <id>` | Engineering gate — brainstorm + start development |
 | `review-dev/` | `/evyasys:ReviewDev <id>` | Independent code review — Critical issues block FinishDev |
 | `finish-dev/` | `/evyasys:FinishDev <id>` | Dev sign-off — AC audit → hand to QA |

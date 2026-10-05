@@ -44,7 +44,7 @@ When prompted, choose **Install for you (user scope)** so it works in every proj
 
 Then **fully quit Claude Code and reopen it** — commands appear after a fresh start.
 
-Type `/evya` — you should see 11 commands in autocomplete.
+Type `/evya` — you should see 16 commands in autocomplete.
 
 ---
 
@@ -91,7 +91,22 @@ Re-run with `--retrain` after major architecture changes, stack upgrades, or des
 
 ---
 
-## The 11 commands — full delivery pipeline
+## The fast path — two commands from idea to Ready for QA
+
+```
+/evyasys:Plan                 ← epic decision → stories → expert tasks → published to your PM tool
+/evyasys:Build EVYA-1042      ← code (+ unit tests if you want) → review → your real lint/build/test → Ready for QA
+/evyasys:StartQa EVYA-1042    ← QA
+/evyasys:FinishQa EVYA-1042   ← release sign-off
+```
+
+`Build` asks once whether to write and run unit tests, never touches git unless you add `--commit`, and
+re-computes its verdict from the checks it actually ran. Every classic command below still works on its own.
+
+> **Upgrading from 1.x?** Run `/evyasys:Update` and follow the 3 commands it shows. `/evyasys:Deliver` is now
+> `/evyasys:Build`; nothing else changes and nothing in `.evyasys/` needs migrating.
+
+## The 16 commands — full delivery pipeline
 
 Open Claude Code from **inside your project folder**, then:
 
@@ -118,6 +133,8 @@ flowchart TD
       P2["📝  /evyasys:CreateSubtask EP-001
       🏗️ Tech Lead · Architect"]:::plan
       P1 --> P2
+      P3["⚡  /evyasys:Plan
+      👔 PO + 🏗️ Architect · one-run alternative"]:::plan
     end
 
     subgraph DEVPHASE["💻  Development — per story"]
@@ -131,6 +148,8 @@ flowchart TD
       D1 --> D2
       D2 -->|"NO-GO → fix & re-run"| D1
       D2 -->|"GO ✅"| D3
+      D4["⚡  /evyasys:Build
+      💻 Developer · one-run alternative"]:::dev
     end
 
     subgraph QAPHASE["🧪  QA & Release — per story"]
@@ -154,13 +173,15 @@ flowchart TD
 | `/evyasys:TrainDocs` | 🏗️ Tech Lead | — | — |
 | `/evyasys:CreateStory` | 👔 PO / BA | Epics + Backlog | 📂 Epics · 📋 Stories |
 | `/evyasys:CreateSubtask EP-001` or `EVYA-1042 EVYA-1043` | 🏗️ Architect | Tasks created | 📝 Subtasks Ready |
+| `/evyasys:Plan` | 👔 PO + 🏗️ Architect | Epic + Stories + Tasks (idempotent) | 📂 Epics (new only) · 📝 Tasks |
 | `/evyasys:StartDev EVYA-1042` | 💻 Dev Lead | **In Progress** | 🚀 Dev Started |
 | `/evyasys:ReviewDev EVYA-1042` | 🎯 Senior Dev | — (GO or NO-GO) | ✅ Passed or ❌ NO-GO |
 | `/evyasys:FinishDev EVYA-1042` | 💻 Developer | **Ready for QA** | 🔀 Ready for QA |
+| `/evyasys:Build EVYA-1042` | 💻 Developer | **In Progress → Ready for QA** | ✅ Dev Finished |
 | `/evyasys:StartQa EVYA-1042` | 🔬 QA Engineer | **In QA** | 🧪 QA Started |
 | `/evyasys:FinishQa EVYA-1042` | 📦 Release Manager | **Done** ✅ | 🚢 Released |
 | `/evyasys:GenerateReleaseNote EVYA-1042 EVYA-1043` | 📦 Release Manager | — | 📄 Release Notes |
-| `/evyasys:Update` | 👤 Any team member | — | — |
+| `/evyasys:Update` · `/evyasys:Repair` · `/evyasys:Diagnose` | 👤 Any team member | — | — |
 
 **Nothing touches your PM tool or notification channel until you explicitly approve.**
 

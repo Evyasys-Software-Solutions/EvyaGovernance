@@ -10,6 +10,138 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [2.0.0] — 2026-10-06
+
+New **`/evyasys:Build`** — start dev, code, unit tests, review and finish in one run, with a verdict that is
+re-derived from recorded evidence. **Breaking: `/evyasys:Deliver` is removed** (Build keeps its full feature set).
+
+### ⚠️ Read first — upgrading from 1.x
+- **`/evyasys:Deliver` is replaced by `/evyasys:Build`.** Same artefacts in the same places (`TechBrainstorm`, `DevSummary`,
+  `CodeReview`, `TestPlan`), so `StartQa`, `FinishQa` and stories already delivered keep working.
+- **New: `/evyasys:Plan`** (Epic → Stories → Tasks in one run) and **`/evyasys:Build`** (code + optional unit tests + your real
+  lint/type-check/build/test + evidence-verified verdict). All other commands behave as before.
+- **Nothing to migrate.** The update steps are unchanged (`/evyasys:Update` → marketplace update → plugin update → reload →
+  restart). `.evyasys/`, `project.yaml`, credentials and `.ado-map.json` are read as they are. New folders appear only when you use
+  the new commands: `.evyasys/knowledge/` (commit it) and `.evyasys/.cache/` (git-ignored automatically).
+- Run `/evyasys:Diagnose` afterwards — it now expects 16 commands.
+
+### Added
+- **`/evyasys:Build`** (`commands/Build.md`, `skills/evyasys-build/`, `.ai/workflows/build/`) — asks up front whether to
+  write and run unit tests (`--tests` / `--no-tests` answer it); Gate 2 approval sets *In Progress*; independent review with one
+  bounded auto-fix pass; then the project's **real** format / lint / type-check / build / test commands run (≤ 3 fix iterations,
+  one final full run) and the results are recorded as evidence; final status *Ready for QA*.
+- **Evidence-verified verdict** — `scripts/lib/project-checks.js` detects and runs the project's own checks (Node, Python,
+  .NET, Go, Maven/Gradle, Rust, PHP; override with `.evyasys/checks.json`) and fingerprints the changed files; the hook
+  (`scripts/lib/build-verify.js` + `build-gate.js`) recomputes the verdict and keeps the worse of it and the agent's. Stale,
+  missing or failing checks block; a failing check can be accepted only with the user's written reason.
+- **Test quality gate** (`scripts/lib/test-quality.js`) — test files must contain cases and assertions, no `.only`, skips flagged;
+  every AC must cite a real `path::test name` that exists in the file.
+- **`scripts/lib/git-ops.js`** — branch/commit helpers extracted from Deliver's hook, now argument-array based with branch-name and
+  path validation. **`scripts/lib/pm-state.js`** — safe CLI for the *In Progress* transition (never passes an Evyasys ID to the PM tool).
+- **Tests** — `tests/build.test.js` (detection, execution, staleness, test quality, gate, git, hook end to end).
+
+### Hardening (from an independent adversarial review, before release)
+- **Command injection closed** — `verifier.js` built shell strings from agent-supplied file names (a `$(…)` name executed on macOS/Linux
+  before any confirmation); it and `git-ops.js` now use argument arrays, staging paths reject shell metacharacters, and commit
+  messages go over stdin with `--only` so pre-staged files are never swept in.
+- **Evidence you can rely on** — the fingerprint covers every uncommitted file and every check-config file (an edit to a file the agent
+  did not list now invalidates the run); `ok` is recomputed from the recorded exit code; a runner that finds no tests is not a pass;
+  evidence lives in `.evyasys/.cache/build/` (git-ignored); check-configuration edits are surfaced; one fingerprint per run so a build's
+  output never makes the earlier lint look stale.
+- **The user's choices are not the agent's to claim** — `--tests` / `--no-tests` / `--commit` are read from the command arguments;
+  anything the agent asserts on the user's behalf (accepted failures, skipped checks, opting out of tests) is printed verbatim at the
+  final confirmation. An empty change set, a directory in `filesChanged`, or a missing AC list now block instead of passing vacuously.
+- **Failure isolation** — a malformed story block blocks that story only; git/PM/notify errors are attributed per story and never stop
+  the batch; no notification when the PM update failed; credentials are ensured; duplicate blocks are de-duplicated.
+- **No false blocks** — fixtures/helpers under `tests/` are not test files; Rust and PHPUnit tests are recognised; a stray root
+  `package.json` no longer hides the real stack; dotnet target is unambiguous (no `--no-build`); `python3` fallback; Maven/Gradle
+  wrappers; `CI=true` so watch-mode runners terminate; timeouts kill the whole process tree.
+- **Nothing lost on BLOCKED** — the CodeReview and a generated `BuildReport.md` are saved; artefact names are whitelisted so
+  UserStory/Subtasks can never be overwritten; AC citations must point at a changed test file and a real declaration line.
+- **Prompt fixes** — re-review of code changed during verification, `qualityGates` reporting, consistent git wording.
+
+### Architecture & standards audit (CLAUDE.md, clause by clause)
+- **Confirm-before-PM-access** — Plan no longer reads the PM board before the user confirms: the early collision check uses the
+  local board only; the authoritative check runs after the confirmation, inside `runIntegration`, and **fails closed** (an
+  unreadable or partial board blocks the publish). Notification failures are reported; the PM tool never sees an unverified ID.
+- **No shell anywhere on agent-supplied paths** — the verifier no longer uses `shell: true` on Windows; TypeScript is left to the
+  project's own typecheck (a lone `tsc <file>` ignores tsconfig and falsely blocked real code); files named like globs
+  (`[id].tsx`) are committed with `--literal-pathspecs`.
+- **Hooks orchestrate only** — both hooks are now short sequences; parsing, verification, publishing, rendering and notification
+  live in `plan-pipeline`, `plan-report`, `build-pipeline` and `build-report`.
+- **Layering** — the generic sync library no longer names Azure DevOps fields (it passes `semantic` values; the integration maps
+  them and owns the Acceptance Criteria fallback); `plan-sync` is split into payloads / sync / report; the check runner is split
+  into detection / evidence / runner; task rules split from `plan-lint`; no module of one command imports another command's lib
+  (`md-sections`, `plan-model`, `board-paths`, `build-entry`, `fs-utils`, `tool-probe`, `parse-blocks` are neutral).
+- **One definition per fact** — board paths (`board-paths`), repo-root resolution (`config.resolveRepoRoot`), task layers
+  (`plan-model`), file readers (`fs-utils`), heading extraction, knowledge-base counting; the story folder is found through the map
+  then on disk and is never invented.
+- **Correctness** — the board cache is keyed by repo **and** PM project; a story saved but never published is no longer treated as
+  "known" by the collision check; Build records the *verified* Critical/Important counts; large files are fingerprinted by
+  size + mtime; Build requires a git repository and an existing story folder; per-story notifications replace the epic
+  notification that mislabelled an epic ID as a story; blocked-report save failures are reported; the final message lists PM IDs.
+- **Python mirror** — semantic fields, AC fallback, an unset sentinel instead of a flag, `work_item_type` (no builtin shadowing),
+  HTTP-date `Retry-After`, timeout retries.
+- **Documented deviations** — see the hook header of `evyasys-build` (artefacts after confirmation) and the prompts (agent-run
+  `board-snapshot.js` read and `pm-state.js` *In Progress* write, both disclosed to the user).
+- **Tests** — 67 tests, including: PM never touched before confirmation, fail-closed ID check, `[id].tsx`, paths with spaces,
+  stamp round-trip (no format drift), create-only PM tools, KB path safety, the `pm-state` CLI, project-scoped cache, and
+  per-story notifications.
+
+### Removed
+- **`/evyasys:Deliver`** (command, skill, `.ai/workflows/deliver/`, `command.json` entry). Everything it did is in Build:
+  batch load with `CONTEXT.md`, idempotency guards, architecture reference scan + brainstorm gate, independent reviewer, verifier
+  fact-check, docs-to-update queue, traceability, `CONTEXT.md` refresh, epic batching, opt-in `--commit`. Artefact names and
+  locations are unchanged, so `StartQa` / `FinishQa` and in-flight stories keep working.
+
+### Fixed
+- Deliver passed an unmapped story's Evyasys ID to the PM tool, which strips it to digits and could update an unrelated work item;
+  Build leaves the state untouched and says why.
+- **Diagnose** now expects 16 commands/skills (Plan and Build added, Deliver removed).
+
+### Details — `/evyasys:Plan` (drafted as 1.8.0, shipped in 2.0.0)
+
+New **`/evyasys:Plan`** — Epic → Stories → Tasks in one planning run, with a stronger quality bar.
+`CreateStory` and `CreateSubtask` are unchanged and still work.
+
+#### Added
+- **`/evyasys:Plan`** (`commands/Plan.md`, `skills/evyasys-plan/`, `.ai/workflows/plan/`) — five gates:
+  epic decision (attach to an existing epic or create one, from a single cached board snapshot), story plan,
+  story drafts, task drafts, publish. Tasks are written from the real code (read once) with design decisions and
+  rejected alternatives, data model (table + migration + rollback), API contract, frontend design, security,
+  performance, error behaviour, tests, estimates and dependencies.
+- **Deterministic quality gate** (`scripts/lib/plan-lint.js`) — the hook rejects a plan before anything is saved
+  when an AC is uncovered, a section is missing/thin or a placeholder, schema lacks migration/rollback, a task
+  exceeds 8 h, dependencies cycle, a task contains code, or QA scenarios are incomplete. Truncated agent output is detected.
+- **Idempotent publish** (`scripts/lib/plan-sync.js`) — Epic → Stories → Tasks → predecessor links keyed by an
+  `evya:<ID>` tag and a per-item content hash: one tag query for the whole plan, zero requests for unchanged items,
+  parent link inside the create call, bounded concurrency, a failed parent skips its children, existing epics are
+  only tagged and commented. Stories use the real Acceptance Criteria field; tasks carry estimate, activity and layer tags.
+- **Knowledge base** (`scripts/lib/knowledge-base.js`) — `.evyasys/knowledge/` with a generated index; surfaced in `CONTEXT.md`.
+- **Board snapshot** (`scripts/lib/board-snapshot.js`) — one query for all epics and stories (PM + local merged,
+  5-minute cache) that also allocates the next epic and story IDs.
+- **`azure_devops.js`**: `listBoard`, `findByEvyaIds`, `upsertWorkItem`, `linkDependency`, `addComment`
+  (Python mirror in `azure_devops.py`). Optional, process-dependent fields (Activity, Acceptance Criteria, StoryPoints)
+  degrade gracefully on a 400 instead of failing the item.
+- **`scripts/lib/parse-blocks.js`**, **`md-sections.js`**, **`plan-store.js`** — shared parsing and local persistence.
+- **Tests** — `node --test tests/*.test.js` (35 tests: lint, parsing, store, sync idempotency and recovery, ADO integration
+  against a stubbed `fetch`, hook end to end including the live publish path).
+- **Hardening from an independent review** — ID-collision check against a fresh board read before anything is saved;
+  dependency links reconciled and retried (their state is part of each task's hash); re-parenting on update;
+  per-field fallback when ADO rejects an optional field (only the named fields are dropped, the Acceptance Criteria
+  are never lost); tags/parent for updates from one batch read instead of a GET per item; stale map entries heal;
+  notifications only for what changed; CRLF agent output; manifests containing `-->`; stamped files are not rewritten
+  on re-run; lint false positives removed (`todo`, inline JSON, Markdown links, fences with info strings, table ACs)
+  and weak evidence tightened (rollback, API route, file path, numeric estimate); the board cache holds only the
+  remote read, so local IDs are always fresh and a dry run never caches.
+
+#### Changed
+- **`adoFetch`** now retries transient failures: reads and field updates on 408/429/5xx, creates only on 429
+  (never on 5xx, to avoid duplicate work items). WIQL requests send `application/json`.
+- **`pm-adapter.js`** gains `supportsUpsert`, `listBoard`, `findByEvyaIds`, `upsertWorkItem`, `linkDependency`, `addComment`
+  (non-Azure-DevOps tools fall back to create-only sync guarded by the local map).
+- **`CONTEXT.md`** health signals include the knowledge-base entry count.
+
 ## [1.7.0] — 2026-09-21
 
 Improved `/evyasys:Deliver` reliability and reduced unnecessary workflow work.
@@ -191,7 +323,7 @@ issues. All Critical + top Important fixed before rollout.
   (`* ? [ ]`), `.git/` internal paths, and empty strings. All paths validated up-front so no
   partial staging on rejection.
 - **`skills/evyasys-deliver/hooks.js`** — `writeArtefacts` rejects artefact filenames containing
-  `..`, `/`, `\`, or absolute paths. Empty bodies are skipped with a `skipped` list returned to
+  `..`, `/`, ``, or absolute paths. Empty bodies are skipped with a `skipped` list returned to
   the status report.
 - **`skills/evyasys-deliver/hooks.js`** — per-phase error attribution. Each phase (`artefacts`,
   `branch`, `commit`, `pm`, `notify`) records its own error in `result.errors.<phase>` so the
