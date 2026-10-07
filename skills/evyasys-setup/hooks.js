@@ -209,8 +209,7 @@ module.exports = async function (ctx) {
     `  PM Tool:           ${PM_LABELS[pmTool]           || pmTool}\n` +
     `  Notification Tool: ${N_LABELS[notificationTool]  || notificationTool}\n` +
     (releaseConfigured ? `  PDF Branding:      ${config.release_company_name || '(configured)'}\n` : '') +
-    `\n**Next step:** Run \`/evyasys:TrainDocs\` to scan your codebase and generate the 37 quality-gate documents that all delivery commands depend on. ` +
-    `\nOptional but recommended: \`/evyasys:CreateFunctionalDocs --all\` to generate RAG-ready plain-language module docs.`
+    `\n**Next step:** Run \`/evyasys:Docs\` to scan your codebase and generate the documentation layer (rules, digests, architecture, module knowledge) that all delivery commands depend on, and wire it into Claude Code.`
   );
 
   // ── Context compression — act on user's explicit preference ─────────────────
@@ -225,8 +224,8 @@ module.exports = async function (ctx) {
     if (compress.registered && compress.freshInstall) {
       ctx.send(
         '✅ Context compression enabled — **restart Claude Code once** for it to ' +
-        'activate, then token usage is automatically reduced for ReviewDev, ' +
-        'CreateSubtask, and StartDev batch.'
+        'activate, then token usage is automatically reduced for Plan, ' +
+        'Build and Qa runs.'
       );
     } else if (compress.registered && !compress.freshInstall) {
       ctx.send('✅ Context compression is already active on this machine.');

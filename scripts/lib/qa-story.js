@@ -23,7 +23,6 @@ const adoMap   = require('./ado-map');
 const boardPaths = require('./board-paths');
 const pm       = require('./pm-adapter');
 const notify   = require('./notify-adapter');
-const pw       = require('./playwright-manager');
 const { decideSignoff } = require('./qa-signoff');
 
 const STATUS_BY_RESULT = { Pass: 'PASSED', Fail: 'FAILED', Blocked: 'BLOCKED', Skipped: 'SKIPPED' };
@@ -38,11 +37,6 @@ function caseRows(prepared) {
 function verifiedAc(ac, rows) {
   if (!Array.isArray(ac.caseIds)) return ac;
   return { ...ac, passed: ac.passed === true && ac.caseIds.length > 0 && ac.caseIds.every(id => (rows.get(id) || {}).result === 'Pass') };
-}
-
-// Only outcomes backed by a recorded Pass are passed on to the story spec; ids are restricted so they are safe in a pattern.
-function verifiedOutcomes(outcomes, rows) {
-  return (Array.isArray(outcomes) ? outcomes : []).filter(o => o && /^[A-Za-z0-9-]{1,24}$/.test(String(o.id)) && o.status === 'PASSED' && (rows.get(o.id) || {}).result === 'Pass');
 }
 
 function decideStories({ stories, prepared }) {
@@ -109,8 +103,6 @@ async function finaliseStories({ cfg, entries, collected, prepared, labels }) {
         entry.state = QA_STATE;
       } else {
         if (Object.hasOwn(collected.releaseNotes, storyId)) saveArtefact(cfg.repoRoot, storyId, 'ReleaseNotes', collected.releaseNotes[storyId], entry);
-        const verified = verifiedOutcomes(story.outcomes, caseRows(prepared));
-        if (verified.length > 0) pw.updateOutcomes(cfg.repoRoot, storyId, verified);
         const done = decision.state === DONE_STATE;
         if (done) await moveState({ cfg, map, storyId, state: DONE_STATE, labels, entry });
         const mine = prepared.clusters.filter(c => c.caseIds.some(id => (story.caseIds || []).includes(id)));

@@ -10,7 +10,7 @@ There are no HTTP request/response DTOs in this project. The equivalent is the *
 
 ### 1. EVYA_STORY — Story content block
 
-Used by: CreateStory command.
+Used by: Plan command.
 Parsed by: `parseDelimitedBlocks(text, 'STORY')` in `skills/evyasys-create-story/hooks.js`.
 
 ```
@@ -38,7 +38,7 @@ Story Points: 5
 
 ### 2. EVYA_EPIC — Epic content block
 
-Used by: CreateStory command.
+Used by: Plan command.
 Parsed by: `parseDelimitedBlocks(text, 'EPIC')` in `skills/evyasys-create-story/hooks.js`.
 
 ```
@@ -61,7 +61,7 @@ EVYA-1001, EVYA-1002
 
 ### 3. EVYABATCH — Batch manifest
 
-Used by: CreateStory command.
+Used by: Plan command.
 Parsed by: `parseBatchBlock(text)` in `skills/evyasys-create-story/hooks.js`.
 
 Must appear as the last block in the agent output. Contains the full list of epics and stories for the hook to process.
@@ -122,8 +122,8 @@ Parsed by: Setup hooks.js.
 
 ### 5. EVYARELEASE — Release note data block
 
-Used by: GenerateReleaseNote command.
-Parsed by: GenerateReleaseNote hooks.js.
+Used by: Qa command (release mode).
+Parsed by: `scripts/lib/qa-release.js`.
 
 ```
 <!-- EVYARELEASE

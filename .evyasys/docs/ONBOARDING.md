@@ -85,17 +85,17 @@ Make sure `.gitignore` has:
 
 ```bash
 EVYASYS_DRY_RUN=1
-/evyasys:CreateStory
+/evyasys:Plan
 ```
 
-You should see the input gate prompt. Select option A ("Describe it here"). Type any brief description. The agent will draft a story but — with dry-run active — will not push anything to your PM tool.
+The agent reads the board, asks what you want to plan and drafts the epic, stories and tasks. The agent will draft but — with dry-run active — will not push anything to your PM tool.
 
 ---
 
-## Step 5 — Create your first real story
+## Step 5 — Plan your first real story
 
 ```
-/evyasys:CreateStory
+/evyasys:Plan
 ```
 
 Select how you want to provide requirements:
@@ -134,7 +134,7 @@ Full catalog: see CONFIGURATION_MANAGEMENT.md.
 | `No EVYABATCH block found` | AI agent didn't complete story planning | Ask the agent to complete the story plan and output the EVYABATCH block |
 | PM sync returns 401 | PAT expired | Revoke old PAT, generate new one, re-run `/evyasys:Setup` |
 | PM sync returns 403 | PAT missing Work Items: Write scope | Generate a new PAT with `Work Items: Read & Write` scope |
-| Story content missing from PM tool | Story ID was in manifest but content block was absent | Re-run CreateStory — local `.md` file is safe; only PM sync was incomplete |
+| Story content missing from PM tool | Story ID was in manifest but content block was absent | Re-run /evyasys:Plan — local `.md` file is safe; only PM sync was incomplete |
 | `python3: command not found` | Python not installed | Install Python 3.x — repo scanner will fail gracefully and agent continues without it |
 | Teams notification not arriving | Webhook URL wrong or Teams connector expired | Re-run `/evyasys:Setup` → re-enter Teams webhook URL |
 
@@ -145,14 +145,11 @@ Full catalog: see CONFIGURATION_MANAGEMENT.md.
 | Command | What it does | Typical time |
 |---|---|---|
 | `/evyasys:Setup` | Configure PM tool + notification for this project | 3 min |
-| `/evyasys:CreateStory` | Draft epics and stories, sync to PM tool | 5–10 min |
-| `/evyasys:CreateSubtask` | Break a story into subtasks | 3–5 min |
-| `/evyasys:StartDev <EVYA-ID>` | Tech brainstorm + start dev gate | 5 min |
-| `/evyasys:ReviewDev <EVYA-ID>` | Code review checklist | 3 min |
-| `/evyasys:FinishDev <EVYA-ID>` | AC coverage audit + Dev Summary | 5 min |
+| `/evyasys:Plan [doc]` | Epic → stories → expert tasks, published to the PM tool | 10–20 min |
+| `/evyasys:Build <EVYA-ID>` | Code, optional unit tests, review, real checks, Ready for QA | 15–40 min |
 | `/evyasys:Qa plan\|run\|signoff\|audit …` | Excel QA workbook, guarded runs, bug drafts, story sign-off + release notes | 5–15 min |
-| `/evyasys:GenerateReleaseNote` | Branded PDF release document | 3 min |
-| `/evyasys:TrainDocs` | Generate quality-gate docs for the project | 10–15 min |
+| `/evyasys:Qa release <EVYA-IDs>` | Branded PDF release document | 3 min |
+| `/evyasys:Docs` | Rules, digests, architecture and module knowledge for the project, wired into Claude Code | 10–15 min |
 
 ---
 
@@ -165,7 +162,7 @@ After setup, your project will have:
 └── .evyasys/
     ├── project.yaml          ← Edit this for PM/notification config
     ├── board/                ← All story artefacts (auto-generated)
-    ├── docs/                 ← Quality-gate docs (from /evyasys:TrainDocs)
+    ├── docs/                 ← Quality-gate docs (from /evyasys:Docs)
     ├── memory/               ← Business knowledge (edit freely)
     ├── rules/                ← Override plugin defaults (optional)
     ├── workflows/            ← Override prompts (optional)

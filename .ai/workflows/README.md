@@ -7,13 +7,8 @@ a single `/evyasys:*` command. Adding a new workflow never requires touching the
 
 | Folder | Command | Stage |
 |---|---|---|
-| `create-story/` | `/evyasys:CreateStory` | BA drafts user story |
-| `create-subtask/` | `/evyasys:CreateSubtask <id>` | Tech Lead decomposes into tasks |
 | `build/` | `/evyasys:Build <id>` | Start dev + code + unit tests + review + real checks + finish, with evidence-verified verdict |
 | `plan/` | `/evyasys:Plan [doc]` | Epic decision → stories → expert tasks → knowledge base, in one run |
-| `start-dev/` | `/evyasys:StartDev <id>` | Engineering gate — brainstorm + start development |
-| `review-dev/` | `/evyasys:ReviewDev <id>` | Independent code review — Critical issues block FinishDev |
-| `finish-dev/` | `/evyasys:FinishDev <id>` | Dev sign-off — AC audit → hand to QA |
 | `qa/` | `/evyasys:Qa [plan\|run\|signoff\|audit] …` | All QA in one command — Excel workbook, guarded runs, grouped bug drafts, story sign-off + release notes, consistency audit |
 
 ## Standard files inside each pack
@@ -25,11 +20,8 @@ a single `/evyasys:*` command. Adding a new workflow never requires touching the
 | `CHECKLIST.md` | Self-review gate before showing output to user |
 | `*_TEMPLATE.md` | Output template (story / task / review / test plan / release notes) |
 | `QUESTIONING.md` | When and how to ask clarifying questions (one at a time) |
-| `WORKFLOW.md` | Stage-by-stage workflow map (create-story only) |
-| `VALIDATION.md` | Pre-show validation rules (create-story only) |
-| `INTEGRATION.md` | Post-confirmation integration contract (create-story only) |
-| `BRAINSTORM_TEMPLATE.md` | Technical brainstorm output template (start-dev only) |
-| `REVIEW_TEMPLATE.md` | Code review report template (review-dev only) |
+| `BRAINSTORM_TEMPLATE.md` | Technical brainstorm output template (build only) |
+| `REVIEW_TEMPLATE.md` | Code review report template (build only) |
 
 ## Adding a new workflow
 

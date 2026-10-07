@@ -129,6 +129,6 @@ The UI must render correctly and be fully usable at every Bootstrap breakpoint w
 ## Quality gate
 
 A PR that modifies any frontend file must pass all applicable rules above before merge.
-The ReviewDev step automatically loads `ADMINLTE.md` and this rules file when any frontend file is changed.
+The Build review automatically loads `ADMINLTE.md` and this rules file when any frontend file is changed.
 A violation of any layout, responsive, or CSS rule is flagged **Important** minimum.
 A layout rule violation that breaks a viewport (visible on resize) is **Critical**.

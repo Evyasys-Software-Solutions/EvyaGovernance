@@ -1,12 +1,12 @@
 ---
 name: evyasys-qa
-description: Use this skill for all QA work in one command. Plans and maintains an Excel QA workbook (Summary, Read Me, Strategy, Environments, one sheet per module with 24 columns including Verified By, Last Passed On and Passed In Env(s), Findings, Role Matrix, Common & Consistency, Data Rules, Run History) for the whole application, selected modules or a single feature — derived from the code (validation rules, permission maps, seed and reference data) first and a URL second, so data is proven from static rules instead of being created through APIs. Runs cases with a hard guard: production and unregistered environments are read-only, mutating cases are skipped there, every created record is tracked in a ledger. Groups failures by root cause into bug drafts with AI-fix context and files only the ones the user approves — one work item per cause. Signs off stories (In QA at the start; Done only when every outcome, acceptance criterion and domain gate passes; release notes), audits UI and back-end consistency (fonts, colours, buttons, response shape), maintains Playwright specs on request, writes knowledge notes, and notifies. Shows CLI tables beside the workbook. Triggered by `/evyasys:Qa`. Replaces `/evyasys:StartQa` and `/evyasys:FinishQa`.
+description: Use this skill for all QA and release-document work in one command. Plans and maintains an Excel QA workbook (Summary, Read Me, Strategy, Environments, one sheet per module with 24 columns including Verified By, Last Passed On and Passed In Env(s), Findings, Role Matrix, Common & Consistency, Data Rules, Run History) for the whole application, selected modules or a single feature — derived from the code (validation rules, permission maps, seed and reference data) first and a URL second, so data is proven from static rules instead of being created through APIs. Runs cases with a hard guard: production and unregistered environments are read-only, mutating cases are skipped there, every created record is tracked in a ledger. Groups failures by root cause into bug drafts with AI-fix context and files only the ones the user approves — one work item per cause. Signs off stories (In QA at the start; Done only when every outcome, acceptance criterion and domain gate passes; release notes), audits UI and back-end consistency (fonts, colours, buttons, response shape), maintains Playwright specs on request, writes knowledge notes, and notifies. Shows CLI tables beside the workbook. Triggered by `/evyasys:Qa`. Replaces `/evyasys:StartQa` and `/evyasys:FinishQa`.
 trigger: /evyasys:Qa
 ---
 
 # Skill: evyasys-qa
 
-`/evyasys:Qa` merges **StartQa + FinishQa** with whole-application regression planning. One command, four modes:
+`/evyasys:Qa` merges **StartQa + FinishQa + GenerateReleaseNote** with whole-application regression planning. One command, five modes:
 
 | Mode | Purpose | Typical use |
 |---|---|---|
@@ -14,6 +14,7 @@ trigger: /evyasys:Qa
 | `run` | Execute cases and record results with date, environment and build | `/evyasys:Qa run --env dev` |
 | `signoff` | Story gates: *In QA* at start, *Done* at the end, release notes | `/evyasys:Qa signoff EVYA-1042` |
 | `audit` | Consistency scan (UI + back end) and Playwright upkeep | `/evyasys:Qa audit` |
+| `release` | Compile signed-off stories into one branded PDF release document (grouped by epic, gates consolidated, version proposed from history) | `/evyasys:Qa release EVYA-1042 EVYA-1043` |
 
 Flags: `--env <name>`, `--url <url>`, `--specs` (generate / update Playwright).
 
@@ -55,7 +56,7 @@ Flags: `--env <name>`, `--url <url>`, `--specs` (generate / update Playwright).
 
 `.evyasys/qa/QA_TestPlan.xlsx` · `.evyasys/qa/defects/<runId>.md` · `.evyasys/qa/environments.json` · `.evyasys/qa/ledger.json` ·
 `.evyasys/qa/runs/<runId>/calls.jsonl` · `.evyasys/qa/specs.json` · `tests/e2e/qa/**` ·
-`.evyasys/knowledge/qa/<module>.md` · story folders: `<id>_TestPlan.md`, `<id>_ReleaseNotes.md` (unchanged, so `GenerateReleaseNote` keeps working).
+`.evyasys/knowledge/qa/<module>.md` · story folders: `<id>_TestPlan.md`, `<id>_ReleaseNotes.md`; release mode: `.evyasys/releases/<Release>_<date>.md` + `.pdf`, `.evyasys/memory/release-notes.json`.
 
 ## Hook
 

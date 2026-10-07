@@ -44,7 +44,7 @@ When prompted, choose **Install for you (user scope)** so it works in every proj
 
 Then **fully quit Claude Code and reopen it** — commands appear after a fresh start.
 
-Type `/evya` — you should see 15 commands in autocomplete.
+Type `/evya` — you should see 8 commands in autocomplete.
 
 ---
 
@@ -81,31 +81,32 @@ git push
 ## Step 3 — Generate project quality-gate docs (once per project)
 
 ```
-/evyasys:TrainDocs
+/evyasys:Docs
 ```
 
-Scans your codebase — tech stack, source structure, design system tokens, UI/UX patterns,
-and CI/CD — and writes 37 quality-gate documents to `.evyasys/docs/`.
+Scans your codebase and writes the documentation layer to `.evyasys/` — core documents, one-concern rules, per-stage digests, architecture and boundaries, module knowledge —
+then wires it into Claude Code (`CLAUDE.md` block, `.claude/rules`, `.claude/skills`) and checks it.
 Every downstream command loads these docs before forming any technical opinion.
 Re-run with `--retrain` after major architecture changes, stack upgrades, or design system updates.
 
 ---
 
-## The fast path — two commands from idea to Ready for QA
+## The three-command path — from idea to signed-off
 
 ```
 /evyasys:Plan                 ← epic decision → stories → expert tasks → published to your PM tool
 /evyasys:Build EVYA-1042      ← code (+ unit tests if you want) → review → your real lint/build/test → Ready for QA
-/evyasys:Qa plan | run | signoff EVYA-1042   ← all of QA: workbook, runs, bug drafts, release sign-off
+/evyasys:Qa plan | run | signoff | release   ← all of QA: workbook, runs, bug drafts, sign-off, PDF release notes
 ```
 
 `Build` asks once whether to write and run unit tests, never touches git unless you add `--commit`, and
-re-computes its verdict from the checks it actually ran. Every classic command below still works on its own.
+re-computes its verdict from the checks it actually ran.
 
-> **Upgrading?** Run `/evyasys:Update` and follow the 3 commands it shows. `/evyasys:Deliver` is now `/evyasys:Build`, and
-> `/evyasys:StartQa` + `/evyasys:FinishQa` are now `/evyasys:Qa`; nothing in `.evyasys/` needs migrating.
+> **Upgrading?** Run `/evyasys:Update` and follow the 3 commands it shows. `TrainDocs` + `CreateFunctionalDocs` are now `/evyasys:Docs`, `CreateStory` + `CreateSubtask` are now `/evyasys:Plan`,
+> `StartDev` + `ReviewDev` + `FinishDev` (and `Deliver`) are now `/evyasys:Build`, and `StartQa` + `FinishQa` are now `/evyasys:Qa`;
+> nothing in `.evyasys/` needs migrating.
 
-## The 15 commands — full delivery pipeline
+## The 8 commands — full delivery pipeline
 
 Open Claude Code from **inside your project folder**, then:
 
@@ -120,44 +121,28 @@ flowchart TD
       direction LR
       S1["🔧  /evyasys:Setup
       👤 Any team member"]:::setup
-      S2["📚  /evyasys:TrainDocs
+      S2["📚  /evyasys:Docs
       🏗️ Tech Lead"]:::setup
       S1 --> S2
     end
 
-    subgraph PLAN["📋  Planning — per story"]
+    subgraph PLAN["📋  Planning — per feature"]
       direction LR
-      P1["📖  /evyasys:CreateStory
-      👔 PO / BA"]:::plan
-      P2["📝  /evyasys:CreateSubtask EP-001
-      🏗️ Tech Lead · Architect"]:::plan
-      P1 --> P2
       P3["⚡  /evyasys:Plan
-      👔 PO + 🏗️ Architect · one-run alternative"]:::plan
+      👔 PO + 🏗️ Architect · epic → stories → tasks"]:::plan
     end
 
     subgraph DEVPHASE["💻  Development — per story"]
       direction LR
-      D1["🚀  /evyasys:StartDev
-      💻 Dev Lead"]:::dev
-      D2["🔍  /evyasys:ReviewDev
-      🎯 Senior Developer"]:::dev
-      D3["🏁  /evyasys:FinishDev
-      💻 Developer"]:::dev
-      D1 --> D2
-      D2 -->|"NO-GO → fix & re-run"| D1
-      D2 -->|"GO ✅"| D3
       D4["⚡  /evyasys:Build
-      💻 Developer · one-run alternative"]:::dev
+      💻 Developer · code → review → real checks"]:::dev
     end
 
     subgraph QAPHASE["🧪  QA & Release — per story"]
       direction LR
       Q1["🧪  /evyasys:Qa
-      🔬 QA · 📦 Release Manager"]:::qa
-      Q3["📄  /evyasys:GenerateReleaseNote
-      📦 Release Manager"]:::qa
-      Q1 --> Q3
+      🔬 plan · run · signoff · audit
+      📦 release (PDF notes)"]:::qa
     end
 
     ONCE --> PLAN --> DEVPHASE --> QAPHASE
@@ -166,24 +151,19 @@ flowchart TD
 | Command | Who | PM State After | Notification |
 |---|---|---|---|
 | `/evyasys:Setup` | 👤 Any team member | — | — |
-| `/evyasys:TrainDocs` | 🏗️ Tech Lead | — | — |
-| `/evyasys:CreateStory` | 👔 PO / BA | Epics + Backlog | 📂 Epics · 📋 Stories |
-| `/evyasys:CreateSubtask EP-001` or `EVYA-1042 EVYA-1043` | 🏗️ Architect | Tasks created | 📝 Subtasks Ready |
+| `/evyasys:Docs` | 🏗️ Tech Lead | — | — |
 | `/evyasys:Plan` | 👔 PO + 🏗️ Architect | Epic + Stories + Tasks (idempotent) | 📂 Epics (new only) · 📝 Tasks |
-| `/evyasys:StartDev EVYA-1042` | 💻 Dev Lead | **In Progress** | 🚀 Dev Started |
-| `/evyasys:ReviewDev EVYA-1042` | 🎯 Senior Dev | — (GO or NO-GO) | ✅ Passed or ❌ NO-GO |
-| `/evyasys:FinishDev EVYA-1042` | 💻 Developer | **Ready for QA** | 🔀 Ready for QA |
 | `/evyasys:Build EVYA-1042` | 💻 Developer | **In Progress → Ready for QA** | ✅ Dev Finished |
 | `/evyasys:Qa signoff EVYA-1042` | 🔬 QA Engineer · 📦 Release Manager | **In QA → Done** ✅ | 🧪 QA Started · 🚢 Released · 🐛 Bugs found |
 | `/evyasys:Qa plan` · `run` · `audit` | 🔬 QA Engineer | — | 🐛 Bugs found (only after your approval) |
-| `/evyasys:GenerateReleaseNote EVYA-1042 EVYA-1043` | 📦 Release Manager | — | 📄 Release Notes |
+| `/evyasys:Qa release EVYA-1042 EVYA-1043` | 📦 Release Manager | — | 📄 Release Notes |
 | `/evyasys:Update` · `/evyasys:Repair` · `/evyasys:Diagnose` | 👤 Any team member | — | — |
 
 **Nothing touches your PM tool or notification channel until you explicitly approve.**
 
 ---
 
-## PDF setup (for GenerateReleaseNote)
+## PDF setup (for `/evyasys:Qa release`)
 
 ```bash
 npm install pdfkit
@@ -228,7 +208,7 @@ PDFs are saved to `.evyasys/releases/` and release history is tracked in `.evyas
 
 ```
 .evyasys/
-├── docs/                                    ← TrainDocs (quality-gate documents)
+├── docs/                                    ← Docs (quality-gate documents, rules, digests, architecture)
 │   ├── INDEX.md
 │   ├── ARCHITECTURE.md
 │   ├── ... (20 core documents)
@@ -242,20 +222,20 @@ PDFs are saved to `.evyasys/releases/` and release history is tracked in `.evyas
 └── board/
     └── epics/
         └── EP-001/
-            ├── EP-001_Epic.md                        ← CreateStory (new epics only)
+            ├── EP-001_Epic.md                        ← Plan (new epics only)
             └── stories/
                 └── EVYA-1042/
-                    ├── EVYA-1042_UserStory.md        ← CreateStory
-                    ├── EVYA-1042_TechBrainstorm.md   ← StartDev
-                    ├── EVYA-1042_CodeReview.md       ← ReviewDev (GO + NO-GO)
-                    ├── EVYA-1042_DevSummary.md       ← FinishDev
+                    ├── EVYA-1042_UserStory.md        ← Plan
+                    ├── EVYA-1042_TechBrainstorm.md   ← Build
+                    ├── EVYA-1042_CodeReview.md       ← Build (GO + NO-GO)
+                    ├── EVYA-1042_DevSummary.md       ← Build
                     ├── EVYA-1042_TestPlan.md         ← Qa (start)
                     ├── EVYA-1042_ReleaseNotes.md     ← Qa (sign-off)
                     └── subtasks/
-                        └── EVYA-1042_Subtasks.md     ← CreateSubtask
+                        └── EVYA-1042_Subtasks.md     ← Plan
 releases/
-    └── Release_v1.2.0_2026-05-21.md   ← GenerateReleaseNote (markdown)
-    └── Release_v1.2.0_2026-05-21.pdf  ← GenerateReleaseNote (PDF)
+    └── Release_v1.2.0_2026-05-21.md   ← Qa release (markdown)
+    └── Release_v1.2.0_2026-05-21.pdf  ← Qa release (PDF)
 ```
 
 Stories without an Epic are saved at `.evyasys/board/stories/<id>/`.
@@ -266,13 +246,13 @@ Stories without an Epic are saved at `.evyasys/board/stories/<id>/`.
 
 ```bash
 # macOS / Linux
-EVYASYS_DRY_RUN=1 /evyasys:CreateStory
+EVYASYS_DRY_RUN=1 /evyasys:Plan
 ```
 
 ```powershell
 # Windows PowerShell
 $env:EVYASYS_DRY_RUN = "1"
-/evyasys:StartDev EVYA-1042
+/evyasys:Build EVYA-1042
 ```
 
 ---

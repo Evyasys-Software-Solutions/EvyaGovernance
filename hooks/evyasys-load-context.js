@@ -73,9 +73,9 @@ module.exports = async function (ctx) {
         `  **Step 1:** \`/evyasys:Setup\`\n` +
         `    Choose your Project Management tool (Local / Azure DevOps / JIRA / GitHub)\n` +
         `    and notification channel (Not needed / Teams / Slack / WhatsApp).\n\n` +
-        `  **Step 2:** \`/evyasys:TrainDocs\`\n` +
+        `  **Step 2:** \`/evyasys:Docs\`\n` +
         `    Scan your codebase and generate 37 quality-gate documents.\n` +
-        `    All delivery commands (CreateStory → Qa) depend on these.\n\n` +
+        `    All delivery commands (Plan → Build → Qa) depend on these.\n\n` +
         `Both steps together take under 5 minutes.`
       );
     } else if (!cfg.hasProjectYaml) {
@@ -108,7 +108,7 @@ module.exports = async function (ctx) {
         ctx.send(
           `Evyasys — **${projName}** | PM: ${pmLabel} | Notifications: ${notifLabel}\n\n` +
           `📚 Quality-gate documents not generated yet.\n` +
-          `Run \`/evyasys:TrainDocs\` to scan your codebase and generate the 25 docs that all delivery commands depend on.`
+          `Run \`/evyasys:Docs\` to scan your codebase and generate the documentation that all delivery commands depend on.`
         );
       } else {
         // Everything is ready — normal status line.

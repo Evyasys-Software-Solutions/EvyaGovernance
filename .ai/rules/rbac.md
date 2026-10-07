@@ -129,7 +129,7 @@ The following constants must exist in an `AuthConst` module (exact file location
 
 ## Quality gate
 
-ReviewDev loads this rules file for every PR.
+The Build review loads this rules file for every PR.
 A raw role string comparison (`=== 'admin'`) is flagged **Critical**.
 A permission check missing from the middleware that IS present in the view only is flagged **Critical**.
 A service method that accesses a resource without an ownership check is flagged **Critical**.

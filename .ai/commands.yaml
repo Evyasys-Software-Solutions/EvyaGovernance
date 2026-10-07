@@ -3,60 +3,37 @@
 
 commands:
 
-  create-story:
-    trigger: /EvyaCreateStory
-    skill: evyasys-create-story
-    agent: workflows/create-story/AGENT.md
-    workflow: workflows/create-story/WORKFLOW.md
-    prompt: workflows/create-story/PROMPT.md
-    template: workflows/create-story/STORY_TEMPLATE.md
-    epic_template: workflows/create-story/EPIC_TEMPLATE.md
-    checklist: workflows/create-story/CHECKLIST.md
-    validation: workflows/create-story/VALIDATION.md
-    questioning: workflows/create-story/QUESTIONING.md
-    integration: workflows/create-story/INTEGRATION.md
-    examples: workflows/create-story/EXAMPLES.md
-    output: docs/stories/<id>_UserStory.md
-
-  create-subtask:
-    trigger: /EvyaCreateSubtask
-    skill: evyasys-create-subtask
-    agent: workflows/create-subtask/AGENT.md
-    prompt: workflows/create-subtask/PROMPT.md
-    template: workflows/create-subtask/TASK_TEMPLATE.md
-    checklist: workflows/create-subtask/CHECKLIST.md
+  plan:
+    trigger: /EvyaPlan
+    skill: evyasys-plan
+    agent: workflows/plan/AGENT.md
+    prompt: workflows/plan/PROMPT.md
+    checklist: workflows/plan/CHECKLIST.md
+    questioning: workflows/plan/QUESTIONING.md
     args:
-      - name: storyId
-        required: true
-        hint: "e.g. EVYA-1042"
-    output: docs/stories/<id>_Subtasks.md
+      - name: referenceDocument
+        required: false
+        hint: "optional path to a requirements document"
+    ado_state: "New (epic, stories, tasks)"
+    teams_event: epics-created / subtasks-batch-created
+    output: .evyasys/board/**/ (epic, story and subtask artefacts) · .evyasys/knowledge/
 
-  start-dev:
-    trigger: /EvyaStartDev
-    skill: evyasys-start-dev
-    agent: workflows/start-dev/AGENT.md
-    prompt: workflows/start-dev/PROMPT.md
-    checklist: workflows/start-dev/CHECKLIST.md
+  build:
+    trigger: /EvyaBuild
+    skill: evyasys-build
+    agent: workflows/build/AGENT.md
+    prompt: workflows/build/PROMPT.md
+    template: workflows/build/DEVSUMMARY_TEMPLATE.md
+    checklist: workflows/build/CHECKLIST.md
+    questioning: workflows/build/QUESTIONING.md
     args:
       - name: storyOrEpicIds
         required: true
-        hint: "one or more story/epic IDs — e.g. EVYA-1042  or  EP-001  or  EP-001 EVYA-1042 EVYA-1043"
+        hint: "one or more story/epic IDs — e.g. EVYA-1042  or  EP-001  or  EP-001 EVYA-1042"
         variadic: true
-    ado_state: "In Progress"
-    teams_event: dev-kickoff
-
-  finish-dev:
-    trigger: /EvyaFinishDev
-    skill: evyasys-finish-dev
-    agent: workflows/finish-dev/AGENT.md
-    prompt: workflows/finish-dev/PROMPT.md
-    checklist: workflows/finish-dev/CHECKLIST.md
-    args:
-      - name: storyId
-        required: true
-    ado_state: "Ready for QA"
+    ado_state: "In Progress → Ready for QA"
     teams_event: dev-finished
-    output: docs/stories/<id>_DevSummary.md
+    output: .evyasys/board/**/<id>_DevSummary.md · _TechBrainstorm.md · _CodeReview.md · _TestPlan.md · _BuildReport.md
 
   qa:
     trigger: /EvyaQa

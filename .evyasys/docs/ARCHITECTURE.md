@@ -79,12 +79,12 @@ The AI agent and hooks.js communicate through **delimited output blocks**. The A
 
 | Block type | Delimiter pattern | Produced by | Consumed by |
 |---|---|---|---|
-| Epic content | `=== EVYA_EPIC: {id} === ... === END_EVYA_EPIC: {id} ===` | CreateStory agent | `hooks.js:parseDelimitedBlocks(text, 'EPIC')` |
-| Story content | `=== EVYA_STORY: {id} === ... === END_EVYA_STORY: {id} ===` | CreateStory agent | `hooks.js:parseDelimitedBlocks(text, 'STORY')` |
-| Batch manifest | `<!-- EVYABATCH { json } -->` | CreateStory agent | `hooks.js:parseBatchBlock(text)` |
+| Epic content | `=== EVYA_EPIC: {id} === ... === END_EVYA_EPIC: {id} ===` | Plan agent | `plan-pipeline.js:parseDelimitedBlocks(text, 'EPIC')` |
+| Story content | `=== EVYA_STORY: {id} === ... === END_EVYA_STORY: {id} ===` | Plan agent | `plan-pipeline.js:parseDelimitedBlocks(text, 'STORY')` |
+| Batch manifest | `<!-- EVYABATCH { json } -->` | Plan agent | `plan-pipeline.js:parseManifest(text, 'EVYAPLAN')` |
 | Setup config | `<!-- EVYACONFIG { json } -->` | Setup agent | Setup hooks.js |
-| Release data | `<!-- EVYARELEASE { json } -->` | GenerateReleaseNote agent | GenerateReleaseNote hooks.js |
-| Doc content | `<!-- EVYADOC: FILENAME.md -->` | TrainDocs agent | TrainDocs hooks.js |
+| Release data | `<!-- EVYARELEASE { json } -->` | Qa agent (release mode) | `qa-release.js:parseRelease` |
+| Doc content | `=== EVYA_DOC: <path> ===` | Docs agent | `docs-pipeline.js:parseDelimitedBlocks` |
 
 ## Artefact Storage Layout
 
@@ -110,8 +110,8 @@ The AI agent and hooks.js communicate through **delimited output blocks**. The A
     │   ├── stories/                           ← Stories with no epic
     │   └── referencedoc/
     │       └── {YYYY-MM-DD}/                  ← Archived reference docs
-    ├── docs/                                  ← Quality-gate docs (TrainDocs output)
-    ├── releases/                              ← GenerateReleaseNote output (.md + .pdf)
+    ├── docs/                                  ← Quality-gate docs (Docs output)
+    ├── releases/                              ← Qa release output (.md + .pdf)
     ├── memory/                                ← Project-level memory
     ├── rules/                                 ← Project rule overrides
     ├── workflows/                             ← Project prompt overrides

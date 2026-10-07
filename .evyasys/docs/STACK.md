@@ -33,7 +33,7 @@
 
 | Package | Loaded by | Purpose |
 |---|---|---|
-| `pdfkit` | `scripts/lib/pdf-generator.js` via `scripts/lib/ensure-package.js` | PDF generation for `/evyasys:GenerateReleaseNote` |
+| `pdfkit` | `scripts/lib/pdf-generator.js` via `scripts/lib/ensure-package.js` | PDF generation for `/evyasys:Qa release` |
 | `nodemailer` | `scripts/integrations/email.js` | SMTP email notifications |
 
 ## PM Tool Integrations

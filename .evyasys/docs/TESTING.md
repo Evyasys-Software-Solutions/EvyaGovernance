@@ -54,7 +54,7 @@ The `parseDelimitedBlocks()` and `parseBatchBlock()` functions are the most crit
 - `runIntegration()` with `cfg.dryRun = false` and successful `live()` → returns `{ result }`
 - `runIntegration()` with `cfg.dryRun = false` and `live()` throwing → returns `{ error }`, does not re-throw
 
-### 6. Integration tests for hooks.js (CreateStory)
+### 6. Integration tests for hooks.js (Build, Qa)
 
 Test with a real filesystem (temp directory) and mocked PM adapter:
 - Complete batch with 1 new epic + 1 story → files created at correct paths

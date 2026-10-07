@@ -15,10 +15,10 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
    - macOS/Linux: `find ~/.claude/plugins -maxdepth 6 -type d -name .ai 2>/dev/null | grep -i EvyaGovernance | head -1`
    - Windows: `Get-ChildItem "$env:USERPROFILE\.claude\plugins" -Recurse -Directory -Filter .ai -EA SilentlyContinue | Where FullName -like '*EvyaGovernance*' | Select -First 1 -Expand FullName`
    - PASS if a path prints; FAIL with fix "run `/evyasys:Repair`" otherwise.
-2. **All 15 command files present** in `<plugin-root>/commands/*.md`.
-   - Expected: `Setup, TrainDocs, CreateFunctionalDocs, CreateStory, CreateSubtask, Plan, StartDev, ReviewDev, FinishDev, Build, Qa, GenerateReleaseNote, Update, Repair, Diagnose`.
+2. **All 8 command files present** in `<plugin-root>/commands/*.md`.
+   - Expected: `Setup, Docs, Plan, Build, Qa, Update, Repair, Diagnose`.
    - FAIL if any missing.
-3. **All 15 skill directories** present in `<plugin-root>/skills/evyasys-*/`.
+3. **All 8 skill directories** present in `<plugin-root>/skills/evyasys-*/`.
 4. **All required workflow directories** present in `<plugin-root>/.ai/workflows/` — one per delivery workflow.
 5. **Compression engine (headroom)** — run `headroom --version` and check `~/.evyasys/settings.json` `compress.enabled`.
    - PASS if enabled and on PATH; WARN otherwise with fix "run `/evyasys:Update` to enable" or "compression is off by user preference (fine)".
@@ -45,15 +45,15 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
 
 13. **Universal quality-gate docs present** — check `.evyasys/docs/` has ARCHITECTURE.md, RULES.md,
     STANDARDS.md, PATTERNS.md, ERROR_HANDLING.md, DTO_STANDARDS.md, RBAC.md.
-    - FAIL if missing with fix "run `/evyasys:TrainDocs`".
+    - FAIL if missing with fix "run `/evyasys:Docs`".
 14. **Docs freshness** — check the mtime of the most-recently-updated doc in `.evyasys/docs/`.
     - PASS if within 90 days.
-    - WARN if 90–180 days with fix "run `/evyasys:TrainDocs --retrain`".
+    - WARN if 90–180 days with fix "run `/evyasys:Docs --retrain`".
     - FAIL if older than 180 days with same fix.
 15. **CONTEXT.md present** — check `.evyasys/CONTEXT.md` exists.
-    - WARN if missing with fix "will be created on next TrainDocs / Plan / Build run".
-16. **Functional docs (optional)** — check `.evyasys/docs/functional/` for at least one file.
-    - PASS if present; SKIP if absent (they are optional).
+    - WARN if missing with fix "will be created on next Docs / Plan / Build run".
+16. **Documentation health** — run `node "$EVYA_AI/../scripts/lib/docs-check.js" --json` (skip when `.evyasys/docs/` is missing).
+    - PASS if no errors; WARN if only warnings; FAIL on any error with fix "run `/evyasys:Docs --update`"; SKIP if `.evyasys/docs/` is missing.
 
 ### Board consistency (2)
 
@@ -98,9 +98,9 @@ Integrations reachability
 
 Docs & memory
   ✅ 13 7/7 universal quality-gate docs present
-  ⚠️  14 Docs last updated 2026-05-14 (90d ago) — run /evyasys:TrainDocs --retrain
+  ⚠️  14 Docs last updated 2026-05-14 (90d ago) — run /evyasys:Docs --retrain
   ✅ 15 CONTEXT.md present (last regenerated 2026-08-12)
-  ✅ 16 Functional docs: 4 modules documented
+  ✅ 16 Documentation health: 12 rules, 3 digests, 4 modules — all wired
 
 Board consistency
   ✅ 17 12/12 board stories have _UserStory.md
@@ -115,7 +115,7 @@ Overall: 18/20 PASS · 2 WARN · 0 FAIL · 0 SKIP
 
 Issues to address:
   1. [WARN] Compression not installed — run `/evyasys:Update` (optional; delivery still works)
-  2. [WARN] Docs are 90 days old — run `/evyasys:TrainDocs --retrain` to refresh
+  2. [WARN] Docs are 90 days old — run `/evyasys:Docs --retrain` to refresh
 ```
 
 Use these symbols consistently:
@@ -143,7 +143,7 @@ After the human-readable report, append one structured block:
   },
   "issues": [
     { "id": 5,  "level": "WARN", "summary": "Compression not installed", "fix": "/evyasys:Update" },
-    { "id": 14, "level": "WARN", "summary": "Docs 90 days old", "fix": "/evyasys:TrainDocs --retrain" }
+    { "id": 14, "level": "WARN", "summary": "Docs 90 days old", "fix": "/evyasys:Docs --retrain" }
   ]
 }
 -->

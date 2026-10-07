@@ -31,7 +31,7 @@ if (!(await ctx.confirm(
 
 The AI agent and hooks.js communicate through structured text blocks embedded in the AI's output. Hooks parse these blocks — not the free-form prose around them.
 
-**Where used**: CreateStory (EVYA_STORY/EVYA_EPIC/EVYABATCH), GenerateReleaseNote (EVYARELEASE), TrainDocs (EVYADOC), Setup (EVYACONFIG).
+**Where used**: Plan (EVYA_STORY/EVYA_EPIC/EVYAPLAN), Build (EVYABUILD), Qa (EVYAQA, EVYARELEASE), Docs (EVYADOCS, EVYA_DOC), Setup (EVYACONFIG).
 
 **Canonical parser** — `skills/evyasys-create-story/hooks.js`:
 ```js

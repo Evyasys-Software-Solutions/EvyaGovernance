@@ -103,7 +103,7 @@ function findByFile(repoRoot, filePath) {
 
 /**
  * Find stories that flagged a doc for update. Useful to decide when to run
- * `/evyasys:TrainDocs --retrain`.
+ * `/evyasys:Docs --retrain`.
  */
 function findByDoc(repoRoot, docName) {
   const data = read(repoRoot);

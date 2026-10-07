@@ -64,7 +64,7 @@ For Azure DevOps, JIRA, or GitHub Projects, collect credentials then validate be
   - `ok: true`  → Show the `message` field verbatim (e.g. "✅ Azure DevOps connected…") and continue.
   - `ok: false` → Show the `message` field. Ask: "Would you like to **(1) re-enter** the token, or **(2) skip** and proceed without validation?"
     - If they choose **skip**, first show this warning and require an explicit "yes, proceed" response before continuing:
-      > "⚠️ Skipping validation means Azure DevOps commands (CreateStory, CreateSubtask, etc.) will fail with 401/403 the first time they try to sync. You will need to re-run `/evyasys:Setup` to fix the credentials before any story sync works. Type **`yes, proceed unverified`** to confirm, or choose re-enter to try again."
+      > "⚠️ Skipping validation means Azure DevOps commands (Plan, Build, Qa) will fail with 401/403 the first time they try to sync. You will need to re-run `/evyasys:Setup` to fix the credentials before any story sync works. Type **`yes, proceed unverified`** to confirm, or choose re-enter to try again."
     - Only save unverified credentials if the user typed that exact confirmation phrase.
 
 **If JIRA:**
@@ -173,7 +173,7 @@ For Teams, Slack, WhatsApp, or Email, collect credentials then validate before c
 ## Step 3 — Release Notes & PDF Branding
 
 Ask:
-> "Would you like to configure release note settings for the `/evyasys:GenerateReleaseNote` command? This is optional — you can skip it now and configure later."
+> "Would you like to configure release note settings for `/evyasys:Qa release`? This is optional — you can skip it now and configure later."
 
 If the user says **skip / no / later**: use defaults and move on.
 
@@ -206,7 +206,7 @@ Ask the user exactly once:
 
 > **Enable context compression?**
 >
-> Automatically reduces token usage by 40–70% on ReviewDev, CreateSubtask, and StartDev — with no change to output quality. Requires Python 3.8+ on this machine (checked silently during save).
+> Automatically reduces token usage by 40–70% on Plan, Build and Qa — with no change to output quality. Requires Python 3.8+ on this machine (checked silently during save).
 >
 > **(Y) Yes — enable it**
 > **(N) No — skip for now** (you can enable it any time via `/evyasys:Update`)
@@ -293,8 +293,7 @@ After outputting the block, tell the user:
 > - PM tool: [tool name]
 > - Notifications: [tool name]
 >
-> **Next step:** Run `/evyasys:TrainDocs` to scan your codebase and generate the 37 quality-gate documents that all delivery commands depend on.
+> **Next step:** Run `/evyasys:Docs` to scan your codebase and generate the documentation layer (core documents, rules, digests, architecture, module knowledge) that all delivery commands depend on — and wire it into Claude Code.
 >
-> Once done, the full pipeline is available: `/evyasys:CreateStory` → `/evyasys:CreateSubtask` → `/evyasys:StartDev` → `/evyasys:ReviewDev` → `/evyasys:FinishDev` → `/evyasys:Qa` → `/evyasys:GenerateReleaseNote`
+> Once done, the full pipeline is available: `/evyasys:Plan` → `/evyasys:Build` → `/evyasys:Qa`
 >
-> **Optional but recommended:** After TrainDocs, run `/evyasys:CreateFunctionalDocs --all` to generate plain-language, RAG-ready functional docs per business module.

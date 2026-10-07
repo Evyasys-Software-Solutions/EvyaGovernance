@@ -74,7 +74,7 @@ git commit -m "chore: add evyasys project config"
 **Step 5 — Verify**:
 ```bash
 # Test with dry-run mode
-EVYASYS_DRY_RUN=1 /evyasys:CreateStory
+EVYASYS_DRY_RUN=1 /evyasys:Plan
 # Should show the input gate without making any API calls
 ```
 

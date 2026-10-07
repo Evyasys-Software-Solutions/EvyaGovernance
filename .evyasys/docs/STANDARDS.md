@@ -515,7 +515,7 @@ Full branch name: all lowercase, hyphens only, no underscores, no slashes except
 ✅ `feature/create-story-epic-resolution`
 ✅ `fix/hooks-batch-error-handling`
 ✅ `chore/add-jest-test-framework`
-❌ `Feature/CreateStory` (uppercase, no scope)
+❌ `Feature/Plan` (uppercase, no scope)
 ❌ `feature_create_story` (underscores, no type separator)
 ❌ `create-story-epic-fix` (no type prefix)
 
@@ -633,8 +633,8 @@ Rules:
 - `description`: starts with "Use this skill to"; present tense; no trailing period
 - `trigger`: `/evyasys:` prefix + `PascalCase` command name (no hyphens)
 
-✅ `name: evyasys-create-story` · `trigger: /evyasys:CreateStory`
-❌ `name: CreateStory` · `trigger: /evyasys:create-story`
+✅ `name: evyasys-build` · `trigger: /evyasys:Build`
+❌ `name: Build` · `trigger: /evyasys:build`
 
 ---
 

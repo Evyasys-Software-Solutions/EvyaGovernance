@@ -3,7 +3,7 @@
  *
  * A small, always-loaded summary that every command reads at Phase 0 instead of
  * re-scanning the entire codebase and docs directory. It's the RAG summary of
- * the project's own state, regenerated on every TrainDocs / Build / Plan / CreateFunctionalDocs
+ * the project's own state, regenerated on every Docs / Build / Plan
  * run so it stays fresh.
  *
  * Purpose:
@@ -153,7 +153,7 @@ function build(repoRoot) {
 
   const activeBlock = active.length > 0
     ? active.map(a => `- **${a.storyId}** [${a.stage}] — ${a.title || '(no title)'}`).join('\n')
-    : '_No active stories in `.evyasys/board/`. `/evyasys:CreateStory` starts one._';
+    : '_No active stories in `.evyasys/board/`. `/evyasys:Plan` starts one._';
 
   const healthBlock = `- Quality-gate docs generated: **${health.count}**${health.latestMtime ? ` · latest update **${health.latestMtime}**` : ''}\n` +
                       `- Functional docs (RAG-ready modules): **${health.functionalCount}**\n` +
@@ -164,7 +164,7 @@ function build(repoRoot) {
   return [
     `# Project Context — auto-generated`,
     ``,
-    `> Regenerated on **${today}** by /evyasys:TrainDocs · /evyasys:CreateFunctionalDocs · /evyasys:Plan · /evyasys:Build`,
+    `> Regenerated on **${today}** by /evyasys:Docs · /evyasys:Plan · /evyasys:Build`,
     `> **Do not edit by hand.** Every command reads this file at Phase 0 as the ground-truth summary.`,
     section('Tech stack (from STACK.md)',           summary.stack),
     section('Architecture (from ARCHITECTURE.md)',  summary.architecture),

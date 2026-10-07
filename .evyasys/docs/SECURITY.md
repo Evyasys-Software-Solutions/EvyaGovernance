@@ -82,7 +82,7 @@ The `runIntegration()` logs `args={JSON.stringify(args)}` — ensure that `args`
 
 Story content written to ADO is converted from Markdown to HTML via `scripts/lib/markdown-to-html.js`. The converted HTML is posted as the work item description field.
 
-**Rule**: The markdown-to-HTML conversion must not introduce script injection. The content source is the AI agent output, which is internally generated — not user-supplied HTML. However, if user-provided reference documents (Path B in CreateStory) contain raw HTML, the converter must sanitise it or strip it before inclusion in the ADO payload.
+**Rule**: The markdown-to-HTML conversion must not introduce script injection. The content source is the AI agent output, which is internally generated — not user-supplied HTML. However, if user-provided reference documents (reference documents passed to Plan) contain raw HTML, the converter must sanitise it or strip it before inclusion in the ADO payload.
 
 **Current state**: Sanitisation is not explicitly implemented. This is a low-risk gap given that content originates from AI-generated markdown, but it should be addressed if the plugin ever processes HTML-containing reference documents.
 

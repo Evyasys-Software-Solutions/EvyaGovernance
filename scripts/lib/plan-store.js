@@ -5,8 +5,8 @@
  * → tasks, each with its folder, file and derived fields), writes the board
  * artefacts, and back-writes PM IDs after a sync.
  *
- * Files and formats are identical to CreateStory / CreateSubtask output, so
- * StartDev, Build and every later command read a Plan-created story exactly
+ * Files and formats are stable across releases, so
+ * Build, Qa and every later command read a Plan-created story exactly
  * as they read any other:
  *   epics/{epicId}/{epicId}_Epic.md
  *   epics/{epicId}/stories/{storyId}/{storyId}_UserStory.md

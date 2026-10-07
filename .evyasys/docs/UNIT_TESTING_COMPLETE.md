@@ -109,7 +109,7 @@ describe('parseDelimitedBlocks', () => {
 Mock `fs`, `pm-adapter`, `notify-adapter`, and `ctx`:
 
 ```js
-describe('CreateStory hooks.js', () => {
+describe('Qa hooks.js', () => {
   test('missing EVYABATCH block → sends error message, no files written')
   test('user cancels confirmation → no files written, no PM calls')
   test('1 new epic + 1 story in batch → epic file and story file created at correct paths')

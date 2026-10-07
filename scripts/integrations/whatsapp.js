@@ -67,7 +67,7 @@ function reviewPassed({ storyId }) {
 }
 
 function reviewNoGo({ storyId }) {
-  return sendMessage(`❌ Evyasys: Code Review NO-GO — ${storyId}. Fix Critical findings and re-run ReviewDev.`);
+  return sendMessage(`❌ Evyasys: Code Review NO-GO — ${storyId}. Fix Critical findings and re-run /evyasys:Build.`);
 }
 
 function devFinished({ storyId }) {

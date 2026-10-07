@@ -12,7 +12,7 @@ docs/{what-is-documented}
 ```
 
 Examples:
-- `feature/create-story-epic-resolution` — new epic resolution logic in CreateStory
+- `feature/create-story-epic-resolution` — new epic resolution logic in Plan
 - `feature/jira-adapter` — new JIRA integration adapter
 - `fix/hooks-batch-error-handling` — fix the batch abort-on-error bug
 - `chore/add-jest` — add Jest test framework
@@ -71,16 +71,13 @@ docs: update ARCHITECTURE.md with output block protocol table
 Every feature story in the project repository follows this sequence:
 
 ```
-/evyasys:CreateStory   →  story drafted, epic resolved, board updated
-/evyasys:CreateSubtask →  subtasks broken down (optional for small stories)
-/evyasys:StartDev      →  tech brainstorm done, branch created, ADO → In Progress
-                          (code is written here)
-/evyasys:ReviewDev     →  code review checklist run
-/evyasys:FinishDev     →  AC coverage checked, Dev Summary written, ADO → Ready for QA
+/evyasys:Plan          →  epic decided, stories and expert tasks drafted and published
+/evyasys:Build         →  code (and tests), independent review, real checks run,
+                          ADO → In Progress at approval, → Ready for QA at the end
 /evyasys:Qa            →  workbook planned and run, failures grouped into bug drafts, ADO → In QA
                           (QA testing happens here)
 /evyasys:Qa signoff    →  all TCs recorded, release notes written, ADO → Done
-/evyasys:GenerateReleaseNote  →  branded PDF release document produced
+/evyasys:Qa release     →  branded PDF release document produced
 ```
 
 ---

@@ -6,7 +6,7 @@ trigger: /evyasys:Build
 
 # Skill: evyasys-build
 
-`/evyasys:Build` merges **StartDev + coding + unit tests + ReviewDev + FinishDev** into one run and adds what none of them had:
+`/evyasys:Build` covers start of development, coding, unit tests, independent review and sign-off in one run and adds what none of them had:
 checks that actually execute and a verdict that cannot outrun the evidence. It supersedes `/evyasys:Deliver`, whose full
 feature set it keeps.
 

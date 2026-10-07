@@ -99,7 +99,7 @@ def review_no_go(*, story_id: str) -> Any:
     return _post(_build_card(
         title=f"❌ Code Review NO-GO: {story_id}",
         summary=f"{story_id} did not pass code review — Critical items require fixes.",
-        sections=[{"title": "Action Required", "text": "Fix all Critical findings and run /evyasys:ReviewDev again."}],
+        sections=[{"title": "Action Required", "text": "Fix all Critical findings and run /evyasys:Build again."}],
     ))
 
 

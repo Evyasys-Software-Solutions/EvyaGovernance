@@ -30,10 +30,8 @@
   },
 
   "workflow_states": {
-    "create-story":   { "ado_state": "New",          "teams_event": "story-created" },
-    "create-subtask": { "ado_state": "New",          "teams_event": null },
-    "start-dev":      { "ado_state": "In Progress",  "teams_event": "dev-kickoff"  },
-    "finish-dev":     { "ado_state": "Ready for QA", "teams_event": "dev-finished" },
+    "plan":           { "ado_state": "New",          "teams_event": "epics-created, subtasks-batch-created" },
+    "build":          { "ado_state": "In Progress → Ready for QA", "teams_event": "dev-finished" },
     "qa":             { "ado_state": "In QA / Done", "teams_event": "qa-started, qa-finished, bug-found" }
   }
 }

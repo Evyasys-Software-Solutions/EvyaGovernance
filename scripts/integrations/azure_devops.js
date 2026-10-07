@@ -180,7 +180,7 @@ async function findEpic({ epicId }) {
 
 /**
  * Create an Epic work item.
- * Called internally by the create-story hook when no existing Epic is found.
+ * Called internally by the Plan hook when no existing Epic is found.
  */
 async function createEpic({ epicId, title }) {
   const cfg = await loadConfig();

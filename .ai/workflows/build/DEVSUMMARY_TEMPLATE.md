@@ -31,7 +31,7 @@
 {{From Gate 1 "your call" answers and anything assumed instead of asked, or "None".}}
 
 ## Docs to update
-{{Docs flagged for `/evyasys:TrainDocs --retrain` with the trigger, or "None".}}
+{{Docs flagged for `/evyasys:Docs --retrain` with the trigger, or "None".}}
 
 ## Known limitations / follow-ups
 {{Anything deliberately left out, or "None".}}

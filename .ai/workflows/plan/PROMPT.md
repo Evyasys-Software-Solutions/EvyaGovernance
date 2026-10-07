@@ -28,7 +28,7 @@ Run these together in a single message. **Nothing here is repeated later.**
    IDs**. It is cached; never run it with `--refresh` unless the user says the board just changed.
 3. **Knowledge base index** — `.evyasys/knowledge/index.md` (if present). Open an entry only when the work touches its area.
 4. **Rules** — `<plugin-ai>/rules/*.md` and `.evyasys/rules/*.md` (project wins).
-5. **Always-on standards** — `.evyasys/docs/ARCHITECTURE.md`, `RULES.md`, `STANDARDS.md`, `PATTERNS.md`, `SECURITY.md`, `RBAC.md`.
+5. **Always-on standards** — the stage digests when present (`.evyasys/docs/digests/`), else `.evyasys/docs/ARCHITECTURE.md`, `RULES.md`, `STANDARDS.md`, `PATTERNS.md`, `SECURITY.md`, `RBAC.md`. Load in this order and stop as soon as you have enough: `CONTEXT.md` → the **digest** for your stage (`.evyasys/docs/digests/`) → a full **rule** (`.evyasys/docs/rules/<domain>/`) only when a check, review or digest line names it → `docs/architecture/project-boundaries.md` before editing a file you did not create → `memory/modules-registry.md` before planning a new module (codes are unique). Projects generated before 4.0 only have the flat core documents — use those.
 6. **Templates** — this folder's `EPIC_TEMPLATE.md`, `STORY_TEMPLATE.md`, `TASK_TEMPLATE.md`, `KB_TEMPLATE.md`.
 
 Load area-specific standards **on demand** the moment a story touches them (never in bulk):
@@ -43,9 +43,9 @@ Load area-specific standards **on demand** the moment a story touches them (neve
 | Base classes / wrappers | `EXTENSION_PATTERNS.md` |
 | Hot paths / volume | `PERFORMANCE.md` |
 
-Functional docs: load only the module(s) the requirement touches from `.evyasys/docs/functional/`.
+Module knowledge: load only the module(s) the requirement touches from `.evyasys/knowledge/modules/<module>/` (older projects: `.evyasys/docs/functional/`).
 
-If `.evyasys/docs/` is missing, continue but tell the user once: "No quality-gate docs — I will derive standards from the code; run `/evyasys:TrainDocs` for stronger results."
+If `.evyasys/docs/` is missing, continue but tell the user once: "No quality-gate docs — I will derive standards from the code; run `/evyasys:Docs` for stronger results. A story that introduces a **new module** must pick a code not in `.evyasys/memory/modules-registry.md`, and the run ends by telling the user to run `/evyasys:Docs --modules <name>`."
 
 **Locate the plugin workflow directory first** (`$EVYA_AI`) exactly as the command file instructs.
 

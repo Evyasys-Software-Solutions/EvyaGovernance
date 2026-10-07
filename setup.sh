@@ -32,10 +32,9 @@ for f in \
   hooks/evyasys-load-context.js \
   .ai/manifest.yaml \
   .ai/memory/evyaflow.json \
-  .ai/workflows/create-story/PROMPT.md \
-  .ai/workflows/create-subtask/PROMPT.md \
-  .ai/workflows/start-dev/PROMPT.md \
-  .ai/workflows/finish-dev/PROMPT.md \
+  .ai/workflows/docs/PROMPT.md \
+  .ai/workflows/plan/PROMPT.md \
+  .ai/workflows/build/PROMPT.md \
   .ai/workflows/qa/PROMPT.md \
   scripts/login.sh \
   project-template/.evyasys/project.yaml.example; do
@@ -61,14 +60,10 @@ cat <<EOF
        /evyasys:Setup
 
   3) Commands:
-       /evyasys:TrainDocs                  — scan codebase, generate 25 quality-gate docs
-       /evyasys:CreateStory                — draft a user story (handles epics)
-       /evyasys:CreateSubtask <StoryID>    — decompose story into developer tasks
-       /evyasys:StartDev <StoryID>         — technical brainstorm + kick off development
-       /evyasys:ReviewDev <StoryID>        — independent code review
-       /evyasys:FinishDev <StoryID>        — AC audit + hand off to QA
+       /evyasys:Docs [--update|--retrain]  — rules, digests, module knowledge, wired into Claude Code
+       /evyasys:Plan [doc]                 — epic, stories and expert tasks in one run
+       /evyasys:Build <StoryID>            — code, tests, review and real checks, Ready for QA
        /evyasys:Qa [plan|run|signoff|audit] — QA workbook, runs, bug drafts, story sign-off
-       /evyasys:GenerateReleaseNote <IDs>  — compile branded PDF release notes
        /evyasys:Update                     — update plugin to latest version
 
 EOF

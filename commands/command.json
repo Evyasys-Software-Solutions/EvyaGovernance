@@ -4,48 +4,20 @@
     "description": "Configure Evyasys for this project — choose PM tool (Local / Azure DevOps / JIRA / GitHub Projects) and notification channel (None / Teams / Slack / WhatsApp / Email), then collect and encrypt credentials. Safe to re-run to update config or rotate secrets."
   },
   {
-    "name": "TrainDocs",
-    "description": "Scan the entire codebase and generate 37 quality-gate documents into .evyasys/docs/ covering architecture, standards, patterns, testing, security, design system, UI/UX standards, accessibility (WCAG 2.1 AA), visual quality, styling tokens, hook rules, dependency governance, and more. Pass --retrain to regenerate only docs affected by recent git changes."
-  },
-  {
-    "name": "CreateFunctionalDocs",
-    "description": "Generate plain-language, RAG-ready functional documentation per business module into .evyasys/docs/functional/ — covering entities, access & permissions, validations, actions, business logic, workflows, error scenarios, integration points. Use --all, a module name, or --update <ModuleName>."
-  },
-  {
-    "name": "CreateStory",
-    "description": "Draft a complete business story from project context — asks clarifying questions one at a time, handles Epic filing, pushes to Azure DevOps and notifies Teams on approval."
-  },
-  {
-    "name": "CreateSubtask",
-    "description": "Decompose a story into developer-ready tasks — presents 2-3 breakdown strategies for team approval, then writes 3-8 tasks each ≤ 1 day. Pass StoryID e.g. EVYA-1042."
+    "name": "Docs",
+    "description": "Build and maintain the whole documentation layer in one command (replaces TrainDocs and CreateFunctionalDocs) — core quality-gate documents, one-concern rule files, per-stage digests with machine-checked claims, architecture and project boundaries, module knowledge with the rules that must not break, a module registry and per-project version documents under .evyasys/ — then wires it into Claude Code (CLAUDE.md block, .claude/rules, .claude/skills) and checks it. Modes: --learn, --update, --retrain, --modules, --check."
   },
   {
     "name": "Plan",
     "description": "End-to-end planning in one command — reads the live board once and decides whether to attach to an existing epic or create a new one, plans and drafts multiple stories, then writes expert-level tasks per story (architecture decisions, DB schema with migration + rollback, API contract, FE design, security, performance, failure modes) grounded in the real code. Five gates: epic decision, story plan, story drafts, task drafts, publish. A deterministic quality gate rejects incomplete plans; publishing is idempotent and top-down (Epic → Stories → Tasks → dependency links) so re-runs update and never duplicate. Builds a project knowledge base in .evyasys/knowledge/. Pass an optional reference-document path."
   },
   {
-    "name": "StartDev",
-    "description": "Kick off development — architecture reference scan, structured technical brainstorm (3+ approaches, team approval), then branch/PR/DoR/dependency gates. Transitions ADO to In Progress. Pass one or more story IDs, an Epic ID, or a mix."
-  },
-  {
-    "name": "ReviewDev",
-    "description": "Independent code review — AC coverage, correctness, architecture consistency, UI consistency, security, YAGNI, test quality. Evidence-based findings with file+line citations. Critical issues block FinishDev. Pass StoryID."
-  },
-  {
-    "name": "FinishDev",
-    "description": "Wrap development — AC audit, DoD checklist, diff scope check, Dev Summary. Transitions ADO to Ready for QA. Pass StoryID."
-  },
-  {
     "name": "Qa",
-    "description": "All of QA in one command (replaces StartQa and FinishQa) — builds the Excel QA workbook for the whole application, chosen modules or one feature from the code first and a URL second (strategy, test cases per module, role matrix, data rules, findings, run history with when and where each case passed); runs cases with a hard no-writes-on-production guard; groups failures into bug drafts and files only the ones you approve (one per root cause); story sign-off (In QA → Done, release notes); UI/BE consistency audit; Playwright upkeep on request; CLI tables beside the workbook. Modes: plan, run, signoff, audit."
+    "description": "All of QA in one command (replaces StartQa and FinishQa) — builds the Excel QA workbook for the whole application, chosen modules or one feature from the code first and a URL second (strategy, test cases per module, role matrix, data rules, findings, run history with when and where each case passed); runs cases with a hard no-writes-on-production guard; groups failures into bug drafts and files only the ones you approve (one per root cause); story sign-off (In QA → Done, release notes); UI/BE consistency audit; Playwright upkeep on request; CLI tables beside the workbook. Also `release`: compiles signed-off stories into one branded PDF release document. Modes: plan, run, signoff, audit, release."
   },
   {
     "name": "Build",
     "description": "Development in one command (replaces Deliver) — starts dev, writes the code and, if you opt in, the unit tests; asks up front whether to write and run tests. Independent code review with one bounded auto-fix pass, then runs the project's real format/lint/type-check/build/test commands and records the results as evidence. The hook re-derives the verdict from that evidence (fingerprinted to the changed files, test-quality scan, AC → test citations, file existence/syntax), so a claimed success cannot outrun failing, missing or stale checks. Approval at Gate 2 sets In Progress; the end sets Ready for QA and notifies. Writes TechBrainstorm, DevSummary (with a generated Verification section), CodeReview and TestPlan. No git by default — opt-in `--commit` makes a local commit, never pushed. Accepts story IDs, an epic ID, or a mix; `--tests` / `--no-tests` answer the test question up front."
-  },
-  {
-    "name": "GenerateReleaseNote",
-    "description": "Compile a short, beautiful, branded PDF release notes document from one or more completed stories. Pass story IDs as arguments, or omit to be asked. Groups by Epic, emoji quality gate table, compact format. e.g. EVYA-1042 EVYA-1043."
   },
   {
     "name": "Update",

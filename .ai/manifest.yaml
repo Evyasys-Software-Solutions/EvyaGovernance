@@ -23,11 +23,7 @@ integrations:
 
 workflow_packages:
   - workflows/setup
-  - workflows/create-story
-  - workflows/create-subtask
+  - workflows/docs
   - workflows/plan
   - workflows/build
-  - workflows/start-dev
-  - workflows/review-dev
-  - workflows/finish-dev
   - workflows/qa

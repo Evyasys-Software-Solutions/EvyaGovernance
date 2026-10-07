@@ -90,7 +90,7 @@ async function setReadyState({ cfg, map, story, labels, r }) {
   // Never pass an Evyasys ID to the PM tool: it would address a different work item.
   const pmId = map.lookup(story.storyId);
   if (cfg.pmTool === 'local') { r.pmNote = 'PM tool is "local" — no state to change'; return; }
-  if (!pmId) { r.errors.pm = `${story.storyId} is not in .ado-map.json — state not changed (run /evyasys:Plan or /evyasys:CreateStory first)`; return; }
+  if (!pmId) { r.errors.pm = `${story.storyId} is not in .ado-map.json — state not changed (run /evyasys:Plan first)`; return; }
 
   const res = await runIntegration({
     name: `${cfg.pmTool}:set-state(${labels.readyState}) [#${pmId}]`, cfg, args: { storyId: pmId, state: labels.readyState },

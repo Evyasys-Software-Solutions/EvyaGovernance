@@ -112,7 +112,7 @@ Frontend constants (in `assets/js/constants/` or equivalent):
 ## Quality gate
 
 A PR that introduces a hardcoded string, magic number, or raw status comparison is blocked.
-ReviewDev loads this rules file automatically for every PR.
+The Build review loads this rules file automatically for every PR.
 Every hardcoded user-facing string is flagged **Critical**.
 Every magic number or magic status string is flagged **Important**.
 Every enum without a `label()` + locale key connection is flagged **Important**.

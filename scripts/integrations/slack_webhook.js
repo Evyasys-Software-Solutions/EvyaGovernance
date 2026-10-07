@@ -69,7 +69,7 @@ function reviewPassed({ storyId }) {
 }
 
 function reviewNoGo({ storyId }) {
-  return post(buildMessage('❌', `Code Review NO-GO: ${storyId}`, 'Fix all Critical findings and run /evyasys:ReviewDev again.'));
+  return post(buildMessage('❌', `Code Review NO-GO: ${storyId}`, 'Fix all Critical findings and run /evyasys:Build again.'));
 }
 
 function devFinished({ storyId }) {

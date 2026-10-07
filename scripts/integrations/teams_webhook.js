@@ -184,7 +184,7 @@ async function reviewPassed({ storyId }) {
     summaryFacts([
       ['Story',  storyId],
       ['Result', 'GO — all acceptance criteria met'],
-      ['Next',   'Ready for /evyasys:FinishDev'],
+      ['Next',   'Ready for /evyasys:Qa'],
     ]),
   ]));
 }
@@ -197,7 +197,7 @@ async function reviewNoGo({ storyId }) {
     summaryFacts([
       ['Story',  storyId],
       ['Result', 'NO-GO'],
-      ['Action', 'Fix all Critical findings then re-run /evyasys:ReviewDev'],
+      ['Action', 'Fix all Critical findings then re-run /evyasys:Build'],
     ]),
   ]));
 }

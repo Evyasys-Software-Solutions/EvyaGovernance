@@ -1,6 +1,6 @@
 # Prompt: /evyasys:Qa
 
-`$ARGUMENTS` may contain: a mode word (`plan`, `run`, `signoff`, `audit`), module names, a feature (`Module › Feature`),
+`$ARGUMENTS` may contain: a mode word (`plan`, `run`, `signoff`, `audit`, `release`), module names, a feature (`Module › Feature`),
 story or epic IDs, `--env <name>`, `--url <url>`, `--specs`, `--workbook <file.xlsx>`.
 Anything missing is asked once (see `QUESTIONING.md`), never guessed.
 
@@ -25,6 +25,7 @@ Plan from the code first; touch an environment only for what the code cannot pro
 | `plan` | Build or extend the Excel workbook for the application, chosen modules, or one feature. Nothing is executed. |
 | `run` | Execute cases (static checks, read-only calls, optional writes on a writable dev/test environment) and record results. |
 | `signoff` | Story gates: In QA at the start, Done / stays In QA at the end, release notes. Needs story IDs. |
+| `release` | Compile the signed-off stories into one branded PDF release document — follow `RELEASE_PROMPT.md` instead of this file. |
 | `audit` | Consistency scan (fonts, colours, buttons, spacing tokens, API response shape) and Playwright upkeep. |
 
 Modes combine: "plan and run" is a plan block plus a results block in one output. If `$ARGUMENTS` does not say, ask
@@ -37,7 +38,7 @@ Modes combine: "plan and run" is a plan block plus a results block in one output
    **Existing IDs are kept and never renumbered.** New cases get new IDs; changed scenarios keep their ID.
 2. `node $EVYA_AI/../scripts/lib/qa-env.js list` — the registered environments and whether each allows writes.
 3. `.evyasys/knowledge/index.md` and `.evyasys/knowledge/qa/*.md` for the modules in scope — what earlier runs learned. Do not re-derive it.
-4. `.evyasys/CONTEXT.md`, and the project docs that apply: `TESTING.md` always; `SECURITY.md`, `PERFORMANCE.md`, `fe/ACCESSIBILITY.md`,
+4. `.evyasys/CONTEXT.md`, the module knowledge of every module in scope (`.evyasys/knowledge/modules/<m>/<m>.md` — its **Critical Business Rules** become Negative / Security / Data Integrity cases), and the project docs that apply: `TESTING.md` always; `SECURITY.md`, `PERFORMANCE.md`, `fe/ACCESSIBILITY.md`,
    `fe/VISUAL_QUALITY.md`, `DESIGN_SYSTEM.md`, `DB_STANDARDS.md`, `API_STANDARDS.md` where they exist.
 5. Story mode: `<id>_UserStory.md` (ACs and Impacted Areas flags), `<id>_DevSummary.md` (Files touched, QA hints), `<id>_CodeReview.md`,
    `<id>_TestPlan.md`. Project files under `.evyasys/workflows/qa/` override these workflow files.

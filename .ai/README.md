@@ -22,4 +22,6 @@ Everything in here is versioned alongside your code and travels with it through 
 
 | Trigger | Role | What it does |
 |---|---|---|
-| `/EvyaCreateStory` | BA / PO | Draft a business story from projec
+| `/evyasys:Plan` | PO / BA + Architect | Epic → stories → expert tasks in one run, published to the PM tool |
+| `/evyasys:Build` | Developer | Start dev, code, optional unit tests, independent review, real checks, Ready for QA |
+| `/evyasys:Qa` | QA / Release Manager | Excel QA workbook, guarded runs, grouped bug drafts, story sign-off, release readiness |

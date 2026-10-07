@@ -13,10 +13,10 @@
 | **PROMPT.md** | The step-by-step instruction file that the AI agent follows when executing a command. Defines the gates, questions, output format, and quality standards. |
 | **Gate** | A hard confirmation checkpoint in a command workflow. The AI presents a summary and waits for explicit user approval before proceeding with irreversible actions. Marked with `⛔` in PROMPT.md. |
 | **Output Block Protocol** | The structured delimiter format (`=== EVYA_STORY: ID ===`, `<!-- EVYABATCH {...} -->`) that the AI agent embeds in its response for hooks.js to parse. |
-| **EVYABATCH** | The JSON manifest block embedded in the AI agent's output by the CreateStory command. Contains the full list of epics and stories with metadata for the hook to process. |
+| **EVYABATCH** | The JSON manifest block embedded in the AI agent's output by the Plan command. Contains the full list of epics and stories with metadata for the hook to process. |
 | **EVYACONFIG** | The JSON config block output by the Setup command. Contains non-sensitive project config for `project.yaml`. |
-| **EVYARELEASE** | The JSON block output by GenerateReleaseNote. Contains version, date, story IDs, and markdown content for the PDF generator. |
-| **EVYADOC** | The delimiter used by TrainDocs to mark the start of each generated document file (`<!-- EVYADOC: FILENAME.md -->`). |
+| **EVYARELEASE** | The JSON block output by `/evyasys:Qa release`. Contains version, date, story IDs, and markdown content for the PDF generator. |
+| **EVYA_DOC** | The block `/evyasys:Docs` uses for each generated document: `=== EVYA_DOC: <path> === … === END_EVYA_DOC: <path> ===`. |
 | **runIntegration()** | The wrapper function in `scripts/lib/dryrun.js` that intercepts all external API calls. Returns `{ dryRun: true }` in dry-run mode, `{ result }` on success, or `{ error }` on failure — never throws. |
 | **pm-adapter** | `scripts/lib/pm-adapter.js` — routes PM operations (createEpic, createStory, setState, createBug) to the configured PM tool adapter. |
 | **notify-adapter** | `scripts/lib/notify-adapter.js` — routes team notifications to the configured channel adapter. |
@@ -38,9 +38,9 @@
 | **DoR** | Definition of Ready — the checklist a story must pass before it enters a sprint. |
 | **DoD** | Definition of Done — the checklist development must pass before a story can move to Ready for QA. |
 | **Story Point (SP)** | A relative estimate of effort using the Fibonacci scale (`3, 5, 8, 13, 21` by default). Not hours. |
-| **Tech Brainstorm** | The structured analysis of implementation approaches (minimum 3) produced by `/evyasys:StartDev`. Recommends one approach with a clear deciding reason. Saved as `_TechBrainstorm.md`. |
-| **Dev Summary** | The QA handoff document produced by `/evyasys:FinishDev`. Contains files touched, AC coverage table, risks, and QA hints. Saved as `_DevSummary.md`. |
+| **Tech Brainstorm** | The structured analysis of implementation approaches (minimum 3) produced by `/evyasys:Build`. Recommends one approach with a clear deciding reason. Saved as `_TechBrainstorm.md`. |
+| **Dev Summary** | The QA handoff document produced by `/evyasys:Build`. Contains files touched, AC coverage table, risks, and QA hints. Saved as `_DevSummary.md`. |
 | **Test Plan** | The structured QA plan produced by `/evyasys:Qa`. Contains test cases, environment, test data requirements, and regression scope. |
-| **Reference Doc Archive** | When CreateStory Path B is used, the original reference document is copied to `.evyasys/board/referencedoc/{date}/` with the BA+Architect analysis and Q&A appended. Provides the traceability chain from "what was asked" to "what was built". |
+| **Reference Doc Archive** | When a reference document is passed to Plan, the original reference document is copied to `.evyasys/board/referencedoc/{date}/` with the BA+Architect analysis and Q&A appended. Provides the traceability chain from "what was asked" to "what was built". |
 | **PM Tool** | Project Management Tool — the external board system where stories and epics are tracked. Supported: Azure DevOps, JIRA, GitHub Projects, or Local (no tool). |
 | **Impacted Areas** | The architectural domains that a story touches: Security, DB, Frontend, API, Performance. Flagged as checkboxes in the story template. |

@@ -239,3 +239,27 @@ test('with no PM tool and no notifier the story is still signed off locally; an 
     assert.equal(t.calls.bugs.length, 1);
   } finally { t.restore(); }
 });
+
+test('release mode: the EVYARELEASE block is confirmed, written as Markdown, recorded in the history and notified; declining writes nothing', async () => {
+  const t = setup();
+  process.env.EVYASYS_DRY_RUN = '0';
+  const pdfGen = require('../scripts/lib/pdf-generator');
+  const originalGenerate = pdfGen.generate;
+  pdfGen.generate = async () => 'x.pdf';
+  try {
+    const block = { releaseName: 'Release v1.2.0', version: '1.2.0', releaseDate: '2026-10-07', storyIds: ['EVYA-1', 'EVYA-2'], epicGroups: [{ epicId: 'EP-1', epicTitle: 'Portal', stories: [{ id: 'EVYA-1', title: 'a', storyPoints: 5 }, { id: 'EVYA-2', title: 'b', storyPoints: 3 }] }] };
+    const out = `# Release v1.2.0\n\nWhat shipped.\n\n<!-- EVYARELEASE\n${JSON.stringify(block)}\n-->`;
+
+    await t.run(out, async () => false);
+    assert.ok(!fs.existsSync(path.join(t.repoRoot, '.evyasys/releases')));
+
+    await t.run(out);
+    const md = fs.readFileSync(path.join(t.repoRoot, '.evyasys/releases/Release_v1.2.0_2026-10-07.md'), 'utf8');
+    assert.match(md, /What shipped/);
+    assert.doesNotMatch(md, /EVYARELEASE/);
+    const history = JSON.parse(fs.readFileSync(path.join(t.repoRoot, '.evyasys/memory/release-notes.json'), 'utf8'));
+    assert.deepEqual([history.releases[0].version, history.releases[0].totalSP, history.releases[0].storyCount], ['1.2.0', 8, 2]);
+    assert.deepEqual(t.calls.events, ['release-generated:Release v1.2.0']);
+    assert.match(t.out.join('\n'), /Stories: 2 · Epics: 1 · Story points: 8/);
+  } finally { pdfGen.generate = originalGenerate; t.restore(); }
+});

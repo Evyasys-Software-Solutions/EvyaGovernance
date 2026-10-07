@@ -1,7 +1,7 @@
 ---
-description: All of QA in one command — builds and maintains the Excel QA workbook (strategy, every module's test cases, role matrix, data rules, findings, run history with when/where each case passed) for the whole application, chosen modules or one feature, derived from the code first and a URL second; runs the cases with a hard no-writes-on-production guard; groups failures into bug drafts you approve one by one; signs off stories (In QA → Done, release notes); audits UI/BE consistency; and keeps Playwright specs in step on request. Shows CLI tables alongside the workbook. Replaces StartQa and FinishQa.
+description: All of QA in one command — builds and maintains the Excel QA workbook (strategy, every module's test cases, role matrix, data rules, findings, run history with when/where each case passed) for the whole application, chosen modules or one feature, derived from the code first and a URL second; runs the cases with a hard no-writes-on-production guard; groups failures into bug drafts you approve one by one; signs off stories (In QA → Done, release notes); audits UI/BE consistency; compiles branded PDF release notes from signed-off stories (`release`); and keeps Playwright specs in step on request. Shows CLI tables alongside the workbook. Replaces StartQa and FinishQa.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
-argument-hint: "[plan|run|signoff|audit] [modules | Module › Feature | StoryID… | EpicID] [--env <name>] [--url <url>] [--specs]"
+argument-hint: "[plan|run|signoff|audit|release] [modules | Module › Feature | StoryID… | EpicID] [--env <name>] [--url <url>] [--specs]"
 skill: evyasys-qa
 ---
 
@@ -33,6 +33,8 @@ Load these from `<plugin-ai>/workflows/qa/`:
 5. `QUESTIONING.md` — when and how to ask (mode, scope, source, environment, token variable name, Playwright)
 
 The templates (`TEST_PLAN_TEMPLATE.md`, `RELEASE_NOTES_TEMPLATE.md`) are used in story mode.
+
+**`release` mode only** — also load `RELEASE_AGENT.md`, `RELEASE_PROMPT.md`, `RELEASE_CHECKLIST.md` and `RELEASE_DOC_TEMPLATE.md`, and follow `RELEASE_PROMPT.md` instead of `PROMPT.md` (its output is one `<!-- EVYARELEASE {…} -->` block).
 
 Then follow `PROMPT.md` exactly. **Never write to production. Never call an application API except through `qa-http.js`.
 Plan from the code before touching any environment. Never file bugs yourself — the hook groups failures and the user approves each one.**

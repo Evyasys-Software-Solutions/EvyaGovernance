@@ -9,7 +9,7 @@ modification in this repository. Read it completely before writing a single line
 
 EvyaGovernance is an AI-assisted SDLC delivery pipeline built by Evyasys Software Solutions.
 It integrates Claude Code skills with Azure DevOps and Microsoft Teams to automate the full
-story lifecycle: Create → Subtask → StartDev → ReviewDev → FinishDev → StartQA → FinishQA.
+story lifecycle: Plan (epic → stories → tasks) → Build (dev, review, checks) → Qa (test, sign-off).
 
 ### Architecture layers (top to bottom)
 
@@ -60,7 +60,7 @@ must not import another integration. State flows downward only.
 - Hook files: always `hooks.js` — never renamed, one per skill
 - Skill folders: `evyasys-<kebab-command>` — matches the slash command name
 - Workflow files: `UPPER_SNAKE_CASE.md` — e.g. `PROMPT.md`, `TASK_TEMPLATE.md`
-- Commands: `PascalCase.md` — e.g. `CreateStory.md`, `StartDev.md`
+- Commands: `PascalCase.md` — e.g. `Plan.md`, `Build.md`
 
 ---
 
@@ -215,7 +215,7 @@ module.exports = async function (ctx) {
   // 5. Resolve ADO numeric ID — never pass Evyasys IDs to setState
   const adoStoryId = adoMap.lookup(cfg.repoRoot, storyId);
   if (!adoStoryId && !cfg.dryRun) {
-    ctx.send(`Warning: ADO ID for ${storyId} not in map — run /evyasys:CreateStory first.`);
+    ctx.send(`Warning: ADO ID for ${storyId} not in map — run /evyasys:Plan first.`);
   }
   const idForAdo = adoStoryId || storyId;
 
@@ -358,16 +358,16 @@ any description to ADO.
 ## 8. ADO ID Lifecycle
 
 ```
-CreateStory hook
+Plan hook (stories)
   → ADO creates Epic (#5678)  → adoMap.save({ 'EP-001': 5678 })
   → ADO creates Story (#5679) → adoMap.save({ 'EVYA-1042': { adoId: 5679, dir: '...' } })
   → Back-write 'Epic: EP-001 · ADO #5678' into story .md
   → Back-write '> **ADO Work Item:** [#5679](url)' into story .md
 
-CreateSubtask hook
+Plan hook (tasks)
   → ADO creates Task (#5680, 5681, ...) → back-write '· ADO #5680' into ## Task N header
 
-StartDev / FinishDev / Qa (story sign-off) hooks
+Build / Qa (story sign-off) hooks
   → adoMap.lookup(repoRoot, storyId) → 5679
   → setState({ storyId: 5679, state: 'In Progress' })
 ```
@@ -486,7 +486,7 @@ integration function must check `cfg.dryRun` at its entry point and return
 Where the code intentionally departs from §4, §7, §8 or §9, the departure is recorded here so it is a
 decision, not drift. Anything not listed below is a defect.
 
-### Hooks (/evyasys:Plan, /evyasys:Build, /evyasys:Qa)
+### Hooks (/evyasys:Plan, /evyasys:Build, /evyasys:Qa — the only delivery commands since 4.0)
 - **Orchestration only.** Parsing, verification, publishing, rendering and notification live in
   `scripts/lib/plan-*.js`, `scripts/lib/build-*.js` and `scripts/lib/qa-*.js`; the hooks sequence them.
 - **`evyasys-qa` asks more than once.** One gate covers story state and notification (§4 step 4); bug filing is a separate
@@ -498,6 +498,16 @@ decision, not drift. Anything not listed below is a defect.
   `_CodeReview.md` and `_BuildReport.md`.
 - **Tool-specific field names stay in the integration.** `plan-sync` passes process-neutral `semantic` values
   (story points, acceptance criteria, estimate, activity); `azure_devops.js` maps them to fields.
+
+### Documentation layer (/evyasys:Docs)
+- **Writes outside `.evyasys/`, by design.** Claude Code only loads `CLAUDE.md`, `.claude/rules/` and `.claude/skills/`, so `docs-wire.js` generates a thin, marked layer there:
+  a managed block in `CLAUDE.md` (between `EVYASYS:BEGIN/END` markers — text outside is never touched), `.claude/rules/evyasys-*.md` and `.claude/skills/evyasys-*/SKILL.md` carrying a
+  generated marker; `.claude/agents/evyasys-*`; folder guides as a marked block in `<folder>/CLAUDE.md`; and, when a rule declares `forbid:`, `.claude/hooks/evyasys-docs-guard.js` plus a PostToolUse entry
+  **merged** into `.claude/settings.json` (an unparseable settings file is never overwritten). Only marked content is rewritten or pruned. The sources of truth stay in `.evyasys/`.
+- **The guard hook runs project-local code on every write.** It is generated from `scripts/lib/docs-guard.js`, reads only `.evyasys/docs/rules/**` and the text just written, never runs a shell, and exits 0 on any internal problem.
+- **Confirmation before writing.** The hook confirms before it writes any document (documents are the quality gate and overwriting them is never silent); it touches no PM tool and sends no notification.
+- **Generated, never agent-written:** `docs/INDEX.md`, `docs/rules/README.md`, `docs/digests/README.md`, `docs/versions/*`, `knowledge/modules/README.md`, `memory/modules-registry.md` (`docs-model.validatePath` refuses them).
+- **Claims are data, not shell.** `docs/digests/CLAIMS.tsv` rows are evaluated by `docs-check.js` reading files directly (`count-matches` / `count-files` / `count-glob`); no command from a document is ever executed.
 
 ### Agent-run scripts outside `ctx.confirm` (§4 "no exceptions")
 The first two are disclosed to the user in the prompt before they run:
@@ -514,7 +524,7 @@ guarded in code (see "QA safety" below). The Qa prompt discloses them before the
   records in the ledger. In dry-run it still reads but only describes writes.
 - `scripts/lib/qa-env.js add` — writes `.evyasys/qa/environments.json`. A `prod` or unclassifiable environment stays read-only whatever it says.
 - `scripts/lib/qa-specs.js run` — runs Playwright specs under the generated guard fixture.
-- `scripts/lib/qa-workbook.js`, `consistency-scan.js` — read-only.
+- `scripts/lib/qa-workbook.js`, `consistency-scan.js`, `docs-versions.js scan`, `docs-check.js` — read-only.
 
 ### QA safety (/evyasys:Qa)
 - **No data is created, changed or deleted on production.** Enforced by `qa-env.js` (environment kinds; `allowWrites` only
@@ -537,16 +547,17 @@ guarded in code (see "QA safety" below). The Qa prompt discloses them before the
   receives the same Verification section). It is the only artefact name beyond the §9 list; the four agent-written Build
   artefacts are unchanged and no other name can be written (whitelisted in `build-verify.js`).
 - **`.evyasys/knowledge/`** — committed planning knowledge base (epic notes, data model, API contracts, decisions,
-  glossary) with a generated `index.md`. Separate from `.evyasys/docs/`, which TrainDocs regenerates.
+  glossary) with a generated `index.md`. Separate from `.evyasys/docs/`, which /evyasys:Docs regenerates.
 - **`.evyasys/.cache/`** — git-ignored (it ships its own `.gitignore`); holds Build's check evidence.
 - **`tests/`** — `node --test` suites for the Plan, Build and Qa libraries and hooks.
 - **`.evyasys/qa/`** — `QA_TestPlan.xlsx` (workbook), `environments.json`, `ledger.json`, `defects/<runId>.md` (bug drafts),
   `specs.json` (Playwright case → spec index) are committed; `runs/` (call logs) ships its own `.gitignore` because responses can contain data.
+- **`.evyasys/docs/{rules,digests,architecture,versions}/`**, **`.evyasys/knowledge/modules/`**, **`.evyasys/memory/modules-registry.md`** — the documentation layer written by /evyasys:Docs (see "Documentation layer" above); committed.
 - **`tests/e2e/qa/`** — Playwright specs written only on request, plus the generated `_fixtures.ts` guard.
 - **`.evyasys/knowledge/qa/<module>.md`** — what each QA run learned about a module (rules, endpoints, roles, gotchas).
 
 ### Back-write formats (§8)
-The code uses the label of the configured PM tool, as CreateStory already did: `> **Azure DevOps Work Item:** #id`,
+The code uses the label of the configured PM tool, as earlier releases did: `> **Azure DevOps Work Item:** #id`,
 `Azure DevOps Epic: #id` and `· Azure DevOps #id` on task headers (not `ADO #`). No hyperlink is emitted.
 
 ### Notifications (§12 step 5)

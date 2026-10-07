@@ -18,7 +18,7 @@ async function setStoryState(storyId, state) {
   if (cfg.pmTool === 'local') return { skipped: true, reason: 'PM tool is "local"' };
 
   const pmId = adoMap.lookup(cfg.repoRoot, storyId);
-  if (!pmId) return { skipped: true, reason: `${storyId} is not in .ado-map.json — run /evyasys:Plan or /evyasys:CreateStory first` };
+  if (!pmId) return { skipped: true, reason: `${storyId} is not in .ado-map.json — run /evyasys:Plan first` };
 
   await pm.ensureCredentials(cfg);
   const res = await runIntegration({

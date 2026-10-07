@@ -52,7 +52,7 @@ Story Points: {{POINTS}}
 
 ## Impacted Areas
 
-> Read by StartDev, ReviewDev, FinishDev and StartQA to load the right quality gates. A false positive loads one
+> Read by Build and Qa to load the right quality gates. A false positive loads one
 > extra document; a false negative skips an entire gate.
 
 - [ ] **Security** — auth, permissions, roles, PII, tokens, secrets

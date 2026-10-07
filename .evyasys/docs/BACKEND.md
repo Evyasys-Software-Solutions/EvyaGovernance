@@ -136,7 +136,7 @@ This ensures ADO work items contain only the business content — not the workfl
 
 ## `scripts/repo_scan.py` Usage
 
-Called by StartDev PROMPT.md with: `python scripts/repo_scan.py --hint "<feature keyword>"`
+Called by the Plan and Build prompts with: `python scripts/repo_scan.py --hint "<feature keyword>"`
 
 Returns JSON:
 ```json

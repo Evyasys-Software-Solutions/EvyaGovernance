@@ -6,7 +6,7 @@ trigger: /evyasys:Plan
 
 # Skill: evyasys-plan
 
-`/evyasys:Plan` merges `CreateStory` (epics + stories) and `CreateSubtask` (tasks) into one planning run — with
+`/evyasys:Plan` plans epics, stories and tasks in one run — with
 a stronger quality bar. The two original commands are unchanged and still work.
 
 ## The five gates
@@ -62,7 +62,7 @@ keeps the mapping — so every command that follows resolves the same item.
 | Knowledge | `.evyasys/knowledge/**` (+ generated `index.md`) |
 | Mapping | `.evyasys/.ado-map.json` (epics, stories, tasks; content hashes) |
 
-Files and formats are identical to `CreateStory` / `CreateSubtask`, so `StartDev`, `Build` and the rest consume
+Files and formats are stable (the same names and places every earlier release used), so `Build`, `Qa` and the rest consume
 them unchanged.
 
 ## PM tools

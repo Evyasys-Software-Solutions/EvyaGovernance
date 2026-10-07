@@ -96,7 +96,7 @@ function lintTests(ctx) {
 
 function lintIntegrity({ parse, configChanges, artefactsMissing, storyFound, isRepo, issue }) {
   if (!isRepo)     issue(CRITICAL, 'integrity', 'Build requires a git repository — the evidence fingerprint cannot cover uncommitted files without one');
-  if (!storyFound) issue(CRITICAL, 'integrity', 'the story has no folder on the board — run /evyasys:Plan or /evyasys:CreateStory first');
+  if (!storyFound) issue(CRITICAL, 'integrity', 'the story has no folder on the board — run /evyasys:Plan first');
   if (parse.length === 0) issue(CRITICAL, 'integrity', 'no changed files were listed — a build must change something');
   parse.filter(p => !p.ok).forEach(p => issue(CRITICAL, 'integrity', `${p.path}: ${p.error}`));
   configChanges.forEach(c => issue(c.declared ? IMPORTANT : CRITICAL, 'integrity',

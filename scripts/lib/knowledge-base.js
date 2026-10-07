@@ -1,11 +1,11 @@
 /**
  * Project knowledge base — `.evyasys/knowledge/`.
  *
- * Durable, committed planning knowledge that later /evyasys:Plan, StartDev and
+ * Durable, committed planning knowledge that later /evyasys:Plan, Build and
  * Build runs read instead of re-deriving it from the code: per-epic design
  * notes, the data model, API contracts, decisions (ADRs) and the glossary.
  *
- * Separate from `.evyasys/docs/`, which TrainDocs regenerates wholesale.
+ * Separate from `.evyasys/docs/`, which /evyasys:Docs regenerates wholesale.
  * `index.md` is generated here (never hand-edited) so the agent can read one
  * small file at Phase 0 and open only the entries it needs.
  *

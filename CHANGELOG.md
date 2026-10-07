@@ -10,6 +10,37 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.0.0] — 2026-10-07
+
+**Breaking: the step-by-step delivery commands are removed.** Their one-run replacements do everything they did, and more. **Eight commands remain.**
+
+### ⚠️ Read first — upgrading from 3.x
+- **`TrainDocs` + `CreateFunctionalDocs` → `/evyasys:Docs`** — the same `.evyasys/docs/` documents (kept valid), plus rules, digests, architecture, module knowledge, and the wiring into Claude Code (see below).
+- **`GenerateReleaseNote` → `/evyasys:Qa release`** (same inputs, same PDF, same `.evyasys/releases/` and release history).
+- **`CreateStory` + `CreateSubtask` → `/evyasys:Plan`** · **`StartDev` + `ReviewDev` + `FinishDev` → `/evyasys:Build`**.
+  (`StartQa` / `FinishQa` were already replaced by `/evyasys:Qa` in 3.0.)
+- **Nothing to migrate.** Same update steps (`/evyasys:Update` → marketplace update → plugin update → reload → restart). Artefacts keep
+  their names and places, so existing epics, stories, `.ado-map.json`, `.evyasys/` and `project.yaml` work as they are.
+- **Project overrides** in `.evyasys/workflows/create-story|create-subtask|start-dev|review-dev|finish-dev/` are no longer read — move
+  them to `.evyasys/workflows/plan/` or `build/`.
+- Run `/evyasys:Diagnose` afterwards — it now expects **8 commands**.
+
+### Removed
+- Commands, skills and workflow packs for CreateStory, CreateSubtask, StartDev, ReviewDev, FinishDev, GenerateReleaseNote (the brainstorm and review templates
+  moved into the Build pack). `scripts/lib/playwright-manager.js` (it only served the removed story-spec scaffolding; `/evyasys:Qa` has its own
+  Playwright upkeep under `tests/e2e/qa/`). Existing `tests/e2e/<StoryID>.spec.ts` files are left alone.
+- Docs, install/setup scripts, command registry, glossary and onboarding now describe eight commands.
+
+### Added — /evyasys:Docs
+- **Layers** under `.evyasys/`: core documents · **rules** (`docs/rules/<domain>/<concern>.md`, one concern per file, frontmatter, ✅/❌ examples, evidence) · **digests** (`docs/digests/`, distilled stage working memory) with **`CLAIMS.tsv`**
+  (measured facts, re-checked) · **architecture** (project map, per-project owns / never / depends on) · **module knowledge** (`knowledge/modules/`, "must not break" rules, code map) · generated **module registry** and per-project **version documents**.
+- **Wired into Claude Code**: a managed block in `CLAUDE.md`, a block in each guided folder's own `CLAUDE.md` (**folder guides**, `docs/directories/`), path-scoped `.claude/rules/evyasys-*` for every digest and rule, a **specialist agent per digest** plus a reviewer (`.claude/agents/`), skills `evyasys-project-map` and `evyasys-modules`, and a **guard hook** (`.claude/hooks/evyasys-docs-guard.js` + a merged `settings.json` entry) that blocks a write breaking a rule's `forbid:` check and names the rule. Your own text, files and settings are never overwritten.
+- **Health check** (`/evyasys:Docs --check`, `scripts/lib/docs-check.js`, also run by Diagnose): structure, reach of `applies_to`, links, measured claims, registry, and that every document is wired.
+- **Only gains detail**: a rewrite that shrinks an existing document is flagged before you confirm. Plan, Build and Qa load digest → rule → boundaries → registry lazily and fall back to the flat documents of older projects.
+- Tests: `tests/docs.test.js`, `tests/docs-hook.test.js`.
+
+---
+
 ## [3.0.0] — 2026-10-07
 
 New **`/evyasys:Qa`** — all of QA in one command, producing an Excel workbook and CLI tables.

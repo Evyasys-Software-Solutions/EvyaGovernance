@@ -31,7 +31,7 @@ Load these from `<plugin-ai>/workflows/build/`:
 3. `CHECKLIST.md` — the self-review checklist
 4. `QUESTIONING.md` — Gate 1, including the unit-test question
 
-The templates (`DEVSUMMARY_TEMPLATE.md` here; brainstorm, review and test-plan templates from the StartDev / ReviewDev packs and the Qa pack) are loaded in Phase 0 of the prompt.
+The templates (`DEVSUMMARY_TEMPLATE.md` here; brainstorm, review and test-plan templates from this pack and the Qa pack) are loaded in Phase 0 of the prompt.
 
 Then follow `PROMPT.md` exactly. **Never claim a check passed unless `project-checks.js` reported it for the code as it is now** —
 the hook compares a fingerprint of the changed files and will downgrade any claim the evidence does not support.

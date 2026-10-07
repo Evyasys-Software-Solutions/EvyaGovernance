@@ -96,7 +96,7 @@ function verifyStory(repoRoot, entry, { testsMode, artefacts = {} } = {}) {
  */
 function writeArtefacts(repoRoot, storyId, artefacts) {
   const storyDir = findStoryDir(repoRoot, storyId);
-  if (!storyDir) throw new Error(`No board folder found for ${storyId} — run /evyasys:Plan or /evyasys:CreateStory first`);
+  if (!storyDir) throw new Error(`No board folder found for ${storyId} — run /evyasys:Plan first`);
 
   const written = [];
   const skipped = [];

@@ -5,7 +5,7 @@
  * to an existing epic or needs a new one, and to allocate collision-free IDs.
  * The PM board is fetched with a single query (see pm-adapter.listBoard) and that
  * remote read is cached for a few minutes, so repeated runs never re-query it.
- * The local board is always re-scanned (cheap), so IDs allocated by a CreateStory
+ * The local board is always re-scanned (cheap), so IDs allocated by an earlier Plan
  * run moments ago are never handed out twice.
  *
  * If the PM read fails the snapshot degrades to the local board and says so in `warnings` —

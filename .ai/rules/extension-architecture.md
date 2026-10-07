@@ -203,7 +203,7 @@ Infrastructure concerns are handled by local services and wrappers.
 ## Quality gate
 
 A PR that adds new logic must demonstrate extension — not duplication.
-The ReviewDev step loads `EXTENSION_PATTERNS.md` and this rules file for every PR.
+The Build review loads `EXTENSION_PATTERNS.md` and this rules file for every PR.
 Any new class that does not extend the appropriate base class is flagged **Important**.
 Any direct third-party library call outside a wrapper is flagged **Important**.
 Any method exceeding 30 lines is flagged **Important**.

@@ -7,7 +7,7 @@
 name: "Customer Portal"
 
 # Story ID prefix (also used in branch and PR names).
-# Velocity is used by CreateStory to estimate story points.
+# Velocity is used by Plan to estimate story points.
 # point_scale lists the Fibonacci-like values available for estimation.
 story:
   id_prefix: "EVYA"
@@ -74,7 +74,7 @@ teams:
 #   to: "team@yourcompany.com"
 
 # ── Release Notes (PDF generation) ───────────────────────────────────────────
-# Used by /evyasys:GenerateReleaseNote to produce branded PDF release documents.
+# Used by /evyasys:Qa release to produce branded PDF release documents.
 # pdfkit is installed automatically on first run — no manual npm install needed.
 # release_notes:
 #   company_name: "Acme Corp"          # appears in PDF header and footer

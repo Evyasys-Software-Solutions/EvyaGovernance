@@ -30,13 +30,13 @@ Stories run **sequentially** (parallel code changes are unsafe). Run all phases 
 3. **Knowledge base** `.evyasys/knowledge/index.md`, then only the epic note and data-model/api/decision entries the story touches.
 4. **Existing artefacts** `<id>_TechBrainstorm.md`, `_DevSummary.md`, `_CodeReview*.md`, `_TestPlan.md` — detect resume vs fresh start.
 5. **Rules** `<plugin-ai>/rules/*.md` and `.evyasys/rules/*.md` (project wins).
-6. **Always-on standards** `ARCHITECTURE.md`, `RULES.md`, `STANDARDS.md`, `PATTERNS.md`, and always `SECURITY.md` + `RBAC.md`.
+6. **Always-on standards** the digest for each stage you will touch (`.evyasys/docs/digests/`; its HARD RULES are also in `CLAUDE.md`), else `ARCHITECTURE.md`, `RULES.md`, `STANDARDS.md`, `PATTERNS.md`, and always `SECURITY.md` + `RBAC.md`. Load in this order and stop as soon as you have enough: `CONTEXT.md` → the **digest** for your stage (`.evyasys/docs/digests/`) → a full **rule** (`.evyasys/docs/rules/<domain>/`) only when a check, review or digest line names it → `docs/architecture/project-boundaries.md` before editing a file you did not create → `memory/modules-registry.md` before planning a new module (codes are unique). Projects generated before 4.0 only have the flat core documents — use those. **Before writing a new file of any kind, read two existing files of the same kind** and follow what they do.
 7. **Relevant standards only**, decided by Impacted Areas and the file types you will change: extends a base class → `EXTENSION_PATTERNS.md` · errors/logging → `ERROR_HANDLING.md` · user strings/enums → `LOCALISATION.md` · API boundary → `API_STANDARDS.md`, `DTO_STANDARDS.md` · frontend → `FRONTEND.md`, `DESIGN_SYSTEM.md`, `UI_UX_STANDARDS.md`, `fe/STYLING_MICRO_STANDARDS.md`, `fe/ACCESSIBILITY.md`, `fe/VISUAL_QUALITY.md`, `ADMINLTE.md` · DB → `DB_STANDARDS.md` · performance → `PERFORMANCE.md` · tests → `TESTING.md` if present. Load anything unexpectedly needed on demand.
-8. **Functional docs** only for the module(s) touched (`.evyasys/docs/functional/`).
-9. **Templates** `<plugin-ai>/workflows/start-dev/BRAINSTORM_TEMPLATE.md`, `review-dev/REVIEW_TEMPLATE.md`, `qa/TEST_PLAN_TEMPLATE.md`, and this pack's `DEVSUMMARY_TEMPLATE.md`. (No release-notes template — `/evyasys:Qa` sign-off owns that.)
+8. **Module knowledge** only for the module(s) touched (`.evyasys/knowledge/modules/<module>/`; older projects: `.evyasys/docs/functional/`).
+9. **Templates** this pack's `BRAINSTORM_TEMPLATE.md`, `REVIEW_TEMPLATE.md` and `DEVSUMMARY_TEMPLATE.md`, and `<plugin-ai>/workflows/qa/TEST_PLAN_TEMPLATE.md`. (No release-notes template — `/evyasys:Qa` sign-off owns that.)
 10. **Project checks — run once:** `node "$EVYA_AI/../scripts/lib/project-checks.js" detect` (Windows: `$EVYA_AI\..\scripts\lib\project-checks.js`). It prints the real format/lint/type-check/build/test commands this project has. Remember them; do not re-detect.
 
-Stop conditions: no `.evyasys/docs/` → "Run `/evyasys:TrainDocs` first." Not a git repo → "Build needs a git repository." 
+Stop conditions: no `.evyasys/docs/` → "Run `/evyasys:Docs` first." Not a git repo → "Build needs a git repository." 
 
 **Idempotency guards — confirm before proceeding (inside Gate 1):**
 - `_DevSummary.md` exists → "Appears already built. (r) redo — overwrite · (c) continue · (a) abort".
@@ -166,7 +166,7 @@ Per `TEST_PLAN_TEMPLATE.md`, concise: ≥ 1 positive + 1 negative per AC, ≥ 2 
 
 ## Phase 7 — Docs to update (queue only)
 
-New pattern → `PATTERNS.md` · new response shape → `API_STANDARDS.md` · new schema/migration → `DB_STANDARDS.md` · new enum/permission → `LOCALISATION.md`, `RBAC.md` · new standard → `STANDARDS.md`, `RULES.md` · new module → functional docs. Do not edit them; list for `/evyasys:TrainDocs --retrain`.
+New pattern → `PATTERNS.md` · new response shape → `API_STANDARDS.md` · new schema/migration → `DB_STANDARDS.md` · new enum/permission → `LOCALISATION.md`, `RBAC.md` · new standard → `STANDARDS.md`, `RULES.md` · new module → functional docs. Do not edit them; list them (a changed module → `/evyasys:Docs --modules <name>`; anything else → `/evyasys:Docs --retrain`).
 
 ## Phase 8 — DevSummary + Gate 3 (review)
 

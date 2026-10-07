@@ -8,8 +8,8 @@
   "plugins": [
     {
       "name": "evyasys",
-      "description": "AI-assisted delivery pipeline: /evyasys:Setup, /evyasys:TrainDocs, /evyasys:CreateFunctionalDocs, /evyasys:CreateStory, /evyasys:CreateSubtask, /evyasys:Plan, /evyasys:StartDev, /evyasys:ReviewDev, /evyasys:FinishDev, /evyasys:Build, /evyasys:Qa, /evyasys:GenerateReleaseNote, /evyasys:Update, /evyasys:Repair, /evyasys:Diagnose",
-      "version": "3.0.0",
+      "description": "AI-assisted delivery pipeline: /evyasys:Setup, /evyasys:Docs, /evyasys:Plan, /evyasys:Build, /evyasys:Qa, /evyasys:Update, /evyasys:Repair, /evyasys:Diagnose",
+      "version": "4.0.0",
       "source": "./",
       "author": {
         "name": "Evyasys Software Solutions",

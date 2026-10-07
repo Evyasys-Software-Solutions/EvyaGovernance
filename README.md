@@ -2,18 +2,23 @@
 
 Evyasys is a complete AI-assisted delivery pipeline for software teams — project quality
 docs, business story, task breakdown, technical brainstorm, code review, dev sign-off,
-QA, and release — driven by fifteen slash commands inside your AI coding agent.
+QA, and release — driven by eight slash commands inside your AI coding agent.
 
 Built on structured engineering principles: brainstorming before any code is written,
 independent evidence-based code review, hard confirmation gates at every stage, and
 humans approving before anything touches your PM tool or notification channel.
 
-> ### New in 3.0 — all of QA in one command
+> ### New in 4.0 — eight commands, nothing redundant
+> The step-by-step commands are gone because the one-run commands do everything they did, and more:
+> **`/evyasys:Plan`** (replaces CreateStory + CreateSubtask) · **`/evyasys:Build`** (replaces StartDev + ReviewDev + FinishDev) ·
+> **`/evyasys:Qa`** (replaces StartQa + FinishQa + GenerateReleaseNote — release notes are now `Qa release`) · **`/evyasys:Docs`** (replaces TrainDocs + CreateFunctionalDocs: rules, digests, module knowledge, wired into Claude Code). Artefacts keep their names and places, so existing stories, boards and `.evyasys/` folders work as they are.
+>
+> ### Since 3.0 — all of QA in one command
 > - **`/evyasys:Qa`** — an Excel QA workbook for the whole application, chosen modules or one feature, built from the code first;
 >   guarded runs that **never write to production**; failures grouped into bug drafts you approve one by one; computed story sign-off;
 >   UI/back-end consistency audit; and a **GO / CONDITIONAL / NO-GO** release verdict. **Replaces `/evyasys:StartQa` and `/evyasys:FinishQa`.**
 >
-> ### Since 2.0 — two one-run commands
+> ### Since 2.0 — two more one-run commands
 > - **`/evyasys:Plan`** — Epic → Stories → Tasks in one run, published to your PM tool idempotently (re-runs never duplicate).
 > - **`/evyasys:Build`** — start dev → code → (optional) unit tests → review → your project's real checks, with a verdict re-computed from
 >   recorded evidence. **Replaces `/evyasys:Deliver`.**
@@ -79,7 +84,7 @@ When prompted, choose **Install for you (user scope)** so it works in every proj
 
 Then **fully quit Claude Code and reopen it** — commands appear after a fresh start.
 
-Type `/evya` — you should see 15 commands in autocomplete.
+Type `/evya` — you should see 8 commands in autocomplete.
 
 ---
 
@@ -190,10 +195,17 @@ Your `.evyasys/` docs, board artefacts, `project.yaml`, and credentials are **ne
 
 All commands appear at the new version. Project config and credentials unchanged.
 
+**Upgrading to 4.0**
+- The update steps are exactly the same — nothing to migrate and nothing to reinstall.
+- Removed: `CreateStory`, `CreateSubtask` → **`/evyasys:Plan`** · `StartDev`, `ReviewDev`, `FinishDev` → **`/evyasys:Build`**. Same artefacts, same
+  names, same places, so existing epics, stories, `.ado-map.json` and `.evyasys/` keep working. Project overrides under
+  `.evyasys/workflows/<old-name>/` are no longer read — move them to `plan/`, `build/` or `qa/`.
+- Run `/evyasys:Diagnose` afterwards — it now expects 8 commands.
+
 **Upgrading to 3.0**
 - The update steps are exactly the same — nothing to migrate and nothing to reinstall.
 - `/evyasys:StartQa` and `/evyasys:FinishQa` were merged into **`/evyasys:Qa`**. Stories keep their `_TestPlan.md` and
-  `_ReleaseNotes.md` in the same place with the same names, so `GenerateReleaseNote` and existing stories keep working.
+  `_ReleaseNotes.md` in the same place with the same names, so release compilation (now `/evyasys:Qa release`) and existing stories keep working.
   `StartQa EVYA-1042` → `Qa signoff EVYA-1042` (start) · `FinishQa EVYA-1042` → `Qa signoff EVYA-1042` (finish).
 - New project folder, created only when you use `/evyasys:Qa`: `.evyasys/qa/` (commit the workbook, `environments.json` and the ledger;
   run logs are git-ignored because responses can contain real data) and, if you ask for them, `tests/e2e/qa/`.
@@ -207,7 +219,7 @@ All commands appear at the new version. Project config and credentials unchanged
 - New project folders appear only when you use the new commands: `.evyasys/knowledge/` (commit it) and `.evyasys/.cache/`
   (git-ignored automatically). Existing `.evyasys/.ado-map.json` entries are read as they are.
 - Azure DevOps requests now retry on transient errors (rate limits, 5xx); creating a work item is never retried on 5xx, so duplicates are not possible.
-- Check everything with `/evyasys:Diagnose` — it expects 15 commands from 3.0 (16 in 2.x).
+- Check everything with `/evyasys:Diagnose` — it expects 8 commands from 4.0 (15 in 3.x, 16 in 2.x).
 
 ---
 
@@ -253,8 +265,8 @@ Your `.evyasys/` docs, board artefacts, `project.yaml`, and credentials are **ne
 | Webhook missing | Run `/evyasys:Setup` to update the webhook URL |
 | Missing ADO org/project | Run `/evyasys:Setup` or edit `.evyasys/project.yaml` |
 | Wrong project loaded | Open Claude Code from inside the correct project folder |
-| `not a git repository` from StartDev/ReviewDev | Open Claude Code from inside your project's git repo. ReviewDev requires a git diff. |
-| `python: command not found` | Optional — install Python 3.8+ or run without it. StartDev/ReviewDev now degrade gracefully to Glob/Grep scan. |
+| `not a git repository` from Build | Open Claude Code from inside your project's git repo. The review needs a git diff. |
+| `python: command not found` | Optional — install Python 3.8+ or run without it. Plan and Build degrade gracefully to a Glob/Grep scan. |
 | Credential validator not found during Setup | Your plugin install is incomplete. Run `/evyasys:Repair`, then re-run `/evyasys:Setup`. |
 | Setup validation failed and I chose "skip" | Downstream sync commands will 401/403 until you re-run `/evyasys:Setup` and enter a valid token. |
 | `/evyasys:Deliver` not found after updating to 2.0 | Deliver was replaced by `/evyasys:Build` (same artefacts, plus real checks). Use `/evyasys:Build EVYA-1042`. |
@@ -270,9 +282,8 @@ New team members: this is the shortest path from "install" to "shipped story."
 
 ### Day 1 — one-time setup (per project, first user)
 1. **Tech Lead:** `/evyasys:Setup` — pick PM tool + notification channel, enter credentials. ~3 min.
-2. **Tech Lead:** `/evyasys:TrainDocs` — scans the whole codebase, generates 37 quality-gate docs. ~5–10 min.
-3. **Tech Lead (recommended):** `/evyasys:CreateFunctionalDocs --all` — generates plain-language module docs (RAG-ready). ~5 min.
-4. Commit `.evyasys/project.yaml` and `.evyasys/docs/` so the whole team gets them via `git pull`.
+2. **Tech Lead:** `/evyasys:Docs` — scans the whole codebase, writes the documentation layer (core documents, rules, digests, architecture, module knowledge) and wires it into Claude Code. ~10 min.
+3. Commit `.evyasys/project.yaml`, `.evyasys/docs/`, `.evyasys/knowledge/`, `.evyasys/memory/`, `CLAUDE.md` and `.claude/` so the whole team gets them via `git pull`.
 
 ### Day 1 — per teammate (once per developer)
 1. Install Claude Code, install the Evyasys plugin (see Installation section above).
@@ -280,34 +291,22 @@ New team members: this is the shortest path from "install" to "shipped story."
 
 ### Running a story (any developer, any day)
 
-**Fast path (recommended)**
 1. **PO / BA + Architect:** `/evyasys:Plan` — epic decision, stories, expert tasks, knowledge base; publishes to the PM tool.
 2. **Developer:** `/evyasys:Build EVYA-1042` — code (+ unit tests, your choice), review, real lint/type-check/build/test, Ready for QA. You commit and push.
 3. **QA / Release Mgr:** `/evyasys:Qa plan` → `/evyasys:Qa run --env dev` → `/evyasys:Qa signoff EVYA-1042`.
 
-**Classic step-by-step path** (every command still works on its own)
-1. **PO / BA:** `/evyasys:CreateStory` — creates epic + story artefacts and syncs to the PM tool.
-2. **Architect:** `/evyasys:CreateSubtask EVYA-1042 EVYA-1043` — plans the tasks (batchable across stories).
-3. **Dev Lead:** `/evyasys:StartDev EVYA-1042` — brainstorm approaches, get architecture sign-off.
-4. **Developer:** implement + push code.
-5. **Senior Dev:** `/evyasys:ReviewDev EVYA-1042` — independent GO/NO-GO review.
-6. **Developer:** `/evyasys:FinishDev EVYA-1042` — DoD checklist, mark Ready for QA.
-7. **QA:** `/evyasys:Qa signoff EVYA-1042` — test plan with domain gates, *In QA*.
-8. **Release Mgr:** `/evyasys:Qa signoff EVYA-1042` — exit gates, release notes, mark Done.
-
-Batch mode: StartDev, ReviewDev, FinishDev, Build and Qa accept multiple story IDs or an epic ID.
+Every command accepts one or more story IDs or an epic ID, and each asks for confirmation before anything touches your PM tool or notification channel.
 
 ### Safe to re-run?
 - **Setup**: yes — remembers previous answers, only asks for changes.
-- **TrainDocs**: yes — use `--update` or `--retrain` to preserve project customisations.
-- **CreateStory / StartDev / Build**: yes — they detect existing artefacts and ask "resume or restart?"
+- **Docs**: yes — `--update` and `--retrain` only add detail; a rewrite that shrinks a document is flagged before you confirm.
+- **Build**: yes — it detects existing artefacts and asks "resume or restart?"
 - **Plan**: yes — idempotent: unchanged items make no request, changed items are updated, nothing is duplicated.
-- **ReviewDev / FinishDev**: yes — they check for existing outputs and confirm before overwriting.
 - **Qa**: yes — the workbook is merged, never replaced: unchanged cases keep their results, the Run History only grows, and nothing is filed or notified without your approval.
 
 ---
 
-## The 15 Commands
+## The 8 Commands
 
 Type `/evya` in Claude Code to see all commands in autocomplete.
 
@@ -328,44 +327,28 @@ flowchart TD
       direction LR
       S1["🔧  /evyasys:Setup
       👤 Any team member"]:::setup
-      S2["📚  /evyasys:TrainDocs
+      S2["📚  /evyasys:Docs
       🏗️ Tech Lead"]:::setup
       S1 --> S2
     end
 
-    subgraph PLAN["📋  Planning — per story"]
+    subgraph PLAN["📋  Planning — per feature"]
       direction LR
-      P1["📖  /evyasys:CreateStory
-      👔 PO / BA"]:::plan
-      P2["📝  /evyasys:CreateSubtask
-      🏗️ Tech Lead · Architect"]:::plan
-      P1 --> P2
       P3["⚡  /evyasys:Plan
-      👔 PO + 🏗️ Architect · one-run alternative"]:::plan
+      👔 PO + 🏗️ Architect · epic → stories → tasks"]:::plan
     end
 
     subgraph DEVPHASE["💻  Development — per story"]
       direction LR
-      D1["🚀  /evyasys:StartDev
-      💻 Dev Lead"]:::dev
-      D2["🔍  /evyasys:ReviewDev
-      🎯 Senior Developer"]:::dev
-      D3["🏁  /evyasys:FinishDev
-      💻 Developer"]:::dev
-      D1 --> D2
-      D2 -->|"NO-GO → fix & re-run"| D1
-      D2 -->|"GO ✅"| D3
       D4["⚡  /evyasys:Build
-      💻 Developer · one-run alternative"]:::dev
+      💻 Developer · code → review → real checks"]:::dev
     end
 
     subgraph QAPHASE["🧪  QA & Release — per story / sprint"]
       direction LR
       Q1["🧪  /evyasys:Qa
-      🔬 QA · 📦 Release Manager"]:::qa
-      Q3["📄  /evyasys:GenerateReleaseNote
-      📦 Release Manager"]:::qa
-      Q1 --> Q3
+      🔬 plan · run · signoff · audit
+      📦 release (PDF notes)"]:::qa
     end
 
     ONCE --> PLAN --> DEVPHASE --> QAPHASE
@@ -376,23 +359,16 @@ flowchart TD
 | # | Phase | Command | Role | What the Agent Does | Output | PM State |
 |---|-------|---------|------|---------------------|--------|----------|
 | 1 | Setup | `/evyasys:Setup` | 👤 Any | Choose PM + notification tool; collect + encrypt credentials | `project.yaml` · `credentials` | — |
-| 2 | Setup | `/evyasys:TrainDocs` | 🏗️ Tech Lead | Scan full codebase; generate 37 quality-gate docs | `.evyasys/docs/` (37 files) | — |
-| 3 | Plan | `/evyasys:CreateStory` | 👔 PO / BA | Resolves/creates epics (Gate 1); plans full story batch (Gate 2); drafts all stories; syncs everything; 2 notifications | `{epicId}_Epic.md` · `{storyId}_UserStory.md` | Epics + Backlog |
-| 4 | Plan | `/evyasys:CreateSubtask EVYA-XXXX EVYA-XXYY` | 🏗️ Architect | Load shared context once; cross-story analysis; single consolidated plan approval; 3–7 dev tasks + QA task per story; 1 batch notification | `{storyId}_Subtasks.md` (per story) | Tasks created |
-| 5 | Plan | `/evyasys:Plan [reference-doc]` | 👔 PO + 🏗️ Architect | **Epic → Stories → Tasks in one run**: reads the live board once, decides attach-vs-new epic (Gate 1), plans + drafts stories (Gates 2–3), reads the real code once and writes expert tasks (Gate 4: design decisions, data model + migration + rollback, API contract, FE design, security, performance, errors); deterministic quality gate; idempotent publish to the PM tool (Gate 5); builds the knowledge base | Same files as CreateStory + CreateSubtask · `.evyasys/knowledge/**` · PM Epic + Stories + Tasks | — |
-| 6 | Dev | `/evyasys:StartDev EVYA-XXXX [EVYA-XXYY] [EP-00N]` | 💻 Dev Lead | Accepts one story, multiple stories, an epic, or a mix; epic IDs auto-expand to stories; brainstorm 3+ approaches per story; architecture approval gate | `TechBrainstorm.md` (per story) | **In Progress** |
-| 7 | Dev | `/evyasys:ReviewDev EVYA-XXXX` | 🎯 Senior Dev | Independent review: full diff, AC coverage, arch, security, test quality — GO / NO-GO | `CodeReview.md` | — |
-| 8 | Dev | `/evyasys:FinishDev EVYA-XXXX` | 💻 Developer | AC audit; diff scope check; DoD checklist; architect gate (docs-to-update list) | `DevSummary.md` | **Ready for QA** |
-| 9 | Build | `/evyasys:Build EVYA-XXXX [EVYA-XXYY] [EP-00N] [--tests] [--no-tests] [--commit]` | 💻 Dev + 🎯 Reviewer + 🔬 Verifier | **Start dev → code → unit tests → review → real checks → finish in one run** (replaces Deliver). Asks up front whether to write + run unit tests; runs the project's own format/lint/type-check/build/test commands and records the results as evidence; the hook re-derives the verdict from that evidence, so a claimed success cannot outrun failing, missing or stale checks. Approval sets **In Progress**; the end sets **Ready for QA**. **No git by default**; opt-in `--commit` makes a local commit (never pushed). | `TechBrainstorm.md`, `DevSummary.md` (+ generated Verification), `CodeReview.md`, `TestPlan.md`, `BuildReport.md` + code and tests in the working tree | **In Progress → Ready for QA** |
-| 10 | QA | `/evyasys:Qa [plan\|run\|signoff\|audit] [modules \| Module › Feature \| EVYA-XXXX] [--env N] [--specs]` | 🔬 QA Engineer + 📦 Release Mgr | **All QA in one command** (replaces StartQa + FinishQa): Excel workbook for the app, modules or one feature from the code first and a URL second; guarded runs (never writes to production); failures grouped into bug drafts you approve one by one; story sign-off with release notes; consistency audit; Playwright upkeep; CLI tables | `QA_TestPlan.xlsx` · bug drafts · `TestPlan.md` · `ReleaseNotes.md` | **In QA → Done** ✅ (story mode) |
-| 11 | Release | `/evyasys:GenerateReleaseNote EVYA-1042 EVYA-1043` | 📦 Release Mgr | Aggregate stories by Epic; consolidate quality gates; propose version; generate branded PDF | `releases/*.pdf` | — |
-| 12 | Docs | `/evyasys:CreateFunctionalDocs [--all \| ModuleName \| --update ModuleName]` | 📋 BA / Tech Lead | Scan each business module; generate plain-language functional docs (entities, permissions, validations, actions, business logic, workflows, error scenarios) — structured for RAG retrieval | `.evyasys/docs/functional/` | — |
-| 13 | Maint | `/evyasys:Update` | 👤 Any | Check installed vs. latest version; show changelog; manage compression preference; guide through 3-command update sequence | (guidance only — no artefacts) | — |
-| 14 | Maint | `/evyasys:Repair` | 👤 Any | Clean reinstall for broken plugin state — clears plugin cache and settings entries, then shows reinstall commands. Project config, credentials, and docs are never touched. | (guidance only — no artefacts) | — |
-| 15 | Health | `/evyasys:Diagnose` | 👤 Any | **20-point read-only health check** across plugin install, project config, PM/notification reachability, docs freshness, board consistency, git state. PASS/WARN/FAIL/SKIP per check with actionable fixes. Target < 15s. | (report only) · `diagnostics.json` history | — |
+| 2 | Docs | `/evyasys:Docs [--learn \| --update \| --retrain \| --modules \| --check]` | 🏗️ Tech Lead | Scan the codebase; write core documents, rules, digests, architecture and module knowledge; generate indexes, registry and versions; wire into Claude Code; health check | `.evyasys/docs/**` · `knowledge/modules/**` · `CLAUDE.md` block · `.claude/rules` · `.claude/skills` | — |
+| 3 | Plan | `/evyasys:Plan [reference-doc]` | 👔 PO + 🏗️ Architect | **Epic → Stories → Tasks in one run**: reads the live board once, decides attach-vs-new epic (Gate 1), plans + drafts stories (Gates 2–3), reads the real code once and writes expert tasks (Gate 4: design decisions, data model + migration + rollback, API contract, FE design, security, performance, errors); deterministic quality gate; idempotent publish to the PM tool (Gate 5); builds the knowledge base | Same files as CreateStory + CreateSubtask · `.evyasys/knowledge/**` · PM Epic + Stories + Tasks | — |
+| 4 | Build | `/evyasys:Build EVYA-XXXX [EVYA-XXYY] [EP-00N] [--tests] [--no-tests] [--commit]` | 💻 Dev + 🎯 Reviewer + 🔬 Verifier | **Start dev → code → unit tests → review → real checks → finish in one run** (replaces Deliver). Asks up front whether to write + run unit tests; runs the project's own format/lint/type-check/build/test commands and records the results as evidence; the hook re-derives the verdict from that evidence, so a claimed success cannot outrun failing, missing or stale checks. Approval sets **In Progress**; the end sets **Ready for QA**. **No git by default**; opt-in `--commit` makes a local commit (never pushed). | `TechBrainstorm.md`, `DevSummary.md` (+ generated Verification), `CodeReview.md`, `TestPlan.md`, `BuildReport.md` + code and tests in the working tree | **In Progress → Ready for QA** |
+| 5 | QA | `/evyasys:Qa [plan\|run\|signoff\|audit] [modules \| Module › Feature \| EVYA-XXXX] [--env N] [--specs]` | 🔬 QA Engineer + 📦 Release Mgr | **All QA in one command** (replaces StartQa + FinishQa): Excel workbook for the app, modules or one feature from the code first and a URL second; guarded runs (never writes to production); failures grouped into bug drafts you approve one by one; story sign-off with release notes; consistency audit; Playwright upkeep; CLI tables | `QA_TestPlan.xlsx` · bug drafts · `TestPlan.md` · `ReleaseNotes.md` | **In QA → Done** ✅ (story mode) |
+| 6 | Maint | `/evyasys:Update` | 👤 Any | Check installed vs. latest version; show changelog; manage compression preference; guide through 3-command update sequence | (guidance only — no artefacts) | — |
+| 7 | Maint | `/evyasys:Repair` | 👤 Any | Clean reinstall for broken plugin state — clears plugin cache and settings entries, then shows reinstall commands. Project config, credentials, and docs are never touched. | (guidance only — no artefacts) | — |
+| 8 | Health | `/evyasys:Diagnose` | 👤 Any | **20-point read-only health check** across plugin install, project config, PM/notification reachability, docs freshness, board consistency, git state. PASS/WARN/FAIL/SKIP per check with actionable fixes. Target < 15s. | (report only) · `diagnostics.json` history | — |
 
 > Every state transition and every notification fires **only after your approval**. Both GO and NO-GO review results are always saved to disk.
-> **Batch mode:** StartDev, ReviewDev, FinishDev, Build, Qa and GenerateReleaseNote all accept multiple story IDs, epic IDs, or a mix — epic IDs expand to their stories automatically.
+> **Batch mode:** Plan, Build and Qa all accept multiple story IDs, epic IDs, or a mix — epic IDs expand to their stories automatically.
 
 ---
 
@@ -424,157 +400,55 @@ Interactive wizard that configures Evyasys for this project. Run once per projec
 
 ---
 
-### `/evyasys:TrainDocs`
-**Who:** Tech Lead — **When:** First time on a new project, then `--retrain` after major changes
+### `/evyasys:Docs [--learn | --update [path…] | --retrain | --modules [Name…] | --check]`
+**Who:** Tech Lead — **When:** First time on a project, then `--retrain` after major changes (replaces `TrainDocs` and `CreateFunctionalDocs`)
 
-Scans the entire codebase — tech stack, source structure, architecture layers, CI/CD,
-tooling config, design system tokens, UI/UX patterns, code sampling — and generates **37 quality-gate documents** into
-`.evyasys/docs/`. These documents are automatically loaded by every downstream command
-before forming any technical opinion: StartDev loads them before brainstorming,
-ReviewDev checks the diff against them, FinishDev verifies compliance before sign-off,
-StartQA uses them to set pass/fail criteria.
+Builds the project's **documentation layer** under `.evyasys/` and wires it into Claude Code, so every later `Plan`, `Build` and `Qa` run — and every plain Claude Code session — works from the same standards.
 
-**Arguments:**
-- _(no args)_ — Full scan and generate all 37 documents
-- `--update` — Regenerate all documents, preserving project customisations
-- `--update FILENAME.md` — Regenerate a single document
-- `--retrain` — Detect which files changed since last run (via `git log`) and regenerate only affected documents. Use after stack upgrades, schema changes, design system token updates, or component library changes.
-
-| Document | Purpose |
-|---|---|
-| `ARCHITECTURE.md` | System layers, component map, data flow, anti-patterns |
-| `RULES.md` | Non-negotiable coding rules — violations block merge |
-| `STANDARDS.md` | Naming, formatting, file organisation |
-| `PATTERNS.md` | Approved design patterns with canonical examples |
-| `SECURITY.md` | Auth model, input validation, secrets, OWASP requirements |
-| `TESTING.md` | Test strategy, coverage requirements, naming, mocking |
-| `PERFORMANCE.md` | Response time budgets, hot paths, caching, anti-patterns |
-| `DB_STANDARDS.md` | Schema conventions, migrations, query patterns, indexes |
-| `API_STANDARDS.md` | Endpoint conventions, request/response format, error codes |
-| `FRONTEND.md` | Component structure, state, routing, accessibility |
-| `DESIGN_SYSTEM.md` | UI tokens, component library, typography, colour, breakpoints |
-| `UI_UX_STANDARDS.md` | Loading/error/empty states, forms, toast patterns, accessibility baseline |
-| `fe/STYLING_MICRO_STANDARDS.md` | Complete token catalogue, icon size matrix, spacing anatomy, CSS architecture rules |
-| `fe/HOOKS_DEEP_RULES.md` | 8-rule hook contract, useEffect rules, memoization decision trees, banned anti-patterns |
-| `fe/DEPENDENCIES_WORKFLOW.md` | Approved libraries, new-dep checklist, bundle limits, feature workflow, review contract |
-| `fe/ACCESSIBILITY.md` | WCAG 2.1 AA compliance contract — contrast ratios, keyboard nav, ARIA patterns, focus management, touch targets |
-| `fe/VISUAL_QUALITY.md` | Interactive state contract (hover/focus/disabled/loading/error/empty per component type), motion standards, responsive gates |
-| `UNIT_TESTING_COMPLETE.md` | Coverage requirements, FE + BE test patterns, factories, MSW, naming rules |
-| `be/MICRO_STANDARDS_BE.md` | Controller/Service/Repository micro-contracts, error flow, logging rules |
-| + 8 more | STACK, BACKEND, WORKFLOWS, DEPLOYMENT, ERROR_HANDLING, DECISIONS, ONBOARDING, GLOSSARY |
-
-**Produces:** 37 `.md` files + `INDEX.md` → `.evyasys/docs/` (micro docs in `fe/` and `be/` subdirectories)
-
----
-
-### `/evyasys:CreateFunctionalDocs`
-**Who:** BA / Tech Lead — **When:** After TrainDocs, then `--update` after significant feature changes
-
-Scans each business module and generates a **plain-language functional reference document** describing WHAT the module does — not how it is implemented. Documents are stored in `.evyasys/docs/functional/` and are structured for **RAG retrieval**: each section is self-contained and can be used to answer end-user chat queries about system behaviour.
-
-**Arguments:**
-- _(no args)_ — Detect modules from the codebase, show list, let you choose which to document
-- `--all` — Generate for all detected modules at once
-- `ModuleName` — Generate for one module by name (e.g. `UserManagement`, `Billing`)
-- `--update ModuleName` — Update an existing doc; only adds or corrects — never removes valid content
-
-**Each module document covers:**
-
-| Section | What it answers |
-|---|---|
-| Module Overview | What problem does this module solve and who uses it? |
-| Entities | What data does this module own? What status values exist? |
-| Access & Permissions | Which roles can view / create / edit / delete? What restrictions apply? |
-| Validations | What rules must be satisfied? What error does the user see when a rule fails? |
-| Actions | What can users do, who can do it, and what is the outcome? |
-| Business Logic | What decisions does the system make? What are the rules and scenarios? |
-| Workflows | What multi-step processes exist? Who acts at each step? |
-| Error Scenarios | What can go wrong and what does the user see? |
-| Integration Points | What other modules or external services does this connect to? |
-| Glossary | Domain terms specific to this module |
-
-**Produces:** `functional/{ModuleName}.md` + `functional/INDEX.md` → `.evyasys/docs/functional/`
-
-> **RAG use:** Every section is self-contained with no cross-section dependencies, specific role and field names, concrete scenario examples, and no code references — ready to be chunked and embedded for chat retrieval.
-
----
-
-### `/evyasys:CreateStory`
-**Who:** BA / Product Owner — **When:** Start of every feature
-
-**One command creates everything** — Epics AND Stories in a single run.
-
-Requirements can be provided inline (describe here) or via a reference document. Reference
-documents are analysed from four perspectives (BA, Architect, Quality, Scope Decomposition)
-before structured Q&A fills the gaps. The analysis and Q&A are archived to
-`.evyasys/board/referencedoc/{date}/` for permanent team traceability.
-
-**Two gates keep the team in control:**
-- **Gate 1** — confirms new epics (ID, title, goal) before anything is created. If all epics already exist, this gate is skipped.
-- **Gate 2** — approves the full story plan table (ID, Epic, SP, key ACs) in one go. User can remove, rename, or adjust before drafting begins.
-
-Each story is drafted in pure business language, self-reviewed against the DoR checklist,
-and cross-checked for Impacted Areas consistency across the batch. Stories are saved locally
-first (always safe), then synced to the PM tool.
-
-**Notifications (exactly 2):**
-1. 📂 Epics table — all epics with New/Existing status and PM IDs
-2. 📋 Stories table — all stories with Epic, SP, PM ID, and sync status; failures highlighted when they occur
-
-**Produces:** `{epicId}_Epic.md` (new epics) · `{storyId}_UserStory.md` (all stories) · PM work items · 2 notifications
-
----
-
-### `/evyasys:CreateSubtask EVYA-1042 EVYA-1043`
-**Who:** Tech Lead / Architect — **When:** After stories are approved, before any development begins
-
-Accepts one or more story IDs and/or epic IDs in a single call. Processes the entire
-batch with a **load-once** architecture — quality-gate docs and source files are read
-once for the whole batch, not once per story. Token usage scales with unique files,
-not with story count.
-
-**Input forms:**
-```
-/evyasys:CreateSubtask EVYA-1042                  ← single story
-/evyasys:CreateSubtask EVYA-1042 EVYA-1043        ← multiple stories
-/evyasys:CreateSubtask EP-001                     ← all stories in an epic
-/evyasys:CreateSubtask EP-001 EVYA-1005           ← epic + additional story
+```mermaid
+flowchart LR
+    classDef agent fill:#dbeafe,stroke:#3b82f6,color:#1d4ed8
+    classDef hook  fill:#dcfce7,stroke:#16a34a,color:#166534
+    classDef out   fill:#fce7f3,stroke:#db2777,color:#9d174d
+    A["🔎 Scan code<br/>+ project inventory"]:::agent --> B["📝 Write documents<br/>core · rules · digests<br/>architecture · modules"]:::agent
+    B --> C["🛡️ Hook validates<br/>every path and document"]:::hook
+    C --> D["⚙️ Generates<br/>indexes · registry · versions"]:::hook
+    D --> E["🔌 Wires Claude Code<br/>CLAUDE.md · .claude/rules · skills"]:::out
+    E --> F["✅ Health check<br/>structure · links · claims · wiring"]:::out
 ```
 
-**Three-phase flow:**
-
-*Phase 1 — Shared context (once):* Resolves all story/epic IDs, reads every story file,
-loads quality-gate docs based on the **union** of all Impacted Areas across all stories
-(or derives standards from the codebase if no docs exist), runs a unified code analysis
-reading each impacted file exactly once, then performs a **cross-story dependency analysis**
-identifying shared files, shared infrastructure tasks, development sequence, parallelisable
-stories, and merge-conflict risk.
-
-*Phase 2 — Planning:* Asks batch-level clarifying questions only, selects the best strategy
-per story, then presents a **single consolidated approval table** covering all stories with
-cross-story notes and recommended sequence. No task is written before you confirm.
-
-*Phase 3 — Draft:* Writes 3–7 implementation tasks + 1 mandatory QA task per story using
-only the shared context — no additional file reads. Shared tasks (e.g. a DB migration
-needed by multiple stories) are written in full once in the owning story and referenced
-in others. Every task has a functional headline and a full Technical Analysis with exact
-file paths, method signatures, DB changes, API contract, edge cases, security rules,
-and performance decisions.
-
-| Strategy | Description | Best when |
+| Layer | Where (`.evyasys/`) | What it is |
 |---|---|---|
-| **A — Backend-first + Frontend** *(recommended)* | Data/service/API layer first; UI after | Most stories |
-| **B — Vertical slices** | Each task delivers one complete AC end-to-end | Truly independent ACs |
-| **C — Layer by layer** | All data → all service → all UI | Large cross-cutting refactors |
+| Core documents | `docs/ARCHITECTURE.md`, `RULES.md`, `STANDARDS.md`, `PATTERNS.md`, … | What the project *is* — stack, layers, standards, security, testing, design system, operations |
+| **Rules** | `docs/rules/<domain>/<concern>.md` | One concern per file, ✅/❌ examples from real code, `applies_to` paths, ≥ 2 evidence files |
+| **Digests** | `docs/digests/<stage>.md` + `CLAIMS.tsv` | Distilled working memory per stage; every measured number is re-checked against the code |
+| **Architecture** | `docs/architecture/` | Project map, and per project: owns / never contains / depends on, with measured blast radius |
+| **Folder guides** | `docs/directories/<folder>.md` | Short guide per real folder: purpose, owns, never, how to work there — becomes that folder's own `CLAUDE.md` block |
+| **Module knowledge** | `knowledge/modules/<m>/<m>.md` | What the module does and the **rules that must not break**; code map for maintainers |
+| Generated | `docs/INDEX.md`, README indexes, `docs/versions/*`, `memory/modules-registry.md` | Built from the manifests and the manifest block — cannot drift or be forgotten |
 
-**Produces:** `{storyId}_Subtasks.md` per story · `tests/e2e/{storyId}.spec.ts` (Playwright scaffold) · PM child tasks linked to parent story · 📝 1 batch notification
+**Wired so nothing is skipped.** The hook writes a managed block into `CLAUDE.md` (imports `CONTEXT.md`, lists each digest's HARD RULES), a block in each guided folder's own `CLAUDE.md`, a path-scoped stub in `.claude/rules/` for every digest and rule,
+one specialist agent per digest plus a reviewer in `.claude/agents/`, skills for the project map and module knowledge, and — for rules that declare a regex check (`forbid:` + `message:`) — a guard hook that blocks a violating write and names the rule to read
+(it inspects only the text just written, so legacy code never blocks you). Your own `CLAUDE.md` text, your own `.claude/` files and your own `settings.json` entries are never overwritten.
+
+**Kept true.** `/evyasys:Docs --check` (or `node scripts/lib/docs-check.js`) verifies structure, that every rule still matches files, that links resolve, that measured claims still hold, that modules and the registry agree and that every document is wired. Updates may only add detail — a rewrite that makes a document much shorter is flagged before you confirm.
+
+| Arguments | Mode |
+|---|---|
+| none / `--learn` | Everything for a new project, extending what exists |
+| `--update [path…]` | Named documents (or all), extended — never reduced |
+| `--retrain` | Only the documents affected by code changes since the last run |
+| `--modules [Name…]` | Module knowledge only |
+| `--check` | Health check, nothing written |
+
+**Produces:** the layers above · `CLAUDE.md` block · folder `CLAUDE.md` blocks · `.claude/rules|skills|agents/evyasys-*` · `.claude/hooks/evyasys-docs-guard.js` · refreshed `.evyasys/CONTEXT.md` (no PM tool, no notification)
 
 ---
 
 ### `/evyasys:Plan [reference-doc]`
-**Who:** PO / BA + Tech Lead together — **When:** Start of a feature, instead of running `CreateStory` then `CreateSubtask`
+**Who:** PO / BA + Tech Lead together — **When:** Start of a feature
 
-**One run plans Epic → Stories → Tasks.** `CreateStory` and `CreateSubtask` still work unchanged; `Plan` is the combined, higher-bar path.
+**One run plans Epic → Stories → Tasks** (replaces `CreateStory` and `CreateSubtask`).
 
 1. **Gate 1 — Epic decision.** Reads the live board once (PM tool + local, cached) and recommends *attach to an existing epic* or *new epic*, with evidence.
 2. **Gate 2 — Story plan.** Vertical slices, sequential IDs allocated from the board snapshot, points, ordering.
@@ -587,12 +461,12 @@ and performance decisions.
 **Knowledge base** — `.evyasys/knowledge/` accumulates epic design notes, data model, API contracts, decisions (ADRs) and a glossary, indexed for later planning runs.
 
 **Notifications:** epics table (new epics only) + tasks table.
-**Produces:** same files as `CreateStory` + `CreateSubtask` · `.evyasys/knowledge/**` · PM work items for all three levels
+**Produces:** `{epicId}_Epic.md` · `{storyId}_UserStory.md` · `{storyId}_Subtasks.md` · `.evyasys/knowledge/**` · PM work items for all three levels
 
 ---
 
 ### `/evyasys:Build EVYA-1042 [EVYA-1043] [EP-001] [--tests | --no-tests] [--commit]`
-**Who:** Developer — **When:** After Plan, instead of running StartDev → code → ReviewDev → FinishDev by hand (replaces `Deliver`)
+**Who:** Developer — **When:** After Plan (replaces `StartDev`, `ReviewDev`, `FinishDev` and the older `Deliver`)
 
 1. **Gate 1** — one message: your clarifying questions **and** whether to write and run unit tests (recommended) or skip them.
 2. **Gate 2** — approach, grounded in the closest existing feature. Approving also sets the story to *In Progress*.
@@ -606,78 +480,7 @@ and performance decisions.
 
 ---
 
-### `/evyasys:StartDev EVYA-1042 [EVYA-1043] [EP-001]`
-**Who:** Engineering Lead — **When:** Sprint start, before any code is written
-
-**Input forms:**
-```
-/evyasys:StartDev EVYA-1042                    ← single story
-/evyasys:StartDev EVYA-1042 EVYA-1043          ← multiple stories
-/evyasys:StartDev EP-001                       ← all stories in an epic
-/evyasys:StartDev EP-001 EVYA-1005             ← epic + additional story
-```
-
-Epic IDs are automatically expanded to all their constituent stories before processing begins.
-
-Loads each story's Impacted Areas flags and reads the relevant quality-gate documents
-from `.evyasys/docs/` before forming any opinion. If any story AC conflicts with a
-loaded standard, presents a compliance report and waits for a decision before
-brainstorming begins.
-
-**Phase 1 — Brainstorm (per story):** Generates minimum 3 meaningfully distinct implementation
-approaches with specific pros, cons, and effort delta (S/M/L). Recommends one with
-a clear deciding reason and top risk. Waits for team agreement before proceeding —
-the agreed approach is saved to the repo so the architectural decision travels with the PR.
-
-**Phase 2 — Gates (per story):** Branch naming, draft PR, Definition of Ready line-by-line,
-dependencies. Produces a GO / NO-GO gate table.
-
-**Produces:** `<id>_TechBrainstorm.md` per story · ADO → **In Progress** per story · 🚀 kickoff notification per story
-
----
-
-### `/evyasys:ReviewDev EVYA-1042`
-**Who:** Senior Developer (acting as independent reviewer) — **When:** Implementation complete
-
-Acts as an **independent reviewer** — reads the full diff AND complete content of
-every changed file. Checks every AC has a passing test (no test = **Critical**).
-Verifies the diff against the project's quality-gate docs (`ARCHITECTURE.md`,
-`RULES.md`, domain docs based on Impacted Areas flags). Reviews for correctness,
-security, YAGNI (runs `grep` before flagging unused code), test quality, and diff scope.
-Every finding cites file path + line number. No performative language — findings only.
-
-The developer can push back with technical evidence. The reviewer updates the
-assessment if the argument is correct.
-
-| Severity | Meaning | Effect |
-|---|---|---|
-| **Critical** | Untested AC, broken logic, security hole, architecture violation | Blocks FinishDev |
-| **Important** | Test gap, performance risk, unclear code, standard violation | Should fix before QA |
-| **Minor** | Style, naming | Note for later |
-
-**The review report is always saved** — on both GO and NO-GO — so the developer always
-has findings on disk. The architect gate table in the review tracks which project docs
-need updating after this PR.
-
-**Produces:** `<id>_CodeReview.md` (GO and NO-GO) · ✅ Teams on pass · ❌ Teams on fail
-
----
-
-### `/evyasys:FinishDev EVYA-1042`
-**Who:** Developer — **When:** After ReviewDev passes
-
-Developer sign-off gate. Finds the specific test for every AC. Asks one clarifying
-question at a time for any uncovered AC — will not proceed with any unresolved ❌.
-Runs the Definition-of-Done checklist (architecture compliance, code quality,
-domain-specific rules), scans the diff for scope anomalies, and produces a Dev Summary
-that becomes the QA team's starting document. Includes a "Docs to update" table so the
-architect gate tracks which `.evyasys/docs/` files need updating after the PR merges.
-
-**Produces:** `<id>_DevSummary.md` · ADO → **Ready for QA** · 🔀 Teams
-
----
-
-### `/evyasys:Qa [plan|run|signoff|audit] …`
+### `/evyasys:Qa [plan|run|signoff|audit|release] …`
 **Who:** 🔬 QA Engineer · 📦 Release Manager · 📊 Delivery Manager — **When:** any time; for a story, once it is Ready for QA
 
 > **All of QA in one command** (replaces `StartQa` and `FinishQa`). One Excel workbook, the same numbers as tables in the terminal,
@@ -711,6 +514,7 @@ flowchart LR
 | `run` | Execute cases and record result, date, environment and build | `/evyasys:Qa run --env dev` |
 | `signoff` | Story gates: *In QA* at the start, *Done* only when every gate passes, release notes | `/evyasys:Qa signoff EVYA-1042` |
 | `audit` | Consistency scan (fonts, colours, buttons, API response shape) + Playwright upkeep | `/evyasys:Qa audit` |
+| `release` | Compile signed-off stories into one branded PDF release document, grouped by epic, with consolidated gates and a version proposed from history | `/evyasys:Qa release EVYA-1042 EVYA-1043` |
 
 Add `--specs` to generate or update Playwright specs. It asks at most three questions (scope, environment, Playwright) and each has a default.
 
@@ -768,8 +572,8 @@ linked case, and the workbook remembers it was filed. Nothing is filed otherwise
 
 ---
 
-### `/evyasys:GenerateReleaseNote EVYA-1042 EVYA-1043 ...`
-**Who:** Release Manager — **When:** After all stories for a sprint/release are Done
+### `/evyasys:Qa release EVYA-1042 EVYA-1043 ...`
+**Who:** Release Manager — **When:** After all stories for a sprint/release are Done (this was `GenerateReleaseNote`)
 
 Reads the `_ReleaseNotes.md` and `_UserStory.md` artefacts for every supplied story ID.
 Groups stories by Epic alphabetically, consolidates quality gates (overall FAIL if any story
@@ -800,11 +604,15 @@ pdfkit is installed automatically on first run if not already present.
 
 ```
 .evyasys/
-├── docs/                              ← TrainDocs (quality-gate documents)
+├── docs/                              ← Docs (quality-gate documents)
 │   ├── INDEX.md
 │   ├── ARCHITECTURE.md
 │   ├── RULES.md
-│   ├── ... (20 core documents)
+│   ├── ... (core documents)
+│   ├── rules/<domain>/<concern>.md    ← one concern per file (loaded by path from .claude/rules/)
+│   ├── digests/<stage>.md · CLAIMS.tsv ← distilled working memory + measured claims
+│   ├── architecture/                  ← project-map.md · project-boundaries.md
+│   ├── versions/<project>.md          ← generated from the manifests
 │   ├── fe/                            ← Micro-level FE standards
 │   │   ├── STYLING_MICRO_STANDARDS.md
 │   │   ├── HOOKS_DEEP_RULES.md
@@ -816,24 +624,24 @@ pdfkit is installed automatically on first run if not already present.
 ├── board/
 │   ├── epics/
 │   │   └── EP-001/
-│   │       ├── EP-001_Epic.md                        ← CreateStory · Plan (new epics only)
+│   │       ├── EP-001_Epic.md                        ← Plan (new epics only)
 │   │       └── stories/
 │   │           └── EVYA-1042/
-│   │               ├── EVYA-1042_UserStory.md        ← CreateStory
-│   │               ├── EVYA-1042_TechBrainstorm.md   ← StartDev · Build
-│   │               ├── EVYA-1042_CodeReview.md       ← ReviewDev (GO + NO-GO) · Build
-│   │               ├── EVYA-1042_DevSummary.md       ← FinishDev · Build (+ generated Verification)
+│   │               ├── EVYA-1042_UserStory.md        ← Plan
+│   │               ├── EVYA-1042_TechBrainstorm.md   ← Build
+│   │               ├── EVYA-1042_CodeReview.md       ← Build (GO + NO-GO)
+│   │               ├── EVYA-1042_DevSummary.md       ← Build (+ generated Verification)
 │   │               ├── EVYA-1042_BuildReport.md      ← Build (generated from the recorded check evidence)
 │   │               ├── EVYA-1042_TestPlan.md         ← Qa (start) · Build
 │   │               ├── EVYA-1042_ReleaseNotes.md     ← Qa (sign-off)
 │   │               └── subtasks/
-│   │                   └── EVYA-1042_Subtasks.md     ← CreateSubtask
+│   │                   └── EVYA-1042_Subtasks.md     ← Plan
 │   └── stories/
 │       └── EVYA-1043/                 ← stories without an Epic
 │           └── ...
 │
 ├── memory/
-│   └── release-notes.json             ← GenerateReleaseNote (release history)
+│   └── release-notes.json             ← Qa release (release history)
 │
 ├── knowledge/                         ← Plan · Qa (committed knowledge base)
 │   ├── index.md                       ← generated — do not edit
@@ -852,7 +660,7 @@ pdfkit is installed automatically on first run if not already present.
 ├── checks.json                        ← optional: your own lint/test/build commands for Build
 ├── .cache/                            ← Build's check evidence (git-ignored automatically)
 │
-└── releases/                          ← GenerateReleaseNote (output)
+└── releases/                          ← Qa release (output)
     ├── Release_v1.2.0_2026-05-21.md
     └── Release_v1.2.0_2026-05-21.pdf
 ```
@@ -865,23 +673,22 @@ All artefacts committed to git — they travel with the code through PRs.
 
 **macOS / Linux**
 ```bash
-EVYASYS_DRY_RUN=1 /evyasys:CreateStory
+EVYASYS_DRY_RUN=1 /evyasys:Plan
 ```
 
 **Windows (PowerShell)**
 ```powershell
 $env:EVYASYS_DRY_RUN = "1"
-/evyasys:StartDev EVYA-1042
+/evyasys:Build EVYA-1042
 ```
 
-Logs exactly what would be sent to ADO and Teams without executing anything. `Plan` and `Build` honour it too: no PM write, notification or git commit happens in dry-run.
+Logs exactly what would be sent to ADO and Teams without executing anything. `Plan`, `Build` and `Qa` honour it: no PM write, notification or git commit happens in dry-run.
 
 ---
 
 ## Context compression
 
-The three highest-context commands (`/evyasys:ReviewDev`, `/evyasys:CreateSubtask`,
-`/evyasys:StartDev` batch) can compress large source files during analysis,
+The highest-context commands (`/evyasys:Plan`, `/evyasys:Build`, `/evyasys:Qa`) can compress large source files during analysis,
 reducing token usage by 40–70% with no effect on output quality.
 
 **One-time opt-in per machine.** At the end of `/evyasys:Setup`, you are asked once
@@ -912,14 +719,14 @@ project repo. Project files always win over plugin defaults.
 
 | To customise | File in your project |
 |---|---|
-| **Quality-gate documents** | Run `/evyasys:TrainDocs` — generates all 37 docs into `.evyasys/docs/` |
+| **Documentation layer** | Run `/evyasys:Docs` — writes the documents and wires them into Claude Code |
 | Story naming rules | `.evyasys/rules/naming.md` |
 | Definition of Ready | `.evyasys/rules/definition-of-ready.md` |
 | Any workflow prompt | `.evyasys/workflows/<name>/PROMPT.md` |
 | **Which checks Build runs** (lint / type-check / build / test; monorepos) | `.evyasys/checks.json` — e.g. `{ "lint": "npm run lint:ci", "test": "npm test", "skip": ["build"] }` |
-| BA role definition | `.evyasys/workflows/create-story/AGENT.md` |
-| Dev Lead role | `.evyasys/workflows/start-dev/AGENT.md` |
-| Code Review standards | `.evyasys/workflows/review-dev/AGENT.md` |
+| Planning role definition | `.evyasys/workflows/plan/AGENT.md` |
+| Developer / reviewer role | `.evyasys/workflows/build/AGENT.md` |
+| QA role and rules | `.evyasys/workflows/qa/AGENT.md` |
 | Business glossary | `.evyasys/memory/glossary.json` |
 | Past decisions log | `.evyasys/memory/decisions.md` |
 | Module knowledge | `.evyasys/memory/modules.md` |
@@ -927,7 +734,7 @@ project repo. Project files always win over plugin defaults.
 
 **Quality-gate documents** (`.evyasys/docs/`) are project-specific — they are generated
 by scanning your actual codebase and must be regenerated when your architecture changes.
-Run `/evyasys:TrainDocs --retrain` after any PR that introduces new patterns, changes
+Run `/evyasys:Docs --retrain` after any PR that introduces new patterns, changes
 the API contract, updates the security model, or changes a hot path.
 
 ---
@@ -938,8 +745,8 @@ Typing `/evya` shows two forms for each command:
 
 | Form | Example | Use |
 |---|---|---|
-| `/evyasys:StartDev` | namespaced command | ✅ Manual invocation |
-| `/evyasys-start-dev` | skill trigger | Auto-invokes in agentic context |
+| `/evyasys:Build` | namespaced command | ✅ Manual invocation |
+| `/evyasys-build` | skill trigger | Auto-invokes in agentic context |
 
 Both run the same workflow. Use `/evyasys:*` when triggering explicitly.
 

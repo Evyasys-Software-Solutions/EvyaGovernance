@@ -44,5 +44,4 @@
 ## Output (Step 5)
 - [ ] Exactly one `<!-- EVYACONFIG ... -->` block emitted
 - [ ] All 30 config fields present in the JSON (empty strings for unused)
-- [ ] Closing message references `/evyasys:TrainDocs` as the next step
-- [ ] Closing message mentions `/evyasys:CreateFunctionalDocs` as the optional follow-up
+- [ ] Closing message references `/evyasys:Docs` as the next step (it also writes module knowledge — no separate command)

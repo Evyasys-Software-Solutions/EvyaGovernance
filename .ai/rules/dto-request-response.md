@@ -137,7 +137,7 @@ Exact paths depend on the project's language and framework — document in `DTO_
 
 ## Quality gate
 
-ReviewDev loads this rules file for every PR.
+The Build review loads this rules file for every PR.
 A controller action that passes a raw unvalidated request body into a service call is flagged **Critical**.
 A service method that returns a raw ORM/ODM model is flagged **Critical**.
 An API response not using the standard envelope is flagged **Critical**.

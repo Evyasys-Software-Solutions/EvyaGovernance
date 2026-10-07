@@ -11,6 +11,7 @@
  *   renderReadiness(readiness)               → GO / CONDITIONAL / NO-GO with reasons and confidence
  *   renderStoryLine(entry, labels)           → one story's sign-off outcome
  *   renderConfirm(summary)                   → text for the single confirmation gate
+ *   renderRelease(info, result)              → outcome of a release-document run
  *   renderFinal(summary)                     → closing status block
  */
 const { renderTable } = require('./cli-table');
@@ -96,6 +97,14 @@ function renderStoryLine(entry, labels) {
   return parts.join(' ');
 }
 
+function renderRelease(info, result) {
+  const lines = [`✅  Release notes for ${info.releaseName} complete.`,
+    `  Stories: ${info.storyCount} · Epics: ${info.epicCount} · Story points: ${info.storyPoints}`, `  MD:  ${info.mdPath}`, `  PDF: ${info.pdfPath}`];
+  if (result.pdfError) lines.push(`⚠️  PDF generation failed: ${result.pdfError} — the Markdown was saved; install pdfkit (npm install pdfkit) and retry.`);
+  if (result.notifyError) lines.push(`⚠️  Notification failed: ${result.notifyError}`);
+  return lines.join('\n');
+}
+
 function renderFinal({ workbook, draftsFile, filed, specs, kb, notified, ledgerPending, docsToUpdate }) {
   const lines = [];
   if (workbook)  lines.push(`Workbook   → ${workbook}`);
@@ -105,8 +114,8 @@ function renderFinal({ workbook, draftsFile, filed, specs, kb, notified, ledgerP
   if (kb > 0)    lines.push(`Knowledge  → ${plural(kb, 'entry')} updated`);
   if (notified)  lines.push('Notified   → yes');
   if (ledgerPending > 0) lines.push(`⚠️  ${plural(ledgerPending, 'test record')} created by QA are still on an environment — clean them up (see the Read Me sheet).`);
-  if (docsToUpdate.length > 0) lines.push(`Docs to update: ${docsToUpdate.join(', ')} — run /evyasys:TrainDocs when ready.`);
+  if (docsToUpdate.length > 0) lines.push(`Docs to update: ${docsToUpdate.join(', ')} — run /evyasys:Docs when ready.`);
   return lines.join('\n');
 }
 
-module.exports = { renderModuleTable, renderDefectTable, renderEnvironmentTable, renderIssues, renderReadiness, renderConfirm, renderStoryLine, renderFinal };
+module.exports = { renderModuleTable, renderDefectTable, renderEnvironmentTable, renderIssues, renderReadiness, renderConfirm, renderStoryLine, renderRelease, renderFinal };

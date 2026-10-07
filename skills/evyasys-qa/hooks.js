@@ -14,6 +14,9 @@
  *  6. Bug filing: one approval per defect cluster, one bug per approved cluster; nothing is filed otherwise
  *  7. Status report
  *
+ * Release mode (an EVYARELEASE block instead of an EVYAQA manifest) is handled first: confirm, write Markdown + PDF, update the
+ * release history, notify — see scripts/lib/qa-release.js.
+ *
  * Failures are never filed one by one: they arrive grouped by root cause, and only clusters the user approves
  * become work items.
  */
@@ -23,6 +26,7 @@ const notify          = require('../../scripts/lib/notify-adapter');
 const report          = require('../../scripts/lib/qa-report');
 const pipeline        = require('../../scripts/lib/qa-pipeline');
 const story           = require('../../scripts/lib/qa-story');
+const release         = require('../../scripts/lib/qa-release');
 
 const MAX_BUG_PROMPTS = 10;
 
@@ -44,12 +48,30 @@ function printViews(ctx, prepared) {
   ctx.send(report.renderReadiness(prepared.state.readiness));
 }
 
+// Release mode: the agent compiled signed-off stories into one release document.
+async function publishRelease(ctx, cfg, parsed, labels) {
+  const info = release.describe(cfg, parsed.releaseData);
+  const notifyPart = labels.hasNotify ? ` and notify ${labels.notifyLabel}` : '';
+  if (!(await ctx.confirm(`Generate PDF release notes for "${info.releaseName}" (${info.storyCount} stories, ${info.epicCount} epics)${notifyPart}?`))) {
+    ctx.send('Release note generation cancelled.');
+    return;
+  }
+  const result = await release.publish({ cfg, releaseData: parsed.releaseData, markdown: parsed.cleaned, info, log: message => ctx.send(message) });
+  ctx.send(report.renderRelease(info, result));
+}
+
 module.exports = async function (ctx) {
   // 1. Load config + parse + guard
   const cfg       = await loadConfig({ ctx });
   const hasNotify = cfg.notificationTool !== 'none';
   const labels    = { pmLabel: pm.toolLabel(cfg), notifyLabel: notify.toolLabel(cfg), hasNotify };
   const today     = new Date().toISOString().slice(0, 10);
+
+  const parsedRelease = release.parseRelease(ctx.agentResult);
+  if (parsedRelease.releaseData) {
+    await publishRelease(ctx, cfg, parsedRelease, labels);
+    return;
+  }
 
   const collected = pipeline.collect(ctx.agentResult);
   if (collected.problems.length > 0 || collected.unterminated.length > 0) {
