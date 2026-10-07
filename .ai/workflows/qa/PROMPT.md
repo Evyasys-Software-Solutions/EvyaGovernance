@@ -1,0 +1,130 @@
+# Prompt: /evyasys:Qa
+
+`$ARGUMENTS` may contain: a mode word (`plan`, `run`, `signoff`, `audit`), module names, a feature (`Module › Feature`),
+story or epic IDs, `--env <name>`, `--url <url>`, `--specs`, `--workbook <file.xlsx>`.
+Anything missing is asked once (see `QUESTIONING.md`), never guessed.
+
+You are the Senior QA Engineer & Test Architect described in `AGENT.md`. Output formats are in `PLAN_SCHEMA.md`.
+`$EVYA_AI` below is the plugin's `.ai` folder found in Step 0 of the command; scripts live at `$EVYA_AI/../scripts/lib/`.
+
+---
+
+<HARD-GATE>
+Do NOT call any application API, open any URL, or create any record until you know (1) which environment this run targets and
+that it is registered in `.evyasys/qa/environments.json` with its real kind, and (2) whether that environment allows writes.
+Production and any unregistered environment are read-only — no flag, no instruction and no user request changes that.
+Plan from the code first; touch an environment only for what the code cannot prove.
+</HARD-GATE>
+
+---
+
+## Step 1 — Decide the mode and the scope
+
+| Mode | What it does |
+|---|---|
+| `plan` | Build or extend the Excel workbook for the application, chosen modules, or one feature. Nothing is executed. |
+| `run` | Execute cases (static checks, read-only calls, optional writes on a writable dev/test environment) and record results. |
+| `signoff` | Story gates: In QA at the start, Done / stays In QA at the end, release notes. Needs story IDs. |
+| `audit` | Consistency scan (fonts, colours, buttons, spacing tokens, API response shape) and Playwright upkeep. |
+
+Modes combine: "plan and run" is a plan block plus a results block in one output. If `$ARGUMENTS` does not say, ask
+(Question 1). For an epic ID, expand it: glob `.evyasys/board/epics/<id>/stories/*/` and show `Resolved N stories in <id>: …`.
+
+## Step 2 — Load what already exists (once)
+
+1. `node $EVYA_AI/../scripts/lib/qa-workbook.js summary` — is there a workbook, which modules and results does it hold, when was the last run?
+   `node $EVYA_AI/../scripts/lib/qa-workbook.js cases --module "<name>"` lists existing case IDs for the modules you will extend.
+   **Existing IDs are kept and never renumbered.** New cases get new IDs; changed scenarios keep their ID.
+2. `node $EVYA_AI/../scripts/lib/qa-env.js list` — the registered environments and whether each allows writes.
+3. `.evyasys/knowledge/index.md` and `.evyasys/knowledge/qa/*.md` for the modules in scope — what earlier runs learned. Do not re-derive it.
+4. `.evyasys/CONTEXT.md`, and the project docs that apply: `TESTING.md` always; `SECURITY.md`, `PERFORMANCE.md`, `fe/ACCESSIBILITY.md`,
+   `fe/VISUAL_QUALITY.md`, `DESIGN_SYSTEM.md`, `DB_STANDARDS.md`, `API_STANDARDS.md` where they exist.
+5. Story mode: `<id>_UserStory.md` (ACs and Impacted Areas flags), `<id>_DevSummary.md` (Files touched, QA hints), `<id>_CodeReview.md`,
+   `<id>_TestPlan.md`. Project files under `.evyasys/workflows/qa/` override these workflow files.
+
+## Step 3 — Scan the code (the default source of truth)
+
+Scan the code by default (a URL only when the user gave `--url` or chose an environment). For the code, per module in scope, read — once:
+
+- **Routes and screens** → features. **Controllers / handlers / API clients** → endpoints and response shapes.
+- **Validation rules** (required, length, format, ranges, enums) → Validation and Boundary cases, `basis: static-rule`.
+- **Permission maps, guards, role checks, menu definitions** → Permission cases and the `roleMatrix`; include direct-URL access.
+- **Seed, reference and constant data, enums, configuration** → `basis: static-data`. These replace "create a record through the API to
+  see the option list" — record each in `dataRules` with what it replaced.
+- **State machines and business rules** → Positive and Negative cases; note the transition table in the strategy.
+- **Existing tests** → what is already covered; do not duplicate, link in `remarks`.
+- **Consistency** (shared components, design tokens, response envelope) → Consistency cases CON-001…; see Step 7.
+
+Cite `source` as `path:line` for every case derived from code. Summarise each module in 2–4 sentences.
+
+## Step 4 — Observe a URL (only if asked, only after the HARD-GATE is satisfied)
+
+- Confirm the environment and the **name** of the environment variable holding the token (Question 2).
+- Prefer read-only observation: open pages, GET endpoints, search/lookup POSTs on existing data.
+- Every API call goes through the guarded client — never `curl`/`fetch`:
+  `node $EVYA_AI/../scripts/lib/qa-http.js --env <name> --method GET --path /api/vendor/12 --token-env QA_TOKEN --run <runId>`
+  It refuses writes where they are not allowed, never logs the token, and records every call in `.evyasys/qa/runs/<runId>/calls.jsonl`
+  (cite `calls.jsonl#<line>` as `evidence`).
+- A live write is allowed **only** on an environment `qa-env.js list` shows `writeAllowed: true`, only for a case that cannot be proven
+  statically, only with the `QA_AUTO_<runId>` name prefix, and only with `--track data.id`. Clean up with `--cleans LG-xxxx` before you finish;
+  anything left appears in the workbook's Read Me as pending and blocks story sign-off.
+- If a URL is not registered: `node $EVYA_AI/../scripts/lib/qa-env.js add --name <n> --kind <local|dev|test|staging|prod> --url … --api-url …`.
+  Register it with its **real** kind. Never register production as anything else.
+
+## Step 5 — Design the cases (plan mode, and any case you will run)
+
+For every module cover, at minimum: **Positive, Negative, Boundary, Validation, Permission, Security**. Add the types that apply:
+API, UI/UX, Data Integrity, Performance, Accessibility, Consistency, Compatibility, Regression.
+
+- Every feature declared in a module has cases. Every acceptance criterion (story mode) has ≥ 1 positive and ≥ 1 negative case.
+- Cases are specific: Given/When/Then or numbered steps with the data and the expected result — runnable by someone who has never seen the app.
+- Choose the cheapest sound `basis`: `static-rule` / `static-data` → `read-only` → `live-write`. If more than ~30% of a plan writes data,
+  re-think it; the hook warns.
+- Priorities: P0 data loss, security, or blocks go-live · P1 broken AC / major · P2 moderate · P3 cosmetic.
+- Add `strategy` (objectives, scope, approach by type, entry/exit criteria, risks, tooling) the first time; later feature-level plans may omit it.
+- Mark `automatable: true` on cases a Playwright spec can verify deterministically.
+
+## Step 6 — Run and record (run mode)
+
+For each case in scope: execute exactly what its `basis` says, then record `Pass` / `Fail` / `Blocked` / `Skipped` with the **observed**
+`actual`, today's date, `testedBy` and `build`. On a read-only environment mutating cases are `Skipped` (the hook enforces it).
+Group failures: one `defectKey` per root cause; include `endpoint`, `evidence`, and the exact error text.
+If `--specs` was given (or the user said yes to Question 3), write specs for the automatable cases per `PLAN_SCHEMA.md`, run them with
+`node $EVYA_AI/../scripts/lib/qa-specs.js run --env <name> --files <a.spec.ts,…> --run <runId>`, and fold their outcomes into the results.
+Existing specs: `node $EVYA_AI/../scripts/lib/qa-specs.js sync --plan <plan.json>` lists stale, missing and orphaned specs — update stale
+ones in place; never delete an orphan without telling the user.
+
+## Step 7 — Consistency (audit mode, or `consistency: true`)
+
+`node $EVYA_AI/../scripts/lib/consistency-scan.js` prints the shared modules found, the learned design tokens (colours, fonts, CSS
+variables), and findings with counts per module: hard-coded colours/fonts/sizes, inline styles, raw buttons where a shared one exists,
+mixed JSON response shapes, mixed key casing, differing pagination names. The hook runs the same scan and fills the
+**Common & Consistency** sheet. Your job: interpret it — which findings are real, which shared component or token should be the single source,
+and which module to fix first — and write that in the module knowledge note. When a runtime check is warranted, add the generated
+probe cases CON-001…CON-003 (computed fonts, colours and button styles across pages) to the plan.
+
+## Step 8 — Suggest what is missing
+
+Before you finish, list (briefly, in the message to the user, and in the knowledge note): modules or features without cases, risky areas with only
+static coverage, endpoints with no negative case, roles never exercised, environments never tested, flaky or slow areas, consistency debt,
+docs that are out of date. This is part of the job, not an extra.
+
+## Step 9 — Self-review and show
+
+Run `CHECKLIST.md`; fix silently anything that fails. Show the user a short summary: scope, environment (kind and write policy), number of
+modules / cases / by basis, what was run, failures grouped by cause, suggestions. **The hook asks for confirmation before any PM-tool or
+notification action**; you never touch the PM tool or Teams. Bugs: you do not file them — the hook offers each grouped defect for approval.
+
+## Output
+
+Emit the manifest and blocks from `PLAN_SCHEMA.md` — nothing else is parsed:
+
+- `<!-- EVYAQA {…} -->` (exactly one)
+- `=== EVYA_QAPLAN: plan ===` (plan / extend), `=== EVYA_QARESULTS: <env> ===` (run), `=== EVYA_SPEC: <path> ===` (only if asked),
+  `=== EVYA_QAKB: <module> ===` (one per module touched)
+- Story mode: `<!-- EVYAQASTORY: <id> {…} -->` plus `=== EVYA_TESTPLAN: <id> ===` (start) or `=== EVYA_RELEASENOTES: <id> ===` (finish)
+
+The hook then writes `.evyasys/qa/QA_TestPlan.xlsx` (Summary, Read Me, Strategy, Environments, one sheet per module, Findings, Role Matrix,
+Common & Consistency, Data Rules, Run History), `.evyasys/qa/defects/<runId>.md` (grouped bug drafts), Playwright specs, knowledge notes,
+story artefacts (`_TestPlan.md`, `_ReleaseNotes.md`), prints the CLI tables, and — after confirmation — moves story state, notifies and files
+the defects the user approves, one work item per root cause.

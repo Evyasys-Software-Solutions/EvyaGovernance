@@ -10,6 +10,38 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [3.0.0] — 2026-10-07
+
+New **`/evyasys:Qa`** — all of QA in one command, producing an Excel workbook and CLI tables.
+**Breaking: `/evyasys:StartQa` and `/evyasys:FinishQa` are removed** (Qa keeps everything they did).
+
+### ⚠️ Read first — upgrading from 2.x
+- **`StartQa` / `FinishQa` → `/evyasys:Qa`.** `StartQa EVYA-1042` = `Qa signoff EVYA-1042` (start phase, → *In QA*);
+  `FinishQa EVYA-1042` = `Qa signoff EVYA-1042` (finish phase, → *Done* only if every gate passes, release notes).
+  `_TestPlan.md` and `_ReleaseNotes.md` keep their names and places, so `GenerateReleaseNote` and existing stories work unchanged.
+- **Nothing to migrate.** Same update steps (`/evyasys:Update` → marketplace update → plugin update → reload → restart).
+  `.evyasys/`, `project.yaml`, credentials and `.ado-map.json` are read as they are. `.evyasys/qa/` appears only when you use Qa.
+- Run `/evyasys:Diagnose` afterwards — it now expects 15 commands.
+
+### Added
+- **Excel QA workbook** (`.evyasys/qa/QA_TestPlan.xlsx`) for the whole application, chosen modules or one feature: Summary (live
+  formulas, per-environment pass matrix, go-live blockers), Read Me, Strategy, Environments, one sheet per module, Findings, Role Matrix,
+  Common & Consistency, Data Rules, Run History. Every case records *Verified By*, *Last Passed On* and *Passed In Env(s)*. Edits made in
+  Excel are kept; a changed case resets to Not Run. Without Excel support it falls back to CSV + a Markdown report.
+- **No data on production, enforced in code** — environment registry (`prod` and unregistered = read-only, no override), guarded API
+  client, ledger of every test record, mutating cases Skipped on read-only environments, generated Playwright guard fixture.
+- **Static rules before API data** — cases are proven from validation rules, permission maps, enums and seed data read in the code.
+- **Grouped bug drafts** — failures cluster by root cause into drafts with AI-fix context; you approve each; one work item per cluster.
+- **Release readiness** — GO / CONDITIONAL / NO-GO with reasons and a static-vs-observed confidence split, on the Summary sheet and in the CLI.
+- **Computed story sign-off**, **consistency audit** (fonts, colours, buttons, response shape), **Playwright upkeep** on request, QA knowledge notes, **CLI tables** (`scripts/lib/cli-table.js`).
+- **Hardened before release** (independent adversarial review): production guard matches the URL path only (no `?x=/search` tricks), a
+  "dev" entry pointing at a prod host is prod, redirects are never followed, method-override headers are dropped, a write that fails
+  mid-flight stays on the ledger, the Playwright fixture guards the whole context and the `request` fixture and trusts only the runner's
+  `QA_WRITABLE`, sign-off requires every case to pass, every AC and all four gates to be reported, and malformed agent output is rejected.
+- Tests: `tests/qa-*.test.js` (core, workbook, consistency, specs, decisions, hook end to end).
+
+---
+
 ## [2.0.0] — 2026-10-06
 
 New **`/evyasys:Build`** — start dev, code, unit tests, review and finish in one run, with a verdict that is

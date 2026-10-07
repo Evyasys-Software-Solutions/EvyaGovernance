@@ -58,30 +58,18 @@ commands:
     teams_event: dev-finished
     output: docs/stories/<id>_DevSummary.md
 
-  start-qa:
-    trigger: /EvyaStartQa
-    skill: evyasys-start-qa
-    agent: workflows/start-qa/AGENT.md
-    prompt: workflows/start-qa/PROMPT.md
-    template: workflows/start-qa/TEST_PLAN_TEMPLATE.md
-    checklist: workflows/start-qa/CHECKLIST.md
+  qa:
+    trigger: /EvyaQa
+    skill: evyasys-qa
+    agent: workflows/qa/AGENT.md
+    prompt: workflows/qa/PROMPT.md
+    template: workflows/qa/TEST_PLAN_TEMPLATE.md
+    checklist: workflows/qa/CHECKLIST.md
     args:
-      - name: storyId
-        required: true
-    ado_state: "In QA"
-    teams_event: qa-started
-    output: docs/stories/<id>_TestPlan.md
-
-  finish-qa:
-    trigger: /EvyaFinishQa
-    skill: evyasys-finish-qa
-    agent: workflows/finish-qa/AGENT.md
-    prompt: workflows/finish-qa/PROMPT.md
-    template: workflows/finish-qa/RELEASE_NOTES_TEMPLATE.md
-    checklist: workflows/finish-qa/CHECKLIST.md
-    args:
-      - name: storyId
-        required: true
-    ado_state: "Done"
-    teams_event: qa-finished
-    output: docs/stories/<id>_ReleaseNotes.md
+      - name: scope
+        required: false
+        hint: "plan | run | signoff | audit, then modules, Module › Feature, or story/epic IDs"
+        variadic: true
+    ado_state: "In QA / Done (story sign-off only)"
+    teams_event: qa-started / qa-finished / bug-found
+    output: .evyasys/qa/QA_TestPlan.xlsx

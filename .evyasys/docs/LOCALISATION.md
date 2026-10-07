@@ -67,8 +67,8 @@ The `delivery_rules` block defines boolean constants that control AI agent behav
 | `create-subtask` | `New` | `null` |
 | `start-dev` | `In Progress` | `dev-kickoff` |
 | `finish-dev` | `Ready for QA` | `dev-finished` |
-| `start-qa` | `In QA` | `qa-started` |
-| `finish-qa` | `Done` | `qa-finished` |
+| `qa` (story start) | `In QA` | `qa-started` |
+| `qa` (story sign-off) | `Done` | `qa-finished` |
 
 These state names are the Evyasys canonical values. Each PM adapter maps them to its own state names (e.g., JIRA maps `Ready for QA` to a JIRA transition ID).
 

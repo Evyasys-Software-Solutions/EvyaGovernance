@@ -77,9 +77,9 @@ Every feature story in the project repository follows this sequence:
                           (code is written here)
 /evyasys:ReviewDev     →  code review checklist run
 /evyasys:FinishDev     →  AC coverage checked, Dev Summary written, ADO → Ready for QA
-/evyasys:StartQa       →  test plan written, ADO → In QA
+/evyasys:Qa            →  workbook planned and run, failures grouped into bug drafts, ADO → In QA
                           (QA testing happens here)
-/evyasys:FinishQa      →  all TCs recorded, release notes written, ADO → Done
+/evyasys:Qa signoff    →  all TCs recorded, release notes written, ADO → Done
 /evyasys:GenerateReleaseNote  →  branded PDF release document produced
 ```
 

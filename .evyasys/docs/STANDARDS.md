@@ -45,7 +45,7 @@ Never use abbreviations unless the abbreviation is more widely known than the fu
 | Directory type | Rule | Example |
 |---|---|---|
 | Skill directory under `skills/` | `evyasys-{command}` kebab-case | `evyasys-create-story`, `evyasys-finish-dev` |
-| Workflow directory under `.ai/workflows/` | `{command}` kebab-case | `create-story`, `finish-dev`, `start-qa` |
+| Workflow directory under `.ai/workflows/` | `{command}` kebab-case | `create-story`, `finish-dev`, `qa` |
 | Integration subdirectory under `scripts/` | `integrations` (fixed name) | `scripts/integrations/` |
 | Library subdirectory under `scripts/` | `lib` (fixed name) | `scripts/lib/` |
 | Epic folder under `board/epics/` | `EP-{3-digit-zero-padded}` | `EP-001`, `EP-042`, `EP-100` |

@@ -295,6 +295,6 @@ After outputting the block, tell the user:
 >
 > **Next step:** Run `/evyasys:TrainDocs` to scan your codebase and generate the 37 quality-gate documents that all delivery commands depend on.
 >
-> Once done, the full pipeline is available: `/evyasys:CreateStory` → `/evyasys:CreateSubtask` → `/evyasys:StartDev` → `/evyasys:ReviewDev` → `/evyasys:FinishDev` → `/evyasys:StartQa` → `/evyasys:FinishQa` → `/evyasys:GenerateReleaseNote`
+> Once done, the full pipeline is available: `/evyasys:CreateStory` → `/evyasys:CreateSubtask` → `/evyasys:StartDev` → `/evyasys:ReviewDev` → `/evyasys:FinishDev` → `/evyasys:Qa` → `/evyasys:GenerateReleaseNote`
 >
 > **Optional but recommended:** After TrainDocs, run `/evyasys:CreateFunctionalDocs --all` to generate plain-language, RAG-ready functional docs per business module.

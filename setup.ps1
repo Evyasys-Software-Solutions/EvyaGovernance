@@ -34,8 +34,7 @@ $required = @(
     '.ai/workflows/create-subtask/PROMPT.md',
     '.ai/workflows/start-dev/PROMPT.md',
     '.ai/workflows/finish-dev/PROMPT.md',
-    '.ai/workflows/start-qa/PROMPT.md',
-    '.ai/workflows/finish-qa/PROMPT.md',
+    '.ai/workflows/qa/PROMPT.md',
     'scripts/login.ps1',
     'project-template/.evyasys/project.yaml.example'
 )
@@ -63,8 +62,7 @@ Write-Host '       /evyasys:CreateSubtask <StoryID>    — decompose story into 
 Write-Host '       /evyasys:StartDev <StoryID>         — technical brainstorm + kick off development' -ForegroundColor Gray
 Write-Host '       /evyasys:ReviewDev <StoryID>        — independent code review' -ForegroundColor Gray
 Write-Host '       /evyasys:FinishDev <StoryID>        — AC audit + hand off to QA' -ForegroundColor Gray
-Write-Host '       /evyasys:StartQa <StoryID>          — generate comprehensive test plan' -ForegroundColor Gray
-Write-Host '       /evyasys:FinishQa <StoryID>         — QA sign-off + release notes' -ForegroundColor Gray
+Write-Host '       /evyasys:Qa [plan|run|signoff|audit] — QA workbook, runs, bug drafts, story sign-off' -ForegroundColor Gray
 Write-Host '       /evyasys:GenerateReleaseNote <IDs>  — compile branded PDF release notes' -ForegroundColor Gray
 Write-Host '       /evyasys:Update                     — update plugin to latest version' -ForegroundColor Gray
 Write-Host ''

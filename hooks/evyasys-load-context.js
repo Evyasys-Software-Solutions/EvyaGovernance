@@ -75,7 +75,7 @@ module.exports = async function (ctx) {
         `    and notification channel (Not needed / Teams / Slack / WhatsApp).\n\n` +
         `  **Step 2:** \`/evyasys:TrainDocs\`\n` +
         `    Scan your codebase and generate 37 quality-gate documents.\n` +
-        `    All delivery commands (CreateStory → FinishQa) depend on these.\n\n` +
+        `    All delivery commands (CreateStory → Qa) depend on these.\n\n` +
         `Both steps together take under 5 minutes.`
       );
     } else if (!cfg.hasProjectYaml) {

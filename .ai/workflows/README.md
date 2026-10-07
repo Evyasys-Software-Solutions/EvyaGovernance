@@ -14,8 +14,7 @@ a single `/evyasys:*` command. Adding a new workflow never requires touching the
 | `start-dev/` | `/evyasys:StartDev <id>` | Engineering gate — brainstorm + start development |
 | `review-dev/` | `/evyasys:ReviewDev <id>` | Independent code review — Critical issues block FinishDev |
 | `finish-dev/` | `/evyasys:FinishDev <id>` | Dev sign-off — AC audit → hand to QA |
-| `start-qa/` | `/evyasys:StartQa <id>` | QA writes test plan |
-| `finish-qa/` | `/evyasys:FinishQa <id>` | Release sign-off + release notes |
+| `qa/` | `/evyasys:Qa [plan\|run\|signoff\|audit] …` | All QA in one command — Excel workbook, guarded runs, grouped bug drafts, story sign-off + release notes, consistency audit |
 
 ## Standard files inside each pack
 

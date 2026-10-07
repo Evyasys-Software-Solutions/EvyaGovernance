@@ -36,12 +36,8 @@
     "description": "Wrap development — AC audit, DoD checklist, diff scope check, Dev Summary. Transitions ADO to Ready for QA. Pass StoryID."
   },
   {
-    "name": "StartQa",
-    "description": "Generate a comprehensive test plan — confirms environment and data first, then writes AC-driven positive/negative/edge/regression/non-functional cases. Transitions ADO to In QA. Pass StoryID."
-  },
-  {
-    "name": "FinishQa",
-    "description": "Release sign-off — validates all TC outcomes recorded, no P0/P1 defects open, all domain gates green (Security/Performance/Accessibility+VisualQuality/DataIntegrity). Drafts plain-language release notes. Transitions ADO to Done. Pass StoryID."
+    "name": "Qa",
+    "description": "All of QA in one command (replaces StartQa and FinishQa) — builds the Excel QA workbook for the whole application, chosen modules or one feature from the code first and a URL second (strategy, test cases per module, role matrix, data rules, findings, run history with when and where each case passed); runs cases with a hard no-writes-on-production guard; groups failures into bug drafts and files only the ones you approve (one per root cause); story sign-off (In QA → Done, release notes); UI/BE consistency audit; Playwright upkeep on request; CLI tables beside the workbook. Modes: plan, run, signoff, audit."
   },
   {
     "name": "Build",

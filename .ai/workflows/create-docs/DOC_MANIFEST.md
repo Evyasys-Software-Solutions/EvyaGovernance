@@ -1436,7 +1436,7 @@ Quality bar: every PR has a complete PR description. A reviewer can process any 
 ---
 
 ## fe/ACCESSIBILITY.md
-**Purpose:** WCAG 2.1 AA compliance contract for every UI component in this project. Defines the minimum accessibility requirements every developer must meet before a feature reaches QA. ReviewDev loads this to verify compliance. StartQa uses it to write accessibility test cases.
+**Purpose:** WCAG 2.1 AA compliance contract for every UI component in this project. Defines the minimum accessibility requirements every developer must meet before a feature reaches QA. ReviewDev loads this to verify compliance. Qa uses it to write accessibility test cases.
 Write "Not applicable" at top if no frontend layer exists.
 
 Required sections:
@@ -1504,7 +1504,7 @@ Quality bar: a developer can build a new component from this document and be con
 ---
 
 ## fe/VISUAL_QUALITY.md
-**Purpose:** The interactive state and visual quality contract for every UI component. Defines the minimum states every interactive element must implement, visual hierarchy rules, motion standards, dark mode patterns, and responsive quality gates. ReviewDev blocks merges on incomplete state implementations. StartQa uses it to generate complete test cases per component.
+**Purpose:** The interactive state and visual quality contract for every UI component. Defines the minimum states every interactive element must implement, visual hierarchy rules, motion standards, dark mode patterns, and responsive quality gates. ReviewDev blocks merges on incomplete state implementations. Qa uses it to generate complete test cases per component.
 Write "Not applicable" at top if no frontend layer exists.
 
 Required sections:

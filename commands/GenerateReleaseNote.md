@@ -2,7 +2,7 @@
 description: >
   Compile short, beautiful, branded PDF release notes from one or more completed stories.
   Pass story IDs as arguments, or run with no arguments and the agent will ask.
-  Reads FinishQa artefacts, groups by Epic, consolidates quality gates, proposes version number
+  Reads the release notes written by /evyasys:Qa sign-off, groups by Epic, consolidates quality gates, proposes version number
   from release history, and generates a compact PDF saved to .evyasys/releases/.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
 argument-hint: "[StoryID ...] — space-separated story IDs (optional, e.g. EVYA-1042 EVYA-1043). Omit to be prompted."

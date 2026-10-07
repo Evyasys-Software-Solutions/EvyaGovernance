@@ -69,4 +69,4 @@ opt-in `--commit` (branch + local commit of the listed files only; unsafe paths 
 | Traceability | `.evyasys/traceability.json` (verdict, gates, tests mode, files) |
 | Context | `.evyasys/CONTEXT.md` refreshed |
 
-Artefact names and locations are unchanged, so `StartQa` and `FinishQa` consume them as before. Never produces release notes — `FinishQa` owns that.
+Artefact names and locations are unchanged, so `/evyasys:Qa` consumes them as before. Never produces release notes — `/evyasys:Qa` sign-off owns that.

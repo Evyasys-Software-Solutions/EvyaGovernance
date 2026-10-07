@@ -36,8 +36,7 @@ for f in \
   .ai/workflows/create-subtask/PROMPT.md \
   .ai/workflows/start-dev/PROMPT.md \
   .ai/workflows/finish-dev/PROMPT.md \
-  .ai/workflows/start-qa/PROMPT.md \
-  .ai/workflows/finish-qa/PROMPT.md \
+  .ai/workflows/qa/PROMPT.md \
   scripts/login.sh \
   project-template/.evyasys/project.yaml.example; do
   if [ ! -f "$f" ]; then
@@ -68,8 +67,7 @@ cat <<EOF
        /evyasys:StartDev <StoryID>         — technical brainstorm + kick off development
        /evyasys:ReviewDev <StoryID>        — independent code review
        /evyasys:FinishDev <StoryID>        — AC audit + hand off to QA
-       /evyasys:StartQa <StoryID>          — generate comprehensive test plan
-       /evyasys:FinishQa <StoryID>         — QA sign-off + release notes
+       /evyasys:Qa [plan|run|signoff|audit] — QA workbook, runs, bug drafts, story sign-off
        /evyasys:GenerateReleaseNote <IDs>  — compile branded PDF release notes
        /evyasys:Update                     — update plugin to latest version
 

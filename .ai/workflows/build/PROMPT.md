@@ -33,7 +33,7 @@ Stories run **sequentially** (parallel code changes are unsafe). Run all phases 
 6. **Always-on standards** `ARCHITECTURE.md`, `RULES.md`, `STANDARDS.md`, `PATTERNS.md`, and always `SECURITY.md` + `RBAC.md`.
 7. **Relevant standards only**, decided by Impacted Areas and the file types you will change: extends a base class → `EXTENSION_PATTERNS.md` · errors/logging → `ERROR_HANDLING.md` · user strings/enums → `LOCALISATION.md` · API boundary → `API_STANDARDS.md`, `DTO_STANDARDS.md` · frontend → `FRONTEND.md`, `DESIGN_SYSTEM.md`, `UI_UX_STANDARDS.md`, `fe/STYLING_MICRO_STANDARDS.md`, `fe/ACCESSIBILITY.md`, `fe/VISUAL_QUALITY.md`, `ADMINLTE.md` · DB → `DB_STANDARDS.md` · performance → `PERFORMANCE.md` · tests → `TESTING.md` if present. Load anything unexpectedly needed on demand.
 8. **Functional docs** only for the module(s) touched (`.evyasys/docs/functional/`).
-9. **Templates** `<plugin-ai>/workflows/start-dev/BRAINSTORM_TEMPLATE.md`, `review-dev/REVIEW_TEMPLATE.md`, `start-qa/TEST_PLAN_TEMPLATE.md`, and this pack's `DEVSUMMARY_TEMPLATE.md`. (No release-notes template — `FinishQa` owns that.)
+9. **Templates** `<plugin-ai>/workflows/start-dev/BRAINSTORM_TEMPLATE.md`, `review-dev/REVIEW_TEMPLATE.md`, `qa/TEST_PLAN_TEMPLATE.md`, and this pack's `DEVSUMMARY_TEMPLATE.md`. (No release-notes template — `/evyasys:Qa` sign-off owns that.)
 10. **Project checks — run once:** `node "$EVYA_AI/../scripts/lib/project-checks.js" detect` (Windows: `$EVYA_AI\..\scripts\lib\project-checks.js`). It prints the real format/lint/type-check/build/test commands this project has. Remember them; do not re-detect.
 
 Stop conditions: no `.evyasys/docs/` → "Run `/evyasys:TrainDocs` first." Not a git repo → "Build needs a git repository." 
@@ -162,7 +162,7 @@ Generate `<id>_CodeReview.md` per `REVIEW_TEMPLATE.md` — concise: only real fi
 
 ## Phase 6 — Test plan (QA-oriented)
 
-Per `TEST_PLAN_TEMPLATE.md`, concise: ≥ 1 positive + 1 negative per AC, ≥ 2 edge cases per major branch, 1 regression per touched file, non-functional checks per Impacted Areas. Mark which cases are already automated by the unit tests written here (`path::name`) and which are manual/E2E for `StartQa`. Save as `<id>_TestPlan.md`. Do not run it here.
+Per `TEST_PLAN_TEMPLATE.md`, concise: ≥ 1 positive + 1 negative per AC, ≥ 2 edge cases per major branch, 1 regression per touched file, non-functional checks per Impacted Areas. Mark which cases are already automated by the unit tests written here (`path::name`) and which are manual/E2E for `/evyasys:Qa`. Save as `<id>_TestPlan.md`. Do not run it here.
 
 ## Phase 7 — Docs to update (queue only)
 
@@ -194,7 +194,7 @@ You emit blocks; the hook re-verifies everything, asks the final confirmation, t
 
 ## Phase 10 — Status
 
-After the hook, show per-story status (files, tests, commit SHA if any, PM state, notification) and the next steps: `git status` / `git diff` → commit + push → `/evyasys:StartQa <StoryID>`.
+After the hook, show per-story status (files, tests, commit SHA if any, PM state, notification) and the next steps: `git status` / `git diff` → commit + push → `/evyasys:Qa signoff <StoryID>`.
 
 ---
 

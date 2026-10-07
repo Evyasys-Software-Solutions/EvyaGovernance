@@ -3,13 +3,13 @@
  *
  * Manages tests/e2e/{storyId}.spec.ts files tied to stories across three commands:
  *   CreateSubtask → scaffoldSpec  (initial spec from QA task TC list)
- *   StartQa       → loadPassedTests (retest: which TCs to skip)
- *   FinishQa      → updateOutcomes (mark passed TCs as skip-on-retest)
+ *   Qa (start)    → loadPassedTests (retest: which TCs to skip)
+ *   Qa (finish)   → updateOutcomes (mark passed TCs as skip-on-retest)
  *
  * Block formats (agent → hook communication):
  *   <!-- EVYASPEC [...]       -->  in CreateSubtask output
- *   <!-- EVYATCRESULTS [...] -->  in FinishQa output
- *   <!-- EVYABUGS [...]       -->  in FinishQa output
+ *   <!-- EVYATCRESULTS [...] -->  in legacy FinishQa output
+ *   <!-- EVYABUGS [...]       -->  in legacy FinishQa output
  */
 const fs   = require('fs');
 const path = require('path');
@@ -43,8 +43,8 @@ function scaffoldSpec(repoRoot, storyId, testCases) {
     `// Evyasys — auto-generated Playwright spec`,
     `// Story:     ${storyId}`,
     `// Generated: ${today}`,
-    `// Refresh:   /evyasys:StartQa ${storyId}`,
-    `// Outcomes:  /evyasys:FinishQa ${storyId}`,
+    `// Refresh:   /evyasys:Qa signoff ${storyId}`,
+    `// Outcomes:  /evyasys:Qa signoff ${storyId}`,
     ``,
     `import { test, expect } from '@playwright/test';`,
     ``,
@@ -86,7 +86,7 @@ function updateOutcomes(repoRoot, storyId, outcomes) {
     if (status !== 'PASSED') continue;
     const passDate = date || today;
     content = content.replace(
-      new RegExp(`(\\s*// TODO: implement.*\\n\\s*)(// EVYA:${id}:PENDING)`, 's'),
+      new RegExp(`(\\s*// TODO: implement.*\\n\\s*)(// EVYA:${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:PENDING)`, 's'),
       `\n    test.skip(true, 'PASSED on ${passDate} — skip on retest');\n    // EVYA:${id}:PASSED:${passDate}`
     );
     // If the PENDING marker appears alone (already-edited spec)
@@ -101,7 +101,7 @@ function updateOutcomes(repoRoot, storyId, outcomes) {
 
 /**
  * Return already-passed TCs from the spec file.
- * Used by StartQa to identify retest-skippable TCs.
+ * Used by /evyasys:Qa (start) to identify retest-skippable TCs.
  * @returns {Array<{id:string, passedDate:string}>}
  */
 function loadPassedTests(repoRoot, storyId) {
@@ -139,13 +139,13 @@ function parseSpecBlock(text) {
   return { testCases, cleanedOutput };
 }
 
-/** Parse <!-- EVYATCRESULTS [...] --> from FinishQa output. */
+/** Parse <!-- EVYATCRESULTS [...] --> from legacy FinishQa output. */
 function parseResultsBlock(text) {
   const { data: outcomes, cleanedOutput } = _parseJsonBlock(text, 'EVYATCRESULTS');
   return { outcomes, cleanedOutput };
 }
 
-/** Parse <!-- EVYABUGS [...] --> from FinishQa output. */
+/** Parse <!-- EVYABUGS [...] --> from legacy FinishQa output. */
 function parseBugsBlock(text) {
   const { data: bugs, cleanedOutput } = _parseJsonBlock(text, 'EVYABUGS');
   return { bugs, cleanedOutput };

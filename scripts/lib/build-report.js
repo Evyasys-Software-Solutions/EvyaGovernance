@@ -139,7 +139,7 @@ function renderFinal({ results, blockedCount, commitEnabled, pmLabel }) {
   const ids   = results.filter(r => r.pmId).map(r => `  ${r.storyId} → ${pmLabel} #${r.pmId}`);
   return `\n📊 Build complete — ${clean} clean, ${results.length - clean} with warnings, ${blockedCount} blocked.\n` +
     (ids.length > 0 ? `${ids.join('\n')}\n` : '') +
-    (clean > 0 ? `Next: review with \`git status\` / \`git diff\`${commitEnabled ? ' / `git show HEAD`' : ''}, push when ready, then \`/evyasys:StartQa <StoryID>\`.` : '');
+    (clean > 0 ? `Next: review with \`git status\` / \`git diff\`${commitEnabled ? ' / `git show HEAD`' : ''}, push when ready, then \`/evyasys:Qa signoff <StoryID>\`.` : '');
 }
 
 module.exports = { renderVerification, renderBlocked, renderConfirm, renderStatus, renderFinal };

@@ -150,8 +150,7 @@ Full catalog: see CONFIGURATION_MANAGEMENT.md.
 | `/evyasys:StartDev <EVYA-ID>` | Tech brainstorm + start dev gate | 5 min |
 | `/evyasys:ReviewDev <EVYA-ID>` | Code review checklist | 3 min |
 | `/evyasys:FinishDev <EVYA-ID>` | AC coverage audit + Dev Summary | 5 min |
-| `/evyasys:StartQa <EVYA-ID>` | Test plan generation | 5 min |
-| `/evyasys:FinishQa <EVYA-ID>` | QA sign-off + release notes | 5 min |
+| `/evyasys:Qa plan\|run\|signoff\|audit …` | Excel QA workbook, guarded runs, bug drafts, story sign-off + release notes | 5–15 min |
 | `/evyasys:GenerateReleaseNote` | Branded PDF release document | 3 min |
 | `/evyasys:TrainDocs` | Generate quality-gate docs for the project | 10–15 min |
 

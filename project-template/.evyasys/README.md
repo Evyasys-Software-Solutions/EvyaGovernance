@@ -21,8 +21,8 @@ Everything here is yours to read, edit, and commit. Nothing is hidden from you.
 │   │               ├── EVYA-1042_TechBrainstorm.md   ← StartDev
 │   │               ├── EVYA-1042_CodeReview.md       ← ReviewDev
 │   │               ├── EVYA-1042_DevSummary.md       ← FinishDev
-│   │               ├── EVYA-1042_TestPlan.md         ← StartQa
-│   │               ├── EVYA-1042_ReleaseNotes.md     ← FinishQa
+│   │               ├── EVYA-1042_TestPlan.md         ← Qa (start)
+│   │               ├── EVYA-1042_ReleaseNotes.md     ← Qa (sign-off)
 │   │               └── subtasks/
 │   │                   └── EVYA-1042_Subtasks.md     ← CreateSubtask
 │   │
@@ -112,7 +112,7 @@ To change how any command behaves for your project (without touching the plugin)
 2. Write your override — the project file wins over the plugin default.
 
 Available command names: `setup`, `create-docs`, `create-story`, `create-subtask`,  
-`start-dev`, `review-dev`, `finish-dev`, `start-qa`, `finish-qa`, `generate-release-note`
+`start-dev`, `review-dev`, `finish-dev`, `qa`, `generate-release-note`
 
 Example: add a custom AC format requirement to CreateStory:
 ```

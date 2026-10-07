@@ -34,7 +34,6 @@
     "create-subtask": { "ado_state": "New",          "teams_event": null },
     "start-dev":      { "ado_state": "In Progress",  "teams_event": "dev-kickoff"  },
     "finish-dev":     { "ado_state": "Ready for QA", "teams_event": "dev-finished" },
-    "start-qa":       { "ado_state": "In QA",        "teams_event": "qa-started"   },
-    "finish-qa":      { "ado_state": "Done",         "teams_event": "qa-finished"  }
+    "qa":             { "ado_state": "In QA / Done", "teams_event": "qa-started, qa-finished, bug-found" }
   }
 }

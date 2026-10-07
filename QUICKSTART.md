@@ -44,7 +44,7 @@ When prompted, choose **Install for you (user scope)** so it works in every proj
 
 Then **fully quit Claude Code and reopen it** — commands appear after a fresh start.
 
-Type `/evya` — you should see 16 commands in autocomplete.
+Type `/evya` — you should see 15 commands in autocomplete.
 
 ---
 
@@ -96,17 +96,16 @@ Re-run with `--retrain` after major architecture changes, stack upgrades, or des
 ```
 /evyasys:Plan                 ← epic decision → stories → expert tasks → published to your PM tool
 /evyasys:Build EVYA-1042      ← code (+ unit tests if you want) → review → your real lint/build/test → Ready for QA
-/evyasys:StartQa EVYA-1042    ← QA
-/evyasys:FinishQa EVYA-1042   ← release sign-off
+/evyasys:Qa plan | run | signoff EVYA-1042   ← all of QA: workbook, runs, bug drafts, release sign-off
 ```
 
 `Build` asks once whether to write and run unit tests, never touches git unless you add `--commit`, and
 re-computes its verdict from the checks it actually ran. Every classic command below still works on its own.
 
-> **Upgrading from 1.x?** Run `/evyasys:Update` and follow the 3 commands it shows. `/evyasys:Deliver` is now
-> `/evyasys:Build`; nothing else changes and nothing in `.evyasys/` needs migrating.
+> **Upgrading?** Run `/evyasys:Update` and follow the 3 commands it shows. `/evyasys:Deliver` is now `/evyasys:Build`, and
+> `/evyasys:StartQa` + `/evyasys:FinishQa` are now `/evyasys:Qa`; nothing in `.evyasys/` needs migrating.
 
-## The 16 commands — full delivery pipeline
+## The 15 commands — full delivery pipeline
 
 Open Claude Code from **inside your project folder**, then:
 
@@ -154,14 +153,11 @@ flowchart TD
 
     subgraph QAPHASE["🧪  QA & Release — per story"]
       direction LR
-      Q1["🧪  /evyasys:StartQa
-      🔬 QA Engineer"]:::qa
-      Q2["🚢  /evyasys:FinishQa
-      📦 Release Manager"]:::qa
+      Q1["🧪  /evyasys:Qa
+      🔬 QA · 📦 Release Manager"]:::qa
       Q3["📄  /evyasys:GenerateReleaseNote
       📦 Release Manager"]:::qa
-      Q1 --> Q2
-      Q2 --> Q3
+      Q1 --> Q3
     end
 
     ONCE --> PLAN --> DEVPHASE --> QAPHASE
@@ -178,8 +174,8 @@ flowchart TD
 | `/evyasys:ReviewDev EVYA-1042` | 🎯 Senior Dev | — (GO or NO-GO) | ✅ Passed or ❌ NO-GO |
 | `/evyasys:FinishDev EVYA-1042` | 💻 Developer | **Ready for QA** | 🔀 Ready for QA |
 | `/evyasys:Build EVYA-1042` | 💻 Developer | **In Progress → Ready for QA** | ✅ Dev Finished |
-| `/evyasys:StartQa EVYA-1042` | 🔬 QA Engineer | **In QA** | 🧪 QA Started |
-| `/evyasys:FinishQa EVYA-1042` | 📦 Release Manager | **Done** ✅ | 🚢 Released |
+| `/evyasys:Qa signoff EVYA-1042` | 🔬 QA Engineer · 📦 Release Manager | **In QA → Done** ✅ | 🧪 QA Started · 🚢 Released · 🐛 Bugs found |
+| `/evyasys:Qa plan` · `run` · `audit` | 🔬 QA Engineer | — | 🐛 Bugs found (only after your approval) |
 | `/evyasys:GenerateReleaseNote EVYA-1042 EVYA-1043` | 📦 Release Manager | — | 📄 Release Notes |
 | `/evyasys:Update` · `/evyasys:Repair` · `/evyasys:Diagnose` | 👤 Any team member | — | — |
 
@@ -253,8 +249,8 @@ PDFs are saved to `.evyasys/releases/` and release history is tracked in `.evyas
                     ├── EVYA-1042_TechBrainstorm.md   ← StartDev
                     ├── EVYA-1042_CodeReview.md       ← ReviewDev (GO + NO-GO)
                     ├── EVYA-1042_DevSummary.md       ← FinishDev
-                    ├── EVYA-1042_TestPlan.md         ← StartQa
-                    ├── EVYA-1042_ReleaseNotes.md     ← FinishQa
+                    ├── EVYA-1042_TestPlan.md         ← Qa (start)
+                    ├── EVYA-1042_ReleaseNotes.md     ← Qa (sign-off)
                     └── subtasks/
                         └── EVYA-1042_Subtasks.md     ← CreateSubtask
 releases/

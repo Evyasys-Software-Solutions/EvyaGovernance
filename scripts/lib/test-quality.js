@@ -51,6 +51,21 @@ function isTestFile(file) {
   return TEST_DIR_RE.test(rel) && CODE_EXT_RE.test(rel) && !SUPPORT_RE.test(rel);
 }
 
+/** Inspect the text of one test file: { cases, assertions, errors, warnings } (messages carry the file name). */
+function inspectText(file, text) {
+  const errors   = [];
+  const warnings = [];
+  const cases      = CASE_RES.reduce((sum, re) => sum + count(re, text), 0);
+  const assertions = count(ASSERT_RE, text);
+
+  if (cases === 0)                errors.push({ file, message: 'test file contains no recognisable test cases' });
+  else if (assertions === 0)      errors.push({ file, message: `${cases} test case(s) and no assertions — they cannot fail` });
+  else if (assertions < cases)    warnings.push({ file, message: `${cases} test cases but only ${assertions} assertion(s) — some tests may assert nothing` });
+  if (count(FOCUSED_RE, text) > 0) errors.push({ file, message: 'focused test left in (.only / fit / fdescribe) — the rest of the suite is silently skipped' });
+  if (count(SKIPPED_RE, text) > 0) warnings.push({ file, message: 'skipped test left in (.skip / xit / @Ignore)' });
+  return { cases, assertions, errors, warnings };
+}
+
 /** Inspect the test files among `files`. Returns { files, errors, warnings, totals }. */
 function inspectTests(repoRoot, files) {
   const errors   = [];
@@ -60,16 +75,10 @@ function inspectTests(repoRoot, files) {
   for (const file of files.filter(isTestFile)) {
     const abs = path.join(repoRoot, file);
     if (!isFile(abs)) continue;
-    const text       = fs.readFileSync(abs, 'utf8');
-    const cases      = CASE_RES.reduce((sum, re) => sum + count(re, text), 0);
-    const assertions = count(ASSERT_RE, text);
-    report.push({ path: file, cases, assertions });
-
-    if (cases === 0)                errors.push({ file, message: 'test file contains no recognisable test cases' });
-    else if (assertions === 0)      errors.push({ file, message: `${cases} test case(s) and no assertions — they cannot fail` });
-    else if (assertions < cases)    warnings.push({ file, message: `${cases} test cases but only ${assertions} assertion(s) — some tests may assert nothing` });
-    if (count(FOCUSED_RE, text) > 0) errors.push({ file, message: 'focused test left in (.only / fit / fdescribe) — the rest of the suite is silently skipped' });
-    if (count(SKIPPED_RE, text) > 0) warnings.push({ file, message: 'skipped test left in (.skip / xit / @Ignore)' });
+    const result = inspectText(file, fs.readFileSync(abs, 'utf8'));
+    report.push({ path: file, cases: result.cases, assertions: result.assertions });
+    errors.push(...result.errors);
+    warnings.push(...result.warnings);
   }
 
   return {
@@ -111,4 +120,4 @@ function verifyCoverage(repoRoot, acIds, coverage, changedFiles) {
   return { uncovered, invalid };
 }
 
-module.exports = { isTestFile, inspectTests, verifyCoverage };
+module.exports = { isTestFile, inspectText, inspectTests, verifyCoverage };

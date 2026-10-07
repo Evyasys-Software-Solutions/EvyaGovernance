@@ -30,5 +30,4 @@ workflow_packages:
   - workflows/start-dev
   - workflows/review-dev
   - workflows/finish-dev
-  - workflows/start-qa
-  - workflows/finish-qa
+  - workflows/qa

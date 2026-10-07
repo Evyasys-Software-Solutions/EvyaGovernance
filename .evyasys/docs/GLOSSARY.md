@@ -40,7 +40,7 @@
 | **Story Point (SP)** | A relative estimate of effort using the Fibonacci scale (`3, 5, 8, 13, 21` by default). Not hours. |
 | **Tech Brainstorm** | The structured analysis of implementation approaches (minimum 3) produced by `/evyasys:StartDev`. Recommends one approach with a clear deciding reason. Saved as `_TechBrainstorm.md`. |
 | **Dev Summary** | The QA handoff document produced by `/evyasys:FinishDev`. Contains files touched, AC coverage table, risks, and QA hints. Saved as `_DevSummary.md`. |
-| **Test Plan** | The structured QA plan produced by `/evyasys:StartQa`. Contains test cases, environment, test data requirements, and regression scope. |
+| **Test Plan** | The structured QA plan produced by `/evyasys:Qa`. Contains test cases, environment, test data requirements, and regression scope. |
 | **Reference Doc Archive** | When CreateStory Path B is used, the original reference document is copied to `.evyasys/board/referencedoc/{date}/` with the BA+Architect analysis and Q&A appended. Provides the traceability chain from "what was asked" to "what was built". |
 | **PM Tool** | Project Management Tool — the external board system where stories and epics are tracked. Supported: Azure DevOps, JIRA, GitHub Projects, or Local (no tool). |
 | **Impacted Areas** | The architectural domains that a story touches: Security, DB, Frontend, API, Performance. Flagged as checkboxes in the story template. |

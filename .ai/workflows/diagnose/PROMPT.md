@@ -15,10 +15,10 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
    - macOS/Linux: `find ~/.claude/plugins -maxdepth 6 -type d -name .ai 2>/dev/null | grep -i EvyaGovernance | head -1`
    - Windows: `Get-ChildItem "$env:USERPROFILE\.claude\plugins" -Recurse -Directory -Filter .ai -EA SilentlyContinue | Where FullName -like '*EvyaGovernance*' | Select -First 1 -Expand FullName`
    - PASS if a path prints; FAIL with fix "run `/evyasys:Repair`" otherwise.
-2. **All 16 command files present** in `<plugin-root>/commands/*.md`.
-   - Expected: `Setup, TrainDocs, CreateFunctionalDocs, CreateStory, CreateSubtask, Plan, StartDev, ReviewDev, FinishDev, Build, StartQa, FinishQa, GenerateReleaseNote, Update, Repair, Diagnose`.
+2. **All 15 command files present** in `<plugin-root>/commands/*.md`.
+   - Expected: `Setup, TrainDocs, CreateFunctionalDocs, CreateStory, CreateSubtask, Plan, StartDev, ReviewDev, FinishDev, Build, Qa, GenerateReleaseNote, Update, Repair, Diagnose`.
    - FAIL if any missing.
-3. **All 16 skill directories** present in `<plugin-root>/skills/evyasys-*/`.
+3. **All 15 skill directories** present in `<plugin-root>/skills/evyasys-*/`.
 4. **All required workflow directories** present in `<plugin-root>/.ai/workflows/` — one per delivery workflow.
 5. **Compression engine (headroom)** — run `headroom --version` and check `~/.evyasys/settings.json` `compress.enabled`.
    - PASS if enabled and on PATH; WARN otherwise with fix "run `/evyasys:Update` to enable" or "compression is off by user preference (fine)".

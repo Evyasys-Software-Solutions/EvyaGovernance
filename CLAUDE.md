@@ -367,7 +367,7 @@ CreateStory hook
 CreateSubtask hook
   → ADO creates Task (#5680, 5681, ...) → back-write '· ADO #5680' into ## Task N header
 
-StartDev / FinishDev / StartQa / FinishQa hooks
+StartDev / FinishDev / Qa (story sign-off) hooks
   → adoMap.lookup(repoRoot, storyId) → 5679
   → setState({ storyId: 5679, state: 'In Progress' })
 ```
@@ -486,9 +486,12 @@ integration function must check `cfg.dryRun` at its entry point and return
 Where the code intentionally departs from §4, §7, §8 or §9, the departure is recorded here so it is a
 decision, not drift. Anything not listed below is a defect.
 
-### Hooks (/evyasys:Plan, /evyasys:Build)
+### Hooks (/evyasys:Plan, /evyasys:Build, /evyasys:Qa)
 - **Orchestration only.** Parsing, verification, publishing, rendering and notification live in
-  `scripts/lib/plan-*.js` and `scripts/lib/build-*.js`; the hooks sequence them.
+  `scripts/lib/plan-*.js`, `scripts/lib/build-*.js` and `scripts/lib/qa-*.js`; the hooks sequence them.
+- **`evyasys-qa` asks more than once.** One gate covers story state and notification (§4 step 4); bug filing is a separate
+  `ctx.confirm` per defect cluster, because the user approves each work item individually (at most ten are offered per run).
+  Local artefacts (workbook, defect drafts, specs, knowledge notes) are saved before the gate, as in §4 step 3.
 - **`evyasys-build` writes artefacts after the confirmation, not before (§4 step 3).** The Phase 0
   idempotency guard treats an existing `_DevSummary.md` as "already built", so a declined run must leave none.
   The review and evidence of a BLOCKED story are the exception: they are saved immediately as
@@ -497,12 +500,31 @@ decision, not drift. Anything not listed below is a defect.
   (story points, acceptance criteria, estimate, activity); `azure_devops.js` maps them to fields.
 
 ### Agent-run scripts outside `ctx.confirm` (§4 "no exceptions")
-Both are disclosed to the user in the prompt before they run:
+The first two are disclosed to the user in the prompt before they run:
 - `scripts/lib/board-snapshot.js` — a **read-only** board query at Plan Phase 0. The hook re-reads the board after the
   user's confirmation (inside `runIntegration`, fail-closed) before it writes anything.
 - `scripts/lib/pm-state.js` — the one PM **write** the agent triggers: moving a story to *In Progress* once the user has
   approved the approach at Build Gate 2 (the Gate 2 prompt states it). It resolves the numeric ID through the map and
   skips unmapped stories. *Ready for QA* and every notification remain behind the hook's confirmation.
+
+None of the following touches the PM tool or the notifier; they act on the application under test or on local files and are
+guarded in code (see "QA safety" below). The Qa prompt discloses them before the agent runs them:
+- `scripts/lib/qa-http.js` — the only way the agent calls an application API. Refuses writes on any environment that is not
+  registered as writable (`prod` and unregistered environments never are), never logs credentials, records every call, tracks created
+  records in the ledger. In dry-run it still reads but only describes writes.
+- `scripts/lib/qa-env.js add` — writes `.evyasys/qa/environments.json`. A `prod` or unclassifiable environment stays read-only whatever it says.
+- `scripts/lib/qa-specs.js run` — runs Playwright specs under the generated guard fixture.
+- `scripts/lib/qa-workbook.js`, `consistency-scan.js` — read-only.
+
+### QA safety (/evyasys:Qa)
+- **No data is created, changed or deleted on production.** Enforced by `qa-env.js` (environment kinds; `allowWrites` only
+  for `staging`), `qa-http.js`, the generated `tests/e2e/qa/_fixtures.ts` and `qa-pipeline.js` (a Pass/Fail claimed for a
+  mutating case on a read-only environment is recorded as Skipped; unrun mutating cases are Skipped). No flag overrides it.
+- **Static first.** A case's `basis` is `static-rule` / `static-data` / `read-only` / `live-write`; live writes need a cleanup
+  and are tracked in `.evyasys/qa/ledger.json`; pending test data blocks story sign-off (`qa-signoff.js`).
+- **Failures are never filed one by one.** `qa-defects.js` clusters them by root cause; the user approves each cluster; approval
+  files exactly one work item listing every linked case.
+- **Sign-off is computed in code** (`qa-signoff.js`), not decided in prose.
 
 ### `.ado-map.json` (§7 map formats)
 - Stories written by Plan: `{ adoId, dir, hash }` — `hash` fingerprints what was last synced; `adoId` may be `null` for a
@@ -517,12 +539,16 @@ Both are disclosed to the user in the prompt before they run:
 - **`.evyasys/knowledge/`** — committed planning knowledge base (epic notes, data model, API contracts, decisions,
   glossary) with a generated `index.md`. Separate from `.evyasys/docs/`, which TrainDocs regenerates.
 - **`.evyasys/.cache/`** — git-ignored (it ships its own `.gitignore`); holds Build's check evidence.
-- **`tests/`** — `node --test` suites for the Plan and Build libraries and hooks.
+- **`tests/`** — `node --test` suites for the Plan, Build and Qa libraries and hooks.
+- **`.evyasys/qa/`** — `QA_TestPlan.xlsx` (workbook), `environments.json`, `ledger.json`, `defects/<runId>.md` (bug drafts),
+  `specs.json` (Playwright case → spec index) are committed; `runs/` (call logs) ships its own `.gitignore` because responses can contain data.
+- **`tests/e2e/qa/`** — Playwright specs written only on request, plus the generated `_fixtures.ts` guard.
+- **`.evyasys/knowledge/qa/<module>.md`** — what each QA run learned about a module (rules, endpoints, roles, gotchas).
 
 ### Back-write formats (§8)
 The code uses the label of the configured PM tool, as CreateStory already did: `> **Azure DevOps Work Item:** #id`,
 `Azure DevOps Epic: #id` and `· Azure DevOps #id` on task headers (not `ADO #`). No hyperlink is emitted.
 
 ### Notifications (§12 step 5)
-Plan and Build reuse existing events (`epics-created`, `subtasks-batch-created`, `dev-finished`) instead of adding
-new ones. The Python Teams mirror still lacks `epics-created` and `subtasks-batch-created` (pre-existing gap).
+Plan, Build and Qa reuse existing events (`epics-created`, `subtasks-batch-created`, `dev-finished`, `qa-started`,
+`qa-finished`, `bug-found`) instead of adding new ones. An application-level Qa run (no story) passes its scope label as the `storyId`. The Python Teams mirror still lacks `epics-created` and `subtasks-batch-created` (pre-existing gap).

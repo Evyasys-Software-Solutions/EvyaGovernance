@@ -1,0 +1,38 @@
+---
+description: All of QA in one command — builds and maintains the Excel QA workbook (strategy, every module's test cases, role matrix, data rules, findings, run history with when/where each case passed) for the whole application, chosen modules or one feature, derived from the code first and a URL second; runs the cases with a hard no-writes-on-production guard; groups failures into bug drafts you approve one by one; signs off stories (In QA → Done, release notes); audits UI/BE consistency; and keeps Playwright specs in step on request. Shows CLI tables alongside the workbook. Replaces StartQa and FinishQa.
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
+argument-hint: "[plan|run|signoff|audit] [modules | Module › Feature | StoryID… | EpicID] [--env <name>] [--url <url>] [--specs]"
+skill: evyasys-qa
+---
+
+You are running **/evyasys:Qa $ARGUMENTS**.
+
+## Step 0 — Load workflow
+
+**First — find the plugin's installed workflow directory** (do this before any file read):
+
+macOS / Linux — run via **Bash**:
+```bash
+EVYA_AI=$(find "$HOME/.claude/plugins" -maxdepth 6 -type d -name ".ai" 2>/dev/null | grep -i "EvyaGovernance" | head -1); [ -z "$EVYA_AI" ] && EVYA_AI=".ai"; echo "$EVYA_AI"
+```
+
+Windows — run via **PowerShell**:
+```powershell
+$EVYA_AI = (Get-ChildItem "$env:USERPROFILE\.claude\plugins" -Recurse -Directory -Filter ".ai" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*EvyaGovernance*' } | Select-Object -First 1 -ExpandProperty FullName); if (-not $EVYA_AI) { $EVYA_AI = ".ai" }; Write-Output $EVYA_AI
+```
+
+Use the printed path in place of `.ai` for every workflow file read below, and as `$EVYA_AI` in the script commands the
+prompt gives you (`$EVYA_AI/../scripts/lib/…`). If a file is not found at the plugin path (older install), fall back to the
+same path under `.ai/`. Project files under `.evyasys/workflows/qa/` override same-named plugin files.
+
+Load these from `<plugin-ai>/workflows/qa/`:
+1. `AGENT.md` — your role, mandate and what you never do
+2. `PROMPT.md` — the nine steps, the HARD-GATE and the output contract
+3. `PLAN_SCHEMA.md` — the exact manifest and block formats the hook accepts
+4. `CHECKLIST.md` — the self-review gate
+5. `QUESTIONING.md` — when and how to ask (mode, scope, source, environment, token variable name, Playwright)
+
+The templates (`TEST_PLAN_TEMPLATE.md`, `RELEASE_NOTES_TEMPLATE.md`) are used in story mode.
+
+Then follow `PROMPT.md` exactly. **Never write to production. Never call an application API except through `qa-http.js`.
+Plan from the code before touching any environment. Never file bugs yourself — the hook groups failures and the user approves each one.**

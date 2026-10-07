@@ -40,9 +40,9 @@ For each story ID:
 - If `_ReleaseNotes.md` is MISSING: add the story ID to a "gaps" list.
 
 If the gaps list is non-empty, stop and report:
-> "The following stories have no release notes yet — FinishQa must be run before they can be included:
+> "The following stories have no release notes yet — `/evyasys:Qa signoff` must be run before they can be included:
 > [list]
-> Continue with the remaining stories, or stop and run FinishQa first?"
+> Continue with the remaining stories, or stop and run `/evyasys:Qa signoff` first?"
 
 Wait for the user's decision before proceeding.
 
