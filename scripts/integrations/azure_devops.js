@@ -73,6 +73,7 @@ async function adoFetch(cfg, suffix, { method = 'GET', body, contentType = JSON_
     let res;
     try {
       res = await fetchFn(url, {
+      signal: require('../lib/http-timeout').timeoutSignal(),
         method,
         headers: {
           'Authorization': authHeader(cfg.azure.pat),

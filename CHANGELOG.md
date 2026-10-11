@@ -10,6 +10,22 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.1.0] — 2026-10-11
+
+Git is part of Setup and Build ends in a pull request. **Backward compatible** — a project that does not choose the Git step behaves exactly as before.
+
+- **Protected branches, three layers.** `/evyasys:Setup` has a Git step that installs a guard so nothing can be committed, merged or pushed straight into `main`, `master`, `develop`, `development`, `release*`, `production`, `prod` or `trunk` (plus your own additions): a Claude Code `PreToolUse` hook that reads every command before it runs (including `--force`, `HEAD:main`, `--no-verify`, `core.hooksPath`, `gh pr merge`, `bash -c "…"`), git hooks in `.githooks/`, and optional server-side branch protection (GitHub applied for you after confirmation; Azure Repos steps shown). The code refuses too: `git-ops` never commits on or pushes a protected branch, and never forces.
+- **Build creates the pull request** — only when the verdict is SUCCESS, the **full** test suite is green on the final code, the suite did not shrink or lose pass rate, and the delivery report is complete (deployment / environment notes, regression compared with the new feature, risks, skipped, not done). It commits on `feature/<StoryID>`, pushes that branch only, opens the PR with the full report, comments the report on the board story (test pass %, what to take care of in each environment, regression, risks, skipped, not done), moves the story and its tasks, and notifies. Not ready → no PR, no board change, a numbered list of what to fix. `--no-pr` opts out for a run.
+- **Automatic reviewer, same run** — no separate command. After the final full test run an independent reviewer checks the diff against your rules; its blockers, quality findings and questions (each with `file:line`) are posted on the PR and the story, and a *pr-reviewed* notification follows *pr-raised*. Blocking findings keep the story and tasks where they are. It can only comment — nothing is approved or merged for you.
+- **Git not configured → every PR-dependent step is ignored** (no report, no reviewer, no PR); behaviour is unchanged from 4.0.x.
+- **Test pass % from the runner** — `test-summary.js` reads node:test/TAP, Jest, Vitest, Mocha, pytest, dotnet, Maven and Go output.
+- **New notifications** — `pr-raised`, `pr-blocked`, `pr-reviewed` (Teams cards; short messages for Slack, WhatsApp, Email).
+- **Shared `settings-merge.js`** for the docs guard and the git guard; `/evyasys:Setup` offers the repair when a layer is missing, and Build warns.
+- **Network timeouts** — every outbound request (Azure DevOps, Jira, GitHub, WhatsApp, webhooks) now times out after 30 s (`EVYASYS_HTTP_TIMEOUT_MS`), so a stalled connection can no longer hang a Plan, Build or Qa run.
+- Existing Husky / custom `core.hooksPath` and foreign `.githooks/` files are never overwritten; the very first commit of a new repository is allowed.
+
+---
+
 ## [4.0.3] — 2026-10-11
 
 `/evyasys:Docs` now covers the whole repository measurably and guards it. No migration needed.

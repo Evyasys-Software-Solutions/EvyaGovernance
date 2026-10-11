@@ -499,6 +499,16 @@ decision, not drift. Anything not listed below is a defect.
 - **Tool-specific field names stay in the integration.** `plan-sync` passes process-neutral `semantic` values
   (story points, acceptance criteria, estimate, activity); `azure_devops.js` maps them to fields.
 
+### Git guard and pull requests (/evyasys:Setup Git step, /evyasys:Build)
+- **Writes outside `.evyasys/`, by design.** `git-install.js` writes `.claude/hooks/evyasys-git-guard.js` (a copy of `scripts/lib/git-guard.js`, standard library only), a PreToolUse entry **merged** into `.claude/settings.json` (`settings-merge.js`; an unparseable file is never overwritten), `.githooks/{pre-commit,pre-merge-commit,pre-push}`, a `.gitattributes` line and `core.hooksPath`. A foreign hook file or a different `core.hooksPath` is reported, never replaced.
+- **The guard hook runs on every Bash / PowerShell command.** It only reads the command, the current branch and `.evyasys/git-policy.json`, never runs a shell command of its own beyond read-only `git`, and exits 0 on malformed input (it blocks only a command it can read or that plainly contains a git write).
+- **Setup applies server-side branch protection** (`git-protect.js`, GitHub via `gh api`) only after `ctx.confirm`, through `runIntegration`.
+- **`evyasys-build` pushes and opens a pull request** (`build-pr.js`): this is the one place Evyasys pushes — one explicit, non-protected feature branch, never forced — and the only place it writes to a git host. It happens after the hook's confirmation (§4 step 4); the confirmation lists each story's readiness first. The host client (`scripts/integrations/pr_host.js`) has no merge, approve or complete call. It has no Python mirror (§6) — like the Teams events below, a known gap.
+- **The reviewer pass is part of `evyasys-build`**, not a separate command: the agent emits `EVYAPRREVIEW`; after the confirmation the hook posts it on the pull request and the story and notifies. The decision is computed in code (`build-review.js`), a missing review makes a story not ready, and review blockers stop the story and task moves.
+- **No PR without proof.** Readiness is computed in code (`pr-report.js`, `test-summary.js`); a story that is not ready changes nothing on the board.
+- **New notification events** `pr-raised`, `pr-blocked`, `pr-reviewed` (§12 step 5: Plan/Build/Qa otherwise reuse existing events); Slack / WhatsApp / Email carry a one-line summary.
+- **Task states.** After the pull request the story's tasks (keys `<StoryID>-T<n>` in `.ado-map.json`) are set to `git.task_state` through numeric IDs only (§8).
+
 ### Documentation layer (/evyasys:Docs)
 - **Writes outside `.evyasys/`, by design.** Claude Code only loads `CLAUDE.md`, `.claude/rules/` and `.claude/skills/`, so `docs-wire.js` generates a thin, marked layer there:
   a managed block in `CLAUDE.md` (between `EVYASYS:BEGIN/END` markers — text outside is never touched), `.claude/rules/evyasys-*.md` and `.claude/skills/evyasys-*/SKILL.md` carrying a

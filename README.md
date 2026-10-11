@@ -3,7 +3,7 @@
 **Plan, build, test and release software with AI — from idea to sign-off — directly inside [Claude Code](https://docs.anthropic.com/en/docs/claude-code).**
 Evyasys is an open-source Claude Code plugin that connects your AI coding agent to **Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email**, with a human approval step before anything leaves your machine.
 
-[![Version](https://img.shields.io/badge/version-4.0.3-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.1.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.anthropic.com/en/docs/claude-code)
 [![Commands](https://img.shields.io/badge/slash%20commands-8-orange)](#5-the-8-commands)
@@ -89,6 +89,7 @@ The wizard confirms you are in the right folder, creates `.evyasys/`, then asks 
 |---|---|
 | **Board (PM tool)** | Local folder only · Azure DevOps · Jira · GitHub Projects |
 | **Notifications** | None · Microsoft Teams · Slack · WhatsApp · Email |
+| **Git** | Protected branches, pull-request settings, optional server-side protection — see [Git, pull requests and protected branches](#git-pull-requests-and-protected-branches) |
 
 Credentials are **validated live** before they are saved. Non-secret settings go to `.evyasys/project.yaml` (commit it). Secrets — PATs and API tokens — are saved **encrypted** to `~/.evyasys/credentials` on your machine and are never committed.
 
@@ -102,6 +103,13 @@ azure_devops:
 notification_tool: "teams"        # none | teams | slack | whatsapp | email
 teams:
   webhook: "https://<env>.environment.api.powerplatform.com/powerautomate/..."
+git:
+  remote: "origin"
+  base_branch: "main"             # the branch pull requests target
+  protected_branches: "staging"   # added to the built-in list (main, master, develop, release*, …)
+  branch_prefix: "feature/"
+  pr_enabled: "true"              # Build raises the pull request
+  state_after_pr: "Ready for QA"
 ```
 
 <details>
@@ -126,11 +134,14 @@ The PAT goes to `~/.evyasys/credentials` (permissions `0600`). Re-running is saf
 /evyasys:Docs
 ```
 
-**Step 3 — commit what was created** so the whole team shares it:
+**Step 3 — commit what was created** so the whole team shares it. If you chose the Git step in Setup, `main` is protected — so even this goes through a branch and a pull request:
 
 ```bash
-git add .evyasys CLAUDE.md .claude && git commit -m "Add Evyasys project config and documentation" && git push
+git switch -c chore/evyasys-setup
+git add .evyasys CLAUDE.md .claude .githooks .gitattributes && git commit -m "Add Evyasys project config and documentation" && git push -u origin chore/evyasys-setup
 ```
+
+Then open the pull request and merge it.
 
 ## 4. Your first feature in 10 minutes
 
@@ -140,7 +151,7 @@ git add .evyasys CLAUDE.md .claude && git commit -m "Add Evyasys project config 
 /evyasys:Qa signoff EVYA-1042    # test plan → In QA … then Done when every gate passes, plus release notes
 ```
 
-Review the result with `git diff`, commit and push yourself — Evyasys never touches git unless you add `--commit`, and never pushes.
+With Git set up, Build ends with a **pull request** (tests, report and board comment included). Without it, review with `git diff`, commit and push yourself — Evyasys then never touches git unless you add `--commit`, and never pushes. Either way it never writes to `main`, `release` or `develop` and never merges anything.
 
 ## 5. The 8 commands
 
@@ -191,15 +202,40 @@ Takes an optional path to a requirements document.
 5. After your approval, publishes **Epic → Stories → Tasks → dependency links**. Re-running updates changed items and never duplicates. Builds `.evyasys/knowledge/` for later runs.
 
 ### `/evyasys:Build`
-`/evyasys:Build EVYA-1042 [EVYA-1043] [EP-001] [--tests | --no-tests] [--commit]`
+`/evyasys:Build EVYA-1042 [EVYA-1043] [EP-001] [--tests | --no-tests] [--commit] [--no-pr]`
 
 1. **Gate 1** — your questions *and* whether to write and run unit tests.
 2. **Gate 2** — the approach, grounded in the closest existing feature. Approving moves the story to *In Progress*.
 3. Writes code (and tests) following every loaded standard; independent review with one bounded auto-fix pass.
 4. **Runs your real format / lint / type-check / build / test** (package.json scripts, pytest, dotnet, go, maven/gradle, cargo, composer, or `.evyasys/checks.json`) — up to 3 fix rounds, then one final full run.
-5. The hook **recomputes the verdict from recorded evidence** (checks fingerprinted to the changed files, test quality, AC → test citations, syntax). Stale or missing evidence blocks. Then *Ready for QA*, notification, traceability.
+5. The hook **recomputes the verdict from recorded evidence** (checks fingerprinted to the changed files, test quality, AC → test citations, syntax). Stale or missing evidence blocks.
+6. **Delivery report** — what must be done when this reaches an environment, which existing behaviour was compared with the new feature, risks, what was skipped or not done.
+7. **Pull request** — only if the full suite is green and the report is complete (see below); otherwise nothing is raised and you get a numbered list of what to fix. Then notification and traceability.
 
-Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section), `CodeReview`, `TestPlan`, `BuildReport`. `--commit` makes a **local** commit only.
+Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section), `CodeReview`, `TestPlan`, `BuildReport` and — with Git set up — the pull request. Without Git set up, `--commit` makes a **local** commit only.
+
+#### Git, pull requests and protected branches
+
+Choose **Git** in `/evyasys:Setup` and three things happen:
+
+| Layer | What it does |
+|---|---|
+| **Claude hook** (`.claude/settings.json`) | Blocks any command *before it runs* that would commit, merge, rebase, reset or push on `main`, `master`, `develop`, `development`, `release*`, `production`, `prod`, `trunk` (plus any branch you add) — `git push origin main`, `HEAD:main`, `--force`, `--all`, `--no-verify`, `git -c core.hooksPath=…`, `gh pr merge`, a hidden `bash -c "…"` — all refused with the reason |
+| **Git hooks** (`.githooks/`, `core.hooksPath`) | `pre-commit`, `pre-merge-commit`, `pre-push` stop the same things for anyone, by any tool |
+| **Server protection** (optional, asked first) | GitHub branch protection applied for you (admins included, no force-push, no deletion, pull request required); steps shown for Azure Repos |
+
+The first two cannot be argued with and the third cannot be bypassed from a laptop. Code reaches those branches **only through a pull request that a person merges**.
+
+A story becomes a pull request only when **all** of this holds — computed from evidence, not claimed:
+
+- verdict **SUCCESS** (no Critical, no Important finding)
+- the **full** test suite ran green on the final code, and the **pass %** is read from the runner's own output (Jest, Vitest, node:test, Mocha, pytest, dotnet, Maven, Go)
+- the suite did not shrink and the pass rate did not fall against the last delivery
+- the report is complete: deployment / environment notes, ≥ 1 regression area, risks, every skipped item with a reason, nothing "not done" unless you accepted it
+
+Then Build commits on `feature/<StoryID>`, pushes **that branch only**, opens the PR with the full report, and — in the same run — an **independent reviewer** checks the diff against your rules (blocking issues, quality findings, questions, each with `file:line`). The findings are posted on the PR and, together with the report (percentage and details, what to take care of in each environment, regression, risks, skipped, not done), on the story as a comment. The story moves to *Ready for QA* and its tasks to *Done*, and the team is notified twice: PR raised, then review result. If the reviewer finds blocking issues the PR is still raised (so they have a home) but the story and tasks stay where they are until you fix them. If anything in the report is missing, or the reviewer pass did not run: **no PR, no board change** — you are told exactly what to fix. The reviewer can only comment — it cannot approve or merge. `--no-pr` skips all of this for one run.
+
+**Git not set up?** Then every pull-request step is ignored — no delivery report is asked for, no reviewer pass runs, nothing is pushed, and Build behaves exactly as in earlier versions.
 
 ### `/evyasys:Qa`
 All of QA in one command.
@@ -238,16 +274,19 @@ See [section 10](#10-update-repair-and-upgrade). Diagnose also runs the document
 | **Documents only gain detail** | An update that makes an existing document much shorter is flagged before you confirm |
 | **Your files stay yours** | Generated content sits in marked blocks/files; your `CLAUDE.md` text, `.claude/` files and `settings.json` entries are never overwritten |
 | **Secrets stay local** | Encrypted in `~/.evyasys/credentials`; never committed, never logged |
-| **No git surprises** | Build never commits unless `--commit`, and nothing is ever pushed |
+| **Protected branches only change through a pull request** | Three layers — a Claude hook, git hooks and (optionally) server-side protection — refuse any commit, merge or push to `main` / `release` / `develop`, even by mistake; nothing is ever merged for you. Without the Git step: Build never commits unless `--commit`, and nothing is ever pushed |
+| **No pull request without proof** | Verdict, test pass %, suite size and a complete delivery report are recomputed from evidence; if any is missing, nothing is raised and nothing on the board changes |
 
 ## 7. Where files live
 
 ```
 your-project/
 ├── CLAUDE.md                     ← your text + a managed Evyasys block
-├── .claude/                      ← rules · skills · agents · guard hook (generated, marked)
+├── .claude/                      ← rules · skills · agents · guard hooks (generated, marked)
+├── .githooks/                    ← git hooks that protect main / release / develop (Setup → Git)
 └── .evyasys/                     ← commit all of this (except .cache and qa/runs, git-ignored automatically)
-    ├── project.yaml              ← board + notification settings
+    ├── project.yaml              ← board + notification + git settings
+    ├── git-policy.json           ← extra protected branches (the built-in list always applies)
     ├── CONTEXT.md                ← always-loaded project summary (generated)
     ├── board/epics/EP-001/stories/EVYA-1042/   ← UserStory · TechBrainstorm · DevSummary · CodeReview · TestPlan · ReleaseNotes · BuildReport · subtasks/
     ├── docs/                     ← core docs · rules/ · digests/ · architecture/ · directories/ · versions/
@@ -271,6 +310,7 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. Details: [docs/REFERENCE.md
 | Give extra context | Drop briefs, ADRs, API specs in `.evyasys/inputs/` |
 | Register QA environments | `node scripts/lib/qa-env.js add --name dev --kind dev --url … --api-url …` (kinds: local, dev, test, staging, prod) |
 | Lower token use | `/evyasys:Setup` offers context compression (needs Python 3.8+); `EVYASYS_COMPRESS=0` bypasses it. Saved in `~/.evyasys/settings.json`, kept across updates |
+| Network timeout | Every outbound request times out after 30 s so a stalled connection cannot hang a run; change with `EVYASYS_HTTP_TIMEOUT_MS` (milliseconds) |
 | Force a tool per run | `EVYASYS_PM_TOOL`, `EVYASYS_NOTIFY_TOOL`, `EVYASYS_REPO_ROOT` environment variables |
 
 **Notifications your channel receives** (after your approval). Teams cards share one layout — a coloured header band (blue planning · amber in flight · green done · red action required), 3–6 key facts, a table with real columns, a **Next:** line naming the command to run, and an **Open in Azure DevOps / Jira / GitHub** button. Board IDs are clickable.
@@ -278,12 +318,12 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. Details: [docs/REFERENCE.md
 | After | Card | Shows |
 |---|---|---|
 | `/evyasys:Plan` | Epics ready · Plan published | Epics and stories with their board IDs (linked), task counts, the first `Build` command |
-| `/evyasys:Build` | Ready for QA | Verdict, each check ✅/❌, unit tests, files changed, review findings, commit, board link |
+| `/evyasys:Build` | Ready for QA · Pull request ready · PR review · No pull request yet | Verdict, each check ✅/❌, unit tests, files changed, review findings, commit — or, with Git set up, the PR link, test pass %, what to do before any environment, risks, skipped / not done; or the numbered fixes that block the PR |
 | `/evyasys:Qa signoff` | QA started · Done | Cases and acceptance criteria passed, gates, open defects |
 | `/evyasys:Qa run` | GO / CONDITIONAL / NO-GO · Defect candidates | Readiness with reasons; grouped defects with severity |
 | `/evyasys:Qa release` | Release | Version, stories, gates, what changed, known issues |
 
-**What the commands change on the board:** `Plan` creates or updates the Epic → Story → Task hierarchy with parent links and dependency links (each item tagged `evya:<ID>`, so re-runs never duplicate) and records the Evyasys ID ↔ board ID map in `.evyasys/.ado-map.json`, which is written back into the story files. `Build` moves a story to *In Progress* (when you approve the approach) and *Ready for QA*. `Qa signoff` moves it to *In QA* and *Done*, and each bug you approve is created as one work item linked to its story.
+**What the commands change on the board:** `Plan` creates or updates the Epic → Story → Task hierarchy with parent links and dependency links (each item tagged `evya:<ID>`, so re-runs never duplicate) and records the Evyasys ID ↔ board ID map in `.evyasys/.ado-map.json`, which is written back into the story files. `Build` moves a story to *In Progress* (when you approve the approach) and *Ready for QA* — with Git set up only once its pull request is open, together with its tasks (*Done*) and a comment carrying the full report. `Qa signoff` moves it to *In QA* and *Done*, and each bug you approve is created as one work item linked to its story.
 
 ## 9. Command-line tools (for CI and power users)
 
@@ -334,6 +374,9 @@ If you overrode a workflow in `.evyasys/workflows/<old-name>/`, move it to `plan
 | Setup skips steps | A stale `.ai/` folder in your project shadows the plugin — delete it, re-run `/evyasys:Setup` |
 | 401 / credentials not found / webhook missing | Run `/evyasys:Setup` and re-enter them |
 | Wrong project loaded | Open Claude Code from inside the right project folder |
+| Blocked: "[evyasys:git-guard] … protected branch" | By design — create a feature branch (`git switch -c feature/<name>`) and raise a pull request. Setup's own files take the same road |
+| Build: "No pull request was raised" | Fix the numbered points it lists (usually a missing report section or a not-green full test run) and run Build again — nothing was changed on the board |
+| Build: "the protected-branch guard is not fully in place" | Run `/evyasys:Setup` (Git step) to repair it |
 | Build: "not a git repository" | Open Claude Code from inside your git repo — the review needs a diff |
 | Build: a check "was never run" / "passed on different code" | Something changed after the checks ran; run them again after your last edit |
 | Build finds no checks | Add a `test`/`lint`/`build` script, or describe your commands in `.evyasys/checks.json` |

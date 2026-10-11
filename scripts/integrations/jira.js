@@ -42,6 +42,7 @@ async function jiraFetch(cfg, endpoint, { method = 'GET', body } = {}) {
   }
   const fetchFn = typeof fetch !== 'undefined' ? fetch : require('node-fetch');
   const res = await fetchFn(url, {
+      signal: require('../lib/http-timeout').timeoutSignal(),
     method,
     headers: {
       'Authorization': authHeader(cfg),

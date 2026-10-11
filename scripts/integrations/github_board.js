@@ -40,6 +40,7 @@ async function ghFetch(cfg, url, { method = 'GET', body } = {}) {
   }
   const fetchFn = typeof fetch !== 'undefined' ? fetch : require('node-fetch');
   const res = await fetchFn(fullUrl, {
+      signal: require('../lib/http-timeout').timeoutSignal(),
     method,
     headers: {
       'Authorization': authHeader(cfg),
@@ -165,6 +166,7 @@ async function graphqlFetch(cfg, query) {
   }
   const fetchFn = typeof fetch !== 'undefined' ? fetch : require('node-fetch');
   const res = await fetchFn('https://api.github.com/graphql', {
+      signal: require('../lib/http-timeout').timeoutSignal(),
     method: 'POST',
     headers: {
       'Authorization': authHeader(cfg),

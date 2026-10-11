@@ -57,6 +57,7 @@ async function postJsonWithRetry(url, body, opts = {}) {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetchFn(url, {
+      signal: require('./http-timeout').timeoutSignal(),
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    payload,

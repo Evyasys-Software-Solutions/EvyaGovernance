@@ -6,15 +6,20 @@
  *     from agent output can never inject commands;
  *   · branch names and staged paths are validated before use; one unsafe path aborts the
  *     whole commit (no partial staging);
- *   · nothing here ever pushes.
+ *   · nothing here pushes except pushBranch, which pushes ONE explicitly named, non-protected branch — never a protected
+ *     branch (main, release, develop, …), never forced, never with --all / --mirror;
+ *   · commitSourceChanges refuses to commit while a protected branch is checked out, whatever the caller asked for.
  *
  * Pure of ctx and console — callers report from the returned structures.
  */
 const fs   = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const guard = require('./git-guard');
 
-const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const BRANCH_RE       = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const REMOTE_RE       = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const PUSH_TIMEOUT_MS = 120_000;
 
 // --literal-pathspecs: a file such as src/[id].tsx is a name, never a glob.
 function git(repoRoot, args, input) {
@@ -90,12 +95,56 @@ function ensureFeatureBranch(repoRoot, branchName, base = null) {
     : { branch: branchName, created: false, base: resolvedBase, error: switched.err };
 }
 
+/** The checked-out branch, or null when HEAD is detached / the directory is not a repository. */
+function currentBranch(repoRoot) {
+  const res = gitSafe(repoRoot, ['symbolic-ref', '--short', '-q', 'HEAD']);
+  return res.ok && res.out ? res.out : null;
+}
+
+/** Returns the reason `branch` may not be written to, or null when it is a normal working branch. */
+function protectedReason(repoRoot, branch) {
+  return guard.isProtectedBranch(branch, guard.loadPolicy(repoRoot))
+    ? `"${branch}" is a protected branch — changes reach it only through a pull request`
+    : null;
+}
+
+/** URL of the named remote, or null. */
+function remoteUrl(repoRoot, remote) {
+  const res = gitSafe(repoRoot, ['remote', 'get-url', remote]);
+  return res.ok && res.out ? res.out : null;
+}
+
+/**
+ * Push one feature branch to `remote` under the same name. Refuses protected branches before any git call and passes an
+ * explicit refspec, so the push can never touch another branch. Returns { pushed, error? }.
+ */
+function pushBranch(repoRoot, { remote, branch }) {
+  const invalid = validateBranchName(branch) || (REMOTE_RE.test(String(remote)) ? null : `unsafe remote name: ${remote}`);
+  if (invalid) return { pushed: false, error: invalid };
+  const refused = protectedReason(repoRoot, branch);
+  if (refused) return { pushed: false, error: `Refusing to push: ${refused}` };
+
+  try {
+    execFileSync('git', ['push', '--set-upstream', remote, `refs/heads/${branch}:refs/heads/${branch}`], {
+      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: PUSH_TIMEOUT_MS,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    });
+    return { pushed: true };
+  } catch (err) {
+    return { pushed: false, error: String(err.stderr || err.message).trim().split(/\r?\n/).slice(-3).join(' ') };
+  }
+}
+
 /**
  * Stage the listed paths and create a local commit. Returns { sha, error?, empty? }.
- * Deleted files are staged as deletions. Never pushes.
+ * Deleted files are staged as deletions. Never pushes, and never commits on a protected branch.
  */
 function commitSourceChanges(repoRoot, filePaths, commitMessage) {
   if (filePaths.length === 0) return { sha: null, empty: true };
+
+  const branch  = currentBranch(repoRoot);
+  const refused = branch && protectedReason(repoRoot, branch);
+  if (refused) return { sha: null, error: `Refusing to commit: ${refused}` };
 
   for (const p of filePaths) {
     const err = validateStagingPath(p);
@@ -119,6 +168,6 @@ function commitSourceChanges(repoRoot, filePaths, commitMessage) {
 }
 
 module.exports = {
-  isRepo, dirtyFiles, detectDefaultBranch, validateStagingPath,
-  ensureFeatureBranch, commitSourceChanges,
+  isRepo, dirtyFiles, detectDefaultBranch, validateStagingPath, validateBranchName,
+  ensureFeatureBranch, commitSourceChanges, currentBranch, protectedReason, remoteUrl, pushBranch,
 };

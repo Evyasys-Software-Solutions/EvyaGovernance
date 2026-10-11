@@ -9,9 +9,10 @@
  * Every external call goes through runIntegration (dry-run parity); git is skipped in dry-run.
  *
  * API:
- *   collectStories(output)                    → { stories, artefacts, batch, warnings, unterminated }
+ *   collectStories(output)                    → { stories, artefacts, batch, reviews, warnings, unterminated }
  *   verifyAll({ repoRoot, stories, artefacts, flags }) → { deliver, blocked }
- *   finaliseAll({ cfg, deliver, commitEnabled, labels }) → per-story result entries
+ *   assessAll(cfg, deliver, reviews)                   → attaches the pull-request readiness to every delivered story
+ *   finaliseAll({ cfg, deliver, commitEnabled, prMode, labels }) → per-story result entries
  */
 const { runIntegration } = require('./dryrun');
 const adoMap       = require('./ado-map');
@@ -19,8 +20,10 @@ const pm           = require('./pm-adapter');
 const notify       = require('./notify-adapter');
 const traceability = require('./traceability');
 const gitOps       = require('./git-ops');
+const buildPr      = require('./build-pr');
 const report       = require('./build-report');
 const { parseManifest, parseStoryMeta, parseArtefactBlocks } = require('./parse-blocks');
+const { collectReviews } = require('./build-review');
 const { verifyStory, writeArtefacts } = require('./build-verify');
 const { changedFiles, REPORT_ARTEFACT } = require('./build-entry');
 
@@ -49,7 +52,7 @@ function collectStories(output) {
   if (unparseable.length > 0) {
     warnings.push(`Skipping ${unparseable.length} story block(s) that could not be parsed: ${unparseable.map(s => `${s.storyId} (${s._parseError})`).join('; ')}`);
   }
-  return { stories: stories.filter(s => !s._parseError), artefacts, batch: manifest || {}, warnings, unterminated };
+  return { stories: stories.filter(s => !s._parseError), artefacts, batch: manifest || {}, reviews: collectReviews(output), warnings, unterminated };
 }
 
 // A blocked story keeps its review and evidence: the explanation must outlive the session.
@@ -96,7 +99,7 @@ async function setReadyState({ cfg, map, story, labels, r }) {
     name: `${cfg.pmTool}:set-state(${labels.readyState}) [#${pmId}]`, cfg, args: { storyId: pmId, state: labels.readyState },
     live: () => pm.setState(cfg, { storyId: pmId, state: labels.readyState }),
   });
-  if (res.error) r.errors.pm = res.error; else Object.assign(r, { pmUpdated: true, pmId });
+  if (res.error) r.errors.pm = res.error; else Object.assign(r, { pmUpdated: true, pmId, pmState: labels.readyState });
 }
 
 const CHECK_GATES = ['format', 'lint', 'typecheck', 'build', 'test'];
@@ -131,13 +134,14 @@ function recordTraceability({ cfg, story, verdict, files, r }) {
       criticalFindings: count('critical'), importantFindings: count('important'),
       reportedFindings: { critical: story.criticalFindings || 0, important: story.importantFindings || 0 },
       testsMode: verdict.testsMode, gates: verdict.gates, reviewGates: story.qualityGates || null,
+      pullRequest: r.pr && r.pr.url ? r.pr.url : null,
     });
   } catch (err) {
     r.errors.traceability = err.message;
   }
 }
 
-async function finaliseStory({ cfg, map, entry, commitEnabled, labels }) {
+async function finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels }) {
   const { story, result: verdict, artefacts } = entry;
   const r     = { storyId: story.storyId, epicId: story.epicId, title: story.title, verdict: verdict.verdict, errors: {} };
   const files = changedFiles(story);
@@ -152,22 +156,39 @@ async function finaliseStory({ cfg, map, entry, commitEnabled, labels }) {
     r.errors.artefacts = err.message;
   }
 
-  if (!commitEnabled) Object.assign(r, { workingTreeOnly: true, filesInWorkingTree: files.length });
-  else if (!cfg.dryRun && story.featureBranch && files.length > 0) commitStory({ cfg, story, files, r });
+  if (prMode) {
+    const withBranch = { ...story, featureBranch: story.featureBranch || `${cfg.git.branchPrefix}${story.storyId}` };
+    await buildPr.raise({
+      cfg, map, entry: { ...entry, story: withBranch }, files, labels, r, setState: setReadyState,
+      commit: () => commitStory({ cfg, story: withBranch, files, r }),
+    });
+    if (!r.commitSha) Object.assign(r, { workingTreeOnly: true, filesInWorkingTree: files.length });
+  } else {
+    if (!commitEnabled) Object.assign(r, { workingTreeOnly: true, filesInWorkingTree: files.length });
+    else if (!cfg.dryRun && story.featureBranch && files.length > 0) commitStory({ cfg, story, files, r });
 
-  await setReadyState({ cfg, map, story, labels, r });
-  if (labels.hasNotify && !r.errors.pm) await notifyFinished({ cfg, story, verdict, files, r });
+    await setReadyState({ cfg, map, story, labels, r });
+    if (labels.hasNotify && !r.errors.pm) await notifyFinished({ cfg, story, verdict, files, r });
+  }
   recordTraceability({ cfg, story, verdict, files, r });
   return r;
 }
 
+/** Attach the pull-request readiness of every delivered story (pure of the board — it only reads evidence and the baseline). */
+function assessAll(cfg, deliver, reviews = {}) {
+  deliver.forEach(entry => {
+    entry.review    = reviews[entry.story.storyId] || null;
+    entry.readiness = buildPr.assess(cfg, entry);
+  });
+}
+
 /** Finalise every delivered story; one story failing never stops the rest. */
-async function finaliseAll({ cfg, deliver, commitEnabled, labels }) {
+async function finaliseAll({ cfg, deliver, commitEnabled, prMode, labels }) {
   const map     = adoMap.snapshot(cfg.repoRoot);
   const results = [];
   for (const entry of deliver) {
     try {
-      results.push(await finaliseStory({ cfg, map, entry, commitEnabled, labels }));
+      results.push(await finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels }));
     } catch (err) {
       const { story, result } = entry;
       results.push({ storyId: story.storyId, epicId: story.epicId, title: story.title, verdict: result.verdict, errors: { pipeline: err.message } });
@@ -176,4 +197,4 @@ async function finaliseAll({ cfg, deliver, commitEnabled, labels }) {
   return results;
 }
 
-module.exports = { collectStories, verifyAll, finaliseAll };
+module.exports = { collectStories, verifyAll, assessAll, finaliseAll };

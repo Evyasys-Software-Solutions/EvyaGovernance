@@ -321,6 +321,50 @@ async function releaseGenerated({ storyId, storyCount, version, pdfFile, executi
   ]));
 }
 
+// ── Pull requests ─────────────────────────────────────────────────────────────
+
+const bulletList = (items) => (Array.isArray(items) && items.length > 0 ? items.map(i => `• ${i}`).join('\n') : null);
+
+async function prRaised({ storyId, title, epicId, pmId, prUrl, prNumber, branch, base, passRate, verdict, filesChanged, deployment, regression, risks, skipped, notDone }) {
+  const cfg = await loadConfig();
+  const flagged = (notDone || []).length + (skipped || []).length;
+  return post(card([
+    header({ tone: flagged > 0 ? 'progress' : 'good', icon: '🔀', stage: 'Pull request', title: `PR #${prNumber} ready for review — ${storyId}`, subtitle: title }),
+    facts([
+      ['Epic', epicId], ['Branch', branch && base ? `${branch} → ${base}` : branch], ['Tests', passRate], ['Verdict', verdict],
+      filesChanged !== undefined ? ['Files changed', filesChanged] : null,
+      ['Regression checked', (regression || []).length > 0 ? plural(regression.length, 'area') : null],
+      ['Skipped / not done', flagged > 0 ? `${(skipped || []).length} skipped · ${(notDone || []).length} not done` : 'nothing'],
+      pmId ? ['Board', idLink(cfg, pmId)] : null,
+    ]),
+    (deployment || []).length > 0 ? note(`🚦 Before any environment:\n${bulletList(deployment)}`, 'Attention') : null,
+    (risks || []).length > 0 ? note(`⚠️ Risks:\n${bulletList(risks)}`) : null,
+    next('a reviewer checks the pull request — it is merged only by a person, after review'),
+  ], [prUrl ? { type: 'Action.OpenUrl', title: `Open PR #${prNumber}`, url: prUrl } : null, openAction(cfg, pmId)]));
+}
+
+async function prBlocked({ storyId, title, pmId, actions }) {
+  const cfg = await loadConfig();
+  return post(card([
+    header({ tone: 'blocked', icon: '🛑', stage: 'Action required', title: `No pull request yet — ${storyId}`, subtitle: title }),
+    facts([['Status', 'Stays In Progress'], ['Why', 'the report is incomplete or something is not green'], pmId ? ['Board', idLink(cfg, pmId)] : null]),
+    note(bulletList(actions), 'Attention'),
+    next(`fix the points above, then run /evyasys:Build ${storyId} again`),
+  ], [openAction(cfg, pmId)]));
+}
+
+async function prReviewed({ storyId, title, pmId, prUrl, prNumber, decision, blockers, questions, quality }) {
+  const cfg = await loadConfig();
+  const blocking = (blockers || []).length > 0;
+  return post(card([
+    header({ tone: blocking ? 'blocked' : ((questions || []).length > 0 ? 'progress' : 'good'), icon: '🔎', stage: 'PR review', title: `${decision || 'Reviewed'} — ${storyId}`, subtitle: title }),
+    facts([['Blocking', (blockers || []).length], ['Quality / standards', (quality || []).length], ['Questions', (questions || []).length], pmId ? ['Board', idLink(cfg, pmId)] : null]),
+    blocking ? note(`🚫 Fix before merge:\n${bulletList(blockers)}`, 'Attention') : null,
+    (questions || []).length > 0 ? note(`❓ Questions:\n${bulletList(questions)}`) : null,
+    next(blocking ? 'fix the blocking points on the branch, then run /evyasys:Build ' + storyId + ' again' : 'a person decides on the merge'),
+  ], [prUrl ? { type: 'Action.OpenUrl', title: `Open PR${prNumber ? ` #${prNumber}` : ''}`, url: prUrl } : null, openAction(cfg, pmId)]));
+}
+
 // ── Event dispatch ────────────────────────────────────────────────────────────
 
 const EVENT_MAP = {
@@ -337,6 +381,9 @@ const EVENT_MAP = {
   'qa-finished':            (p) => qaFinished(p),
   'bug-found':              (p) => bugFound(p),
   'release-generated':      (p) => releaseGenerated(p),
+  'pr-raised':              (p) => prRaised(p),
+  'pr-blocked':             (p) => prBlocked(p),
+  'pr-reviewed':            (p) => prReviewed(p),
 };
 
 /** Called by notify-adapter with { event, storyId, ...extras }. */

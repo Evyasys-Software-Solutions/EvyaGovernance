@@ -1,0 +1,399 @@
+/**
+ * Git guard — protected branches can only change through a pull request.
+ *
+ * `main`, `master`, `develop`, `development`, `release`, `release/*`, `releases/*`, `production`, `prod` and `trunk` are protected
+ * ALWAYS (the built-in list cannot be shortened); a project may add more through `git.protected_branches` in `.evyasys/project.yaml`,
+ * which Setup copies to `.evyasys/git-policy.json`.
+ *
+ * This file is COPIED into projects as `.claude/hooks/evyasys-git-guard.js` and must run with Node alone — no requires beyond the
+ * standard library. It is one layer of three:
+ *
+ *   1. Claude Code PreToolUse hook (Bash / PowerShell)   — reads the command BEFORE it runs: stdin JSON, exit 2 blocks it
+ *   2. Git hooks in `.githooks/` (core.hooksPath)        — pre-commit, pre-merge-commit, pre-push: block it for any tool, human or agent
+ *   3. The server's branch protection                    — the only layer that cannot be bypassed locally (Setup offers it)
+ *
+ * What it refuses (naming the rule and the way out):
+ *   · committing, merging, rebasing, cherry-picking, reverting, applying patches or resetting while a protected branch is checked out
+ *   · pushing to a protected branch — by name, as HEAD, as `src:dst`, as a deletion, with --all / --mirror, or with an unverifiable refspec
+ *   · moving, deleting or renaming a protected branch (`branch -f/-d/-m`, `update-ref`, `symbolic-ref HEAD`)
+ *   · `--no-verify`, and changing core.hooksPath, which would switch the git hooks off
+ *   · merging a pull request from the command line (`gh pr merge`, `gh api …/merge`, `az repos pr update --status completed`)
+ *
+ * Fail-safe: a command that cannot be parsed never wedges a session (exit 0) unless it plainly contains a git write.
+ *
+ * CLI:
+ *   node evyasys-git-guard.js                                  Claude hook protocol — JSON { tool_name, tool_input, cwd } on stdin
+ *   node evyasys-git-guard.js --git-hook <pre-commit|pre-merge-commit|pre-push> [remote url]   git hook (pre-push reads ref lines on stdin)
+ *
+ * API:
+ *   isProtectedBranch(name, extra)            → boolean
+ *   analyzeGitCommand(command, state)         → { blocked, rule?, reason? }   state = { protectedList, branch(), upstream() }
+ *   loadPolicy(projectDir)                    → string[] of protected patterns (built-ins + the project's)
+ */
+const fs   = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const POLICY_FILE = ['.evyasys', 'git-policy.json'];
+const DEFAULT_PROTECTED = ['main', 'master', 'develop', 'development', 'release', 'release/*', 'releases/*', 'production', 'prod', 'trunk'];
+const WRITE_ON_PROTECTED = new Set(['commit', 'merge', 'rebase', 'cherry-pick', 'revert', 'am', 'apply-and-commit']);
+const RESET_MODE_RE   = /^--(hard|soft|mixed|keep|merge)$/;
+const RESET_TARGET_RE = /^(HEAD[~^@]|@[~^{]|ORIG_HEAD|[0-9a-f]{7,40}$|origin\/|upstream\/)/i;
+const SHELLS          = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'pwsh', 'powershell', 'cmd']);
+const WRAPPERS        = new Set(['sudo', 'command', 'env', 'time', 'exec', 'nohup', 'builtin', 'nice']);
+const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
+const GLOBAL_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
+const FOOTER = 'Work on a feature branch and raise a pull request (/evyasys:Build does this); the PR is the only way into this branch.';
+
+function escapeRe(text) { return text.replace(/[.+^${}()|[\]\\]/g, '\\$&'); }
+
+function patternToRegExp(pattern) {
+  return new RegExp(`^${escapeRe(String(pattern).trim()).replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i');
+}
+
+function isProtectedBranch(name, extra = []) {
+  if (typeof name !== 'string' || name === '') return false;
+  const clean = name.replace(/^refs\/heads\//, '').replace(/^\+/, '').trim();
+  return [...DEFAULT_PROTECTED, ...extra].some(p => patternToRegExp(p).test(clean));
+}
+
+function loadPolicy(projectDir) {
+  try {
+    const json = JSON.parse(fs.readFileSync(path.join(projectDir, ...POLICY_FILE), 'utf8'));
+    const extra = Array.isArray(json.protected) ? json.protected.filter(p => typeof p === 'string' && p.trim() !== '') : [];
+    return [...new Set([...DEFAULT_PROTECTED, ...extra])];
+  } catch {
+    return [...DEFAULT_PROTECTED];
+  }
+}
+
+// ── Parsing ───────────────────────────────────────────────────────────────────
+
+function stripHeredocs(command) {
+  const lines = String(command).split(/\r?\n/);
+  const kept  = [];
+  let end = null;
+  for (const line of lines) {
+    if (end !== null) { if (line.trim() === end) end = null; continue; }
+    kept.push(line);
+    const m = line.match(/<<-?\s*['"]?([A-Za-z_][\w]*)['"]?/);
+    if (m) end = m[1];
+  }
+  return kept.join('\n');
+}
+
+function splitSegments(command) {
+  const segments = [];
+  let current = '';
+  let quote = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      current += ch;
+      if (ch === '\\' && quote === '"' && i + 1 < command.length) { current += command[++i]; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === '\'') { quote = ch; current += ch; continue; }
+    if (ch === '\\' && i + 1 < command.length) { current += ch + command[++i]; continue; }
+    if (ch === '&' || ch === '|' || ch === ';' || ch === '\n' || ch === '(' || ch === ')') {
+      if (current.trim() !== '') segments.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim() !== '') segments.push(current);
+  return segments;
+}
+
+function tokenize(segment) {
+  const tokens = [];
+  let current = '';
+  let has = false;
+  let quote = null;
+  for (let i = 0; i < segment.length; i++) {
+    const ch = segment[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"' && i + 1 < segment.length) { current += segment[++i]; continue; }
+      if (ch === quote) { quote = null; continue; }
+      current += ch;
+      continue;
+    }
+    if (ch === '"' || ch === '\'') { quote = ch; has = true; continue; }
+    if (ch === '\\' && i + 1 < segment.length) { current += segment[++i]; has = true; continue; }
+    if (/\s/.test(ch)) { if (has) tokens.push(current); current = ''; has = false; continue; }
+    current += ch;
+    has = true;
+  }
+  if (has) tokens.push(current);
+  return tokens;
+}
+
+function embeddedCommands(command) {
+  const found = [];
+  for (const m of command.matchAll(/\$\(([^()]*)\)/g)) found.push(m[1]);
+  for (const m of command.matchAll(/`([^`]*)`/g)) found.push(m[1]);
+  return found;
+}
+
+function baseName(token) { return path.basename(String(token).replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase(); }
+
+// ── Rules ─────────────────────────────────────────────────────────────────────
+
+const block = (rule, reason) => ({ blocked: true, rule, reason });
+
+function pushTarget(refspec, branch) {
+  if (/[$`%*?\[]/.test(refspec)) return { unverifiable: true };
+  const spec = refspec.replace(/^\+/, '');
+  const dst  = spec.includes(':') ? spec.slice(spec.lastIndexOf(':') + 1) : spec;
+  if (dst === '' ) return { unverifiable: true };
+  if (dst.startsWith('refs/') && !dst.startsWith('refs/heads/')) return { name: null };
+  return { name: dst === 'HEAD' ? branch : dst.replace(/^refs\/heads\//, '') };
+}
+
+function checkPush(args, state) {
+  const positional = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--all' || a === '--mirror') return block('push-all', `"git push ${a}" would update every branch, protected ones included`);
+    if (a === '--no-verify' || a === '--no-verify=true') return block('no-verify', '--no-verify switches the push guard off');
+    if (PUSH_VALUE_OPTS.has(a)) { i++; continue; }
+    if (a.startsWith('-') && a !== '-') continue;
+    positional.push(a);
+  }
+  const viaRepoOption = args.some(a => a === '--repo' || a.startsWith('--repo='));
+  const refspecs = viaRepoOption ? positional : positional.slice(1);
+  const extra    = state.protectedList;
+
+  if (refspecs.length === 0) {
+    const branch = state.branch();
+    if (isProtectedBranch(branch, extra)) return block('push-protected', `"${branch}" is a protected branch — nothing is pushed from it`);
+    const upstream = state.upstream();
+    if (upstream && isProtectedBranch(upstream, extra)) return block('push-protected', `"${branch}" tracks the protected branch "${upstream}" — a bare push would update it`);
+    return null;
+  }
+  for (const spec of refspecs) {
+    const target = pushTarget(spec, state.branch());
+    if (target.unverifiable) return block('push-unverifiable', `cannot verify that "${spec}" avoids a protected branch — name the branch explicitly`);
+    if (target.name && isProtectedBranch(target.name, extra)) return block('push-protected', `"${target.name}" is a protected branch — it only changes through a pull request`);
+  }
+  return null;
+}
+
+function checkBranchMove(args, extra) {
+  const forceLike = args.some(a => /^-(?:[a-zA-Z]*[fdDmM][a-zA-Z]*)$/.test(a) || a === '--force' || a === '--delete' || a === '--move');
+  if (!forceLike) return null;
+  const hit = args.filter(a => !a.startsWith('-')).find(a => isProtectedBranch(a, extra));
+  return hit ? block('branch-protected', `"${hit}" is a protected branch — it cannot be moved, renamed or deleted from here`) : null;
+}
+
+function checkReset(args, extra) {
+  const moves = args.some(a => RESET_MODE_RE.test(a)) || args.some(a => !a.startsWith('-') && RESET_TARGET_RE.test(a));
+  return moves ? block('write-protected', 'resetting would move the protected branch') : null;
+}
+
+function checkGit(tokens, state) {
+  let i = 1;
+  while (i < tokens.length && tokens[i].startsWith('-')) {
+    const opt = tokens[i];
+    if (opt === '-c' || opt === '--config-env') {
+      const kv = String(tokens[i + 1] || '');
+      if (/^core\.hookspath\s*=/i.test(kv)) return block('hooks-path', 'overriding core.hooksPath would switch the git guard off');
+    }
+    if (/^--?config-env=core\.hookspath/i.test(opt) || /^-ccore\.hookspath=/i.test(opt)) return block('hooks-path', 'overriding core.hooksPath would switch the git guard off');
+    i += GLOBAL_VALUE_OPTS.has(opt) ? 2 : 1;
+  }
+  const sub  = tokens[i];
+  const args = tokens.slice(i + 1);
+  if (!sub) return null;
+  const extra = state.protectedList;
+
+  if (args.includes('--no-verify') || (sub === 'commit' && args.some(a => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(a)))) {
+    if (['commit', 'push', 'merge', 'cherry-pick', 'revert', 'rebase', 'am'].includes(sub)) return block('no-verify', '--no-verify / -n switches the git guard off');
+  }
+  if (sub === 'config' && args.some(a => /^core\.hookspath$/i.test(a)) && !args.includes('--get') && !args.includes('--list') && args.length > 1) {
+    return block('hooks-path', 'changing core.hooksPath would switch the git guard off');
+  }
+  if (sub === 'push') return checkPush(args, state);
+  if (sub === 'fetch' || sub === 'pull') {
+    const hit = args.filter(a => !a.startsWith('-') && a.includes(':')).map(a => a.slice(a.lastIndexOf(':') + 1)).find(dst => isProtectedBranch(dst, extra));
+    if (hit) return block('branch-protected', `"${hit}" is a protected branch — a refspec must not overwrite it locally`);
+  }
+  if (sub === 'branch') return checkBranchMove(args, extra);
+  if (sub === 'update-ref') {
+    const hit = args.find(a => /^refs\/heads\//.test(a) && isProtectedBranch(a, extra));
+    return hit ? block('branch-protected', `"${hit}" is a protected branch — refs cannot be rewritten from here`) : null;
+  }
+  if (sub === 'symbolic-ref' && args.some(a => a === 'HEAD') && args.some(a => isProtectedBranch(a, extra))) {
+    return block('branch-protected', 'pointing HEAD at a protected branch is refused');
+  }
+  if (sub === 'checkout' || sub === 'switch') {
+    const create = args.some(a => /^(-b|-B|-c|-C|--orphan|--create|--force-create)$/.test(a));
+    const names  = args.filter(a => !a.startsWith('-'));
+    if (args.some(a => /^(-B|-C|--force-create)$/.test(a)) && isProtectedBranch(names[0], extra)) return block('branch-protected', `"${names[0]}" is a protected branch — it cannot be reset by re-creating it`);
+    if (names.length > 0 && !args.includes('--')) state.set(create ? names[0] : names[names.length - 1]);
+    return null;
+  }
+
+  const needsBranch = WRITE_ON_PROTECTED.has(sub) || sub === 'reset';
+  if (!needsBranch) return null;
+  const branch = state.branch();
+  if (!isProtectedBranch(branch, extra)) return null;
+  if (sub === 'reset') return checkReset(args, extra);
+  if (sub === 'rebase' && args.some(a => a === '--abort' || a === '--quit')) return null;
+  if (sub === 'merge' && args.some(a => a === '--abort' || a === '--quit')) return null;
+  return block('write-protected', `"${branch}" is a protected branch — "git ${sub}" would change it`);
+}
+
+function checkPullRequestMerge(tokens) {
+  const name = baseName(tokens[0]);
+  const rest = tokens.slice(1);
+  if (name === 'gh') {
+    if (rest[0] === 'pr' && rest[1] === 'merge') return block('merge-pr', 'merging a pull request is a human decision — review and merge it in the web UI');
+    if (rest[0] === 'api') {
+      const method = String((rest[rest.findIndex(a => a === '-X' || a === '--method') + 1]) || '').toUpperCase();
+      if (rest.some(a => /\/pulls\/\d+\/merge\b/.test(a))) return block('merge-pr', 'merging a pull request through the API is refused — merge it in the web UI');
+      if (rest.some(a => /\/git\/refs\/heads\//.test(a)) && ['PATCH', 'POST', 'PUT', 'DELETE'].includes(method)) {
+        return block('branch-protected', 'rewriting branch refs through the API is refused');
+      }
+    }
+  }
+  if (name === 'az' && rest[0] === 'repos' && rest[1] === 'pr' && rest[2] === 'update'
+      && rest.some(a => /^(completed|--auto-complete|--bypass-policy)$/i.test(a))) {
+    return block('merge-pr', 'completing a pull request is a human decision — complete it in Azure DevOps');
+  }
+  return null;
+}
+
+function analyseTokens(tokens, state, depth) {
+  let at = 0;
+  while (at < tokens.length && (/^[A-Za-z_][\w]*=/.test(tokens[at]) || WRAPPERS.has(baseName(tokens[at])))) at++;
+  const rest = tokens.slice(at);
+  if (rest.length === 0) return null;
+  const name = baseName(rest[0]);
+
+  if (SHELLS.has(name) || name === 'eval') {
+    const flag = rest.findIndex((a, i) => i > 0 && /^(-c|-lc|-ic|-Command|-c(?:ommand)?|\/c)$/i.test(a));
+    const inner = name === 'eval' ? rest.slice(1).join(' ') : (flag > 0 ? rest.slice(flag + 1).join(' ') : '');
+    return inner ? analyse(inner, state, depth + 1) : null;
+  }
+  if (name === 'git') return checkGit(rest, state);
+  return checkPullRequestMerge(rest);
+}
+
+function analyse(command, state, depth) {
+  if (depth > 4) return null;
+  const cleaned = stripHeredocs(command);
+  for (const inner of embeddedCommands(cleaned)) {
+    const hit = analyse(inner, state, depth + 1);
+    if (hit) return hit;
+  }
+  for (const segment of splitSegments(cleaned)) {
+    const hit = analyseTokens(tokenize(segment), state, depth);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * state = { protectedList, branch(), upstream() }. branch() / upstream() are only called when a rule needs them, so a command
+ * that never touches a branch never runs git. A `checkout` / `switch` inside the same command updates the branch seen by later ones.
+ */
+function analyzeGitCommand(command, state) {
+  let current;
+  let known = false;
+  const view = {
+    protectedList: state.protectedList || DEFAULT_PROTECTED,
+    branch:   () => { if (!known) { current = state.branch ? state.branch() : null; known = true; } return current; },
+    upstream: () => (state.upstream ? state.upstream() : null),
+    set:      (name) => { current = name; known = true; },
+  };
+  return analyse(String(command || ''), view, 0) || { blocked: false };
+}
+
+// ── CLI ───────────────────────────────────────────────────────────────────────
+
+function runGit(cwd, args) {
+  const res = spawnSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  return res.status === 0 ? String(res.stdout).trim() : null;
+}
+
+function currentBranch(cwd) {
+  return runGit(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']);
+}
+
+function upstreamBranch(cwd) {
+  const branch = currentBranch(cwd);
+  const ref    = branch ? runGit(cwd, ['config', '--get', `branch.${branch}.merge`]) : null;
+  return ref ? ref.replace(/^refs\/heads\//, '') : null;
+}
+
+function message(rule, reason) {
+  return `[evyasys:git-guard] blocked (${rule}): ${reason}.\n${FOOTER}\n`;
+}
+
+function readStdin() {
+  try { return fs.readFileSync(0, 'utf8'); } catch { return ''; }
+}
+
+function claudeHook() {
+  let payload;
+  try { payload = JSON.parse(readStdin()); } catch { return 0; }
+  const command = payload && payload.tool_input && (payload.tool_input.command || payload.tool_input.cmd);
+  if (typeof command !== 'string' || command.trim() === '') return 0;
+  const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const cwd        = (payload.cwd && fs.existsSync(payload.cwd)) ? payload.cwd : projectDir;
+  try {
+    const verdict = analyzeGitCommand(command, {
+      protectedList: loadPolicy(projectDir),
+      branch:        () => currentBranch(cwd),
+      upstream:      () => upstreamBranch(cwd),
+    });
+    if (!verdict.blocked) return 0;
+    process.stderr.write(message(verdict.rule, verdict.reason));
+    return 2;
+  } catch {
+    if (/\bgit\b[^\n]*\b(push|commit|merge)\b/.test(command)) {
+      process.stderr.write(message('unverifiable', 'the guard could not analyse this git command — run it yourself if it is safe'));
+      return 2;
+    }
+    return 0;
+  }
+}
+
+function gitHook(name, rest) {
+  const projectDir = runGit(process.cwd(), ['rev-parse', '--show-toplevel']) || process.cwd();
+  const list       = loadPolicy(projectDir);
+  if (name === 'pre-commit' || name === 'pre-merge-commit') {
+    // The very first commit of a new repository cannot come from a pull request.
+    if (name === 'pre-commit' && runGit(process.cwd(), ['rev-parse', '-q', '--verify', 'HEAD']) === null) return 0;
+    const branch = currentBranch(process.cwd());
+    if (!isProtectedBranch(branch, list)) return 0;
+    process.stderr.write(message(name, `"${branch}" is a protected branch — it cannot be committed to or merged into locally`));
+    return 1;
+  }
+  if (name === 'pre-push') {
+    for (const line of readStdin().split(/\r?\n/)) {
+      const parts  = line.trim().split(/\s+/);
+      const remote = parts[2];
+      if (parts.length < 4 || !remote || !remote.startsWith('refs/heads/')) continue;
+      if (isProtectedBranch(remote, list)) {
+        process.stderr.write(message('pre-push', `"${remote.replace('refs/heads/', '')}" is a protected branch — it only changes through a pull request`));
+        return 1;
+      }
+    }
+    return 0;
+  }
+  void rest;
+  return 0;
+}
+
+function main(argv) {
+  const at = argv.indexOf('--git-hook');
+  return at >= 0 ? gitHook(argv[at + 1], argv.slice(at + 2)) : claudeHook();
+}
+
+if (require.main === module) process.exit(main(process.argv.slice(2)));
+
+module.exports = { isProtectedBranch, analyzeGitCommand, loadPolicy, DEFAULT_PROTECTED, POLICY_FILE };

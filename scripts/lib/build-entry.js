@@ -5,7 +5,7 @@
  * API:
  *   REQUIRED_ARTEFACTS, REPORT_ARTEFACT
  *   changedFiles(entry)  → de-duplicated [{ path, status }] from the agent's filesChanged
- *   userFlags(args)      → { known, commit, testsMode } read from the command arguments
+ *   userFlags(args)      → { known, commit, noPr, testsMode } read from the command arguments
  */
 
 const REQUIRED_ARTEFACTS = ['TechBrainstorm.md', 'DevSummary.md', 'CodeReview.md', 'TestPlan.md'];
@@ -27,6 +27,7 @@ function userFlags(args) {
   return {
     known:     true,
     commit:    tokens.includes('--commit'),
+    noPr:      tokens.includes('--no-pr'),
     testsMode: tokens.includes('--no-tests') ? 'skip' : tokens.includes('--tests') ? 'write' : undefined,
   };
 }

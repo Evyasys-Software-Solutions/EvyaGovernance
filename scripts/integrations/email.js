@@ -36,6 +36,9 @@ const EVENT_META = {
   'qa-finished':           { emoji: '🎉', title: 'QA Finished'            },
   'bug-found':             { emoji: '🐛', title: 'Bugs Found in QA'       },
   'release-generated':     { emoji: '📄', title: 'Release Notes Generated'},
+  'pr-raised':             { emoji: '🔀', title: 'Pull Request Ready'     },
+  'pr-blocked':            { emoji: '🛑', title: 'No Pull Request Yet'    },
+  'pr-reviewed':           { emoji: '🔎', title: 'Pull Request Reviewed'  },
 };
 
 const TH = 'padding:6px 10px;text-align:left;background:#f0f0f0;font-size:12px';

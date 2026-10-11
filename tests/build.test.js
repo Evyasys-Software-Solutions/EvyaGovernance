@@ -449,6 +449,7 @@ test('artefacts: only the known names are written, and a story outside the map i
 
 test('git: --only commits exactly the listed paths even when other files are staged', () => {
   const repoRoot = gitRepo();
+  execFileSync('git', ['checkout', '-q', '-b', 'feature/x'], { cwd: repoRoot });
   write(repoRoot, 'src/a.js', 'a'); write(repoRoot, 'other.txt', 'o');
   execFileSync('git', ['add', 'other.txt'], { cwd: repoRoot });
   const commit = gitOps.commitSourceChanges(repoRoot, ['src/a.js'], 'feat: only a\n\nbody with "quotes" and $(subshell)');
@@ -545,8 +546,25 @@ test('hook: dry-run makes no PM, notification or git call', async () => {
 
 const knowledgeBase = require('../scripts/lib/knowledge-base');
 
+test('git: committing and pushing on a protected branch is refused in code, whatever the caller asked for', () => {
+  const repoRoot = gitRepo();
+  write(repoRoot, 'src/a.js', 'a');
+  const commit = gitOps.commitSourceChanges(repoRoot, ['src/a.js'], 'feat: a');
+  assert.equal(commit.sha, null);
+  assert.match(commit.error, /Refusing to commit: "main" is a protected branch/);
+  for (const branch of ['main', 'develop', 'release/4.1']) {
+    const push = gitOps.pushBranch(repoRoot, { remote: 'origin', branch });
+    assert.equal(push.pushed, false);
+    assert.match(push.error, /Refusing to push: ".+" is a protected branch/);
+  }
+  assert.match(gitOps.pushBranch(repoRoot, { remote: 'origin;rm', branch: 'feature/x' }).error, /unsafe remote name/);
+  assert.match(gitOps.pushBranch(repoRoot, { remote: 'origin', branch: 'a..b' }).error, /unsafe branch name/);
+  assert.equal(gitOps.currentBranch(repoRoot), 'main');
+});
+
 test('git: files named like globs ([id].tsx) are committed as literal names', () => {
   const repoRoot = gitRepo();
+  execFileSync('git', ['checkout', '-q', '-b', 'feature/x'], { cwd: repoRoot });
   write(repoRoot, 'pages/[id].tsx', 'export default 1;\n');
   write(repoRoot, 'pages/b.tsx', 'export default 2;\n');
   const commit = gitOps.commitSourceChanges(repoRoot, ['pages/[id].tsx'], 'feat: dynamic route');

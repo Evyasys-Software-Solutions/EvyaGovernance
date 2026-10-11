@@ -1,7 +1,7 @@
 {
   "name": "evyasys",
   "description": "Open-source Claude Code plugin: an AI delivery pipeline for software teams. Plan epics, stories and tasks, build with verified lint/test checks, run production-safe QA with an Excel test plan, generate project documentation, and release — integrated with Azure DevOps, Jira, GitHub Projects, Teams, Slack and WhatsApp.",
-  "version": "4.0.3",
+  "version": "4.1.0",
   "author": {
     "name": "Evyasys Software Solutions",
     "email": "business@evyasys.com"

@@ -1,9 +1,10 @@
-# Prompt: /evyasys:Build <StoryID|EpicID> [...] [--tests | --no-tests] [--commit]
+# Prompt: /evyasys:Build <StoryID|EpicID> [...] [--tests | --no-tests] [--commit] [--no-pr]
 
 <HARD-GATE>
 This command WRITES CODE (and tests) to the working tree. It runs no state-changing git command (read-only `git status` / `branch --list` are fine); with `--commit` only the hook commits.
 The only PM change you trigger is the disclosed *In Progress* transition after the user approves Gate 2 (via `pm-state.js`); *Ready for QA* and every notification belong to the hook, after its confirmation.
 You never state that a check passed unless `project-checks.js` reported it for the code as it is NOW.
+**Protected branches:** you never commit, push, merge, rebase or reset on `main`, `master`, `develop`, `development`, `release*`, `production`, `prod`, `trunk` or any branch the project protects, and you never merge a pull request (`gh pr merge`, the web API, `az repos pr update`). A hook blocks these before they run — do not look for a way around it. Code reaches a protected branch only through a pull request that a person merges.
 Every cited file, symbol and pattern is fact-checked with the verifier before it is presented.
 </HARD-GATE>
 
@@ -15,7 +16,8 @@ project's real checks**, and finish with recorded evidence.
 
 - Epic ID (any token not matching a story ID such as `EVYA-1042`): Glob `.evyasys/board/epics/{epicId}/stories/*/` to enumerate; show `Resolved N stories in {epicId}: …`.
 - `--tests` / `--no-tests`: answer the unit-test question up front (otherwise it is asked at Gate 1). → `testsMode` `"write"` / `"skip"`.
-- `--commit`: opt in to branch + local commit by the hook. Remove the flags from the ID list before parsing. The hook reads `--tests` / `--no-tests` / `--commit` from the command arguments itself, so they override anything the manifest claims.
+- `--no-pr`: this run raises no pull request even though Setup configured git (the older behaviour: nothing is pushed).
+- `--commit`: opt in to branch + local commit by the hook (a project whose Setup configured git gets the pull-request flow automatically — `--commit` is then implied). Remove the flags from the ID list before parsing. The hook reads `--tests` / `--no-tests` / `--commit` from the command arguments itself, so they override anything the manifest claims.
 - Empty: ask once — "Which story or epic IDs should I build?" Deduplicate.
 
 Stories run **sequentially** (parallel code changes are unsafe). Run all phases per story; notifications are the hook's job (one per story).
@@ -35,6 +37,8 @@ Stories run **sequentially** (parallel code changes are unsafe). Run all phases 
 8. **Module knowledge** only for the module(s) touched (`.evyasys/knowledge/modules/<module>/`; older projects: `.evyasys/docs/functional/`).
 9. **Templates** this pack's `BRAINSTORM_TEMPLATE.md`, `REVIEW_TEMPLATE.md` and `DEVSUMMARY_TEMPLATE.md`, and `<plugin-ai>/workflows/qa/TEST_PLAN_TEMPLATE.md`. (No release-notes template — `/evyasys:Qa` sign-off owns that.)
 10. **Project checks — run once:** `node "$EVYA_AI/../scripts/lib/project-checks.js" detect` (Windows: `$EVYA_AI\..\scripts\lib\project-checks.js`). It prints the real format/lint/type-check/build/test commands this project has. Remember them; do not re-detect.
+
+11. **Git flow — decide once.** `prFlow` is true when `.evyasys/project.yaml` has a `git:` section whose `pr_enabled` is not `"false"` **and** the arguments do not contain `--no-pr`. Read `git.review` too (anything but `"false"` → the reviewer pass is on). **When `prFlow` is false, skip Phase 4b and Phase 7b entirely, omit `prReport` and `featureBranch` from the output, drop every pull-request line from the gates, and emit no `EVYAPRREVIEW` block — the older flow applies unchanged.**
 
 Stop conditions: no `.evyasys/docs/` → "Run `/evyasys:Docs` first." Not a git repo → "Build needs a git repository." 
 
@@ -137,6 +141,17 @@ Prefer a read-only reviewer subagent (`Task`): give it the changed-file list, th
 
 ---
 
+## Phase 4b — Reviewer pass for the pull request (autonomous; only when `prFlow` and `git.review` are on)
+
+The pull request is reviewed **automatically as part of this run** — there is no separate command. After your last edit (and therefore after the Phase 5 fixes, so run it right after Phase 5's final full run, before Phase 6) start a **fresh reviewer subagent** that has not seen your reasoning. Give it only: the story and its AC labels, the changed file list, the diff against the base branch (read-only: `git diff <base>` for tracked changes plus the contents of new files), the digest and the rules that apply to the touched files, and the module's "Critical Business Rules — MUST NOT BREAK". It changes nothing, runs no state-changing git and cannot approve or merge. It reviews **only what the diff shows** — every finding cites `file:line`:
+
+- **Blocking** — must not merge: a broken acceptance criterion, a security hole (injection, missing authorisation, secrets, unsafe deserialisation), data loss or a non-reversible migration without a rollback, a breaking change to an existing contract or "Critical Business Rule", an unhandled error path on a money/identity/permission flow, a test that cannot fail, a removed or weakened check.
+- **Quality / standards** — deviations from the loaded rules and patterns, naming, layering, duplication, missing logging/validation, accessibility, localisation, performance traps. Not taste.
+- **Questions** — only the user or the author can answer (an ambiguous rule, a doubtful assumption, a deployment step missing from the report).
+- It also checks that the *deployment* notes cover every migration, configuration key and flag the diff introduces and that *regression* names the behaviours the diff could affect. A gap is a finding.
+
+Blocking findings you can fix: fix them, re-run the affected checks (and the final full run), and run the reviewer again — **at most 2 rounds**. What remains is emitted as is; the hook posts it on the pull request and the story and holds the story back when blockers remain. Show the user the blockers and questions at Gate 3 in plain words.
+
 ## Phase 5 — Verify with the project's real checks (autonomous)
 
 Run from the repo root. `<files>` is the comma-separated `filesChanged` list. File names must not contain commas; names with shell characters are rejected by the tool (rename the file). Run the tool from the repo root so its evidence lands in `.evyasys/.cache/build/`.
@@ -151,6 +166,7 @@ Run from the repo root. `<files>` is the comma-separated `filesChanged` list. Fi
    **Final full run — once, after your last edit:**
    `… --checks format,lint,typecheck,build,test --scope full` (omit `test` when tests are off).
    Any edit after this run invalidates it: re-run the affected checks (the hook compares a fingerprint of the changed files).
+   **A pull request needs the FULL test suite, green, on the final code** — a `--scope related` run is never enough, and the totals (`N of M passed`) come from the runner's own output, so use the project's real test command through the tool, never your own summary.
 4. A check that fails on code you did not touch (already red before you started): do not "fix" unrelated code. Report it at Gate 3 and let the user choose; only if they accept it explicitly record it in `acceptedFailures` with their reason. A check that cannot run in this environment (service not available): record it in `checksSkipped` with a concrete reason — never silently omit it.
 5. **Anti-hallucination fact-check — once, last.** Batch every claim in the CodeReview in one call:
    write a JSON array of `{ "type": "file|symbol|pattern|parse", … }` to a temp file and run
@@ -168,6 +184,17 @@ Per `TEST_PLAN_TEMPLATE.md`, concise: ≥ 1 positive + 1 negative per AC, ≥ 2 
 
 New pattern → `PATTERNS.md` · new response shape → `API_STANDARDS.md` · new schema/migration → `DB_STANDARDS.md` · new enum/permission → `LOCALISATION.md`, `RBAC.md` · new standard → `STANDARDS.md`, `RULES.md` · new module → functional docs. Do not edit them; list them (a changed module → `/evyasys:Docs --modules <name>`; anything else → `/evyasys:Docs --retrain`).
 
+## Phase 7b — Delivery report (feeds the pull request and the story; only when `prFlow`)
+
+Collect, from what you actually did and saw, the facts a reviewer and an environment owner need. They go into the `prReport` object (see Output); the hook turns them into the pull-request description and a comment on the board story, and **refuses to raise the pull request when a section is missing or empty without saying so**:
+
+- `deployment` — what must be done when this change reaches any environment: migrations and their order, new or changed configuration keys and defaults, feature flags, seed data, cache/queue/index rebuilds, infrastructure or permission changes, ordering between services. Write `["none"]` only if you checked and there is truly nothing.
+- `regression` — the **existing** behaviours you compared against the new feature (read the touched modules' "Critical Business Rules — MUST NOT BREAK" in `.evyasys/knowledge/modules/`, the callers of every changed function, the other consumers of every changed contract) and what you did for each: the test that covers it, or the manual check. At least one entry; name real behaviours, not "all existing functionality".
+- `risks` — what could go wrong in production and how it would show. `["none"]` only when honest.
+- `skipped` — `[{ "item", "reason" }]` for anything you chose not to do or could not run (a reason of at least 15 characters).
+- `notDone` — `[{ "item", "reason" }]` for any acceptance criterion or planned task not finished. **Anything here blocks the pull request** unless the user accepted it explicitly at Gate 3 (then add `"acceptedByUser": true` and the reason).
+- `rollback` — one line on how to undo it. `testsRemovedReason` — only if the suite got smaller (deleted tests need a reason).
+
 ## Phase 8 — DevSummary + Gate 3 (review)
 
 Draft `<id>_DevSummary.md` from `DEVSUMMARY_TEMPLATE.md`: ACs met (with covering tests), files touched, tests added, manual QA hints, docs to update, standards deviations with reasons, assumptions from Gate 1. Short bullets and small tables. **Do not write a Verification section — the hook generates it from the recorded evidence.** No release notes.
@@ -182,7 +209,9 @@ Checks (from the recorded run):  format ✅  lint ✅  typecheck ✅  build ✅ 
 Review: ✅ AC coverage X/X · ✅ Architecture · ✅ Security · ➖ Accessibility · ✅ Fact-check
 Important findings: K (see CodeReview.md)     Docs flagged: PATTERNS.md, API_STANDARDS.md
 Assumptions: …
-Next: the hook will ask for final confirmation, then write artefacts, set "Ready for QA", notify.
+Deployment notes: N · Regression areas: N · Risks: N · Skipped: N · Not done: N   (each is listed in the pull request)
+Reviewer: <decision> — N blocking · N quality · N questions   (posted on the PR and the story)   [only when prFlow]
+Next: the hook will ask for final confirmation, then write artefacts and — when the report is complete and everything is green — push the feature branch and raise the pull request, comment the report on the story and set "Ready for QA"; otherwise it raises nothing and tells you what to fix.
 Anything to change before I finish? (y = looks good · d = show diff · s <name> = show artefact · or describe a change)
 ```
 
@@ -190,11 +219,16 @@ If a Critical remains (red check after 3 fixes, uncovered AC, review Critical): 
 
 ## Phase 9 — Hook actions
 
-You emit blocks; the hook re-verifies everything, asks the final confirmation, then writes the artefacts, sets *Ready for QA*, notifies, records traceability and refreshes `CONTEXT.md` (and, only with `--commit`, ensures the branch and makes a local commit — never pushes). You never run git or write to `.evyasys/board/` yourself.
+You emit blocks; the hook re-verifies everything, asks the final confirmation, then writes the artefacts, records traceability and refreshes `CONTEXT.md`, and:
+
+- **Pull-request flow** (the project ran Setup's git step; not `--no-pr`): if the verdict is SUCCESS, the full suite is green on the final code, the pass rate and suite size have not regressed, the reviewer pass ran, and `prReport` is complete → it commits on the feature branch, pushes that branch, opens the pull request, posts the reviewer's findings on it, posts the full report and the findings on the story as a comment, sets the story to the configured state (default *Ready for QA*) and its tasks to done (not while the reviewer's blockers remain), and notifies (pull request raised, then review result). Otherwise it raises **nothing**, leaves the board as it is and sends a *pr-blocked* notification listing exactly what to fix.
+- **Otherwise** (no git configured, or `--no-pr`): sets *Ready for QA*, notifies; with `--commit` it also makes a local commit — never pushes.
+
+You never run git or write to `.evyasys/board/` yourself.
 
 ## Phase 10 — Status
 
-After the hook, show per-story status (files, tests, commit SHA if any, PM state, notification) and the next steps: `git status` / `git diff` → commit + push → `/evyasys:Qa signoff <StoryID>`.
+After the hook, show per-story status (files, tests, commit SHA if any, pull request link, PM state, notification) and the next steps: with a pull request → the reviewer's findings are already on the PR and the story, fix any blocking ones, a person merges, then `/evyasys:Qa`; with "no pull request — fix first" → fix the numbered points and run Build again; without git configured → `git status` / `git diff` → commit + push → `/evyasys:Qa signoff <StoryID>`.
 
 ---
 
@@ -231,7 +265,11 @@ Per story, emit one metadata comment (valid JSON only) then four artefact blocks
 - `testsMode`: `"write"` or `"skip"` — exactly what the user chose (a `--tests` / `--no-tests` flag overrides it in the hook). With `"write"`, `filesChanged` must include every test file, and `acCoverage` must cite a real `path::test name` for **every** AC.
 - `filesChanged[].path`: relative to the repo root; no `..`, globs or absolute paths. `status`: `added` | `modified` | `deleted`. List every file you touched.
 - `checksSkipped`: `[{ "name": "lint", "reason": "≥ 15 chars, concrete" }]` for a check that could not run. `acceptedFailures`: `[{ "check": "test", "reason": "…" }]` — **only** after the user explicitly accepted it at Gate 3.
-- **Only if the user passed `--commit`**, also add `"featureBranch": "feature/EVYA-XXXX-short-title"` and `"commitMessage": "feat(EVYA-XXXX): <title>\n\n<body>"` (escape `\n` and `\"`). Omit both otherwise.
+- `EVYAPRREVIEW` — **only when `prFlow` and `git.review` are on**: one block per story, emitted after the `EVYABUILD` block: `<!-- EVYAPRREVIEW: EVYA-XXXX
+{ "summary": "Two sentences: what the change does and its state.", "blockers": [ { "text": "Password compared with == (timing attack)", "file": "src/login.js", "line": 42 } ], "quality": [ { "text": "Controller builds the DTO by hand — use the mapper", "file": "src/api/LoginController.cs", "line": 18 } ], "questions": [ "Is the rate limit per user or per IP?" ] }
+-->`. The decision is computed by the hook from the findings; a story without this block gets no pull request.
+- `prReport` — **required when the project raises pull requests (`prFlow`)** (Phase 7b): `{ "deployment": ["Run migration 0042 before the API starts", "Set LOGIN_RATE_LIMIT (default 5)"], "regression": ["Password login unchanged — tests/login.test.js::accepts valid password"], "risks": ["Rate limit can lock out shared office IPs"], "skipped": [{ "item": "Mobile layout check", "reason": "no device available in this environment" }], "notDone": [], "rollback": "Revert the PR; migration 0042 is additive" }`. Use `["none"]` for `deployment` / `risks` only when you checked.
+- **Only if the user passed `--commit`** (or the project raises pull requests, where it is optional — the default is `feature/<StoryID>`), also add `"featureBranch": "feature/EVYA-XXXX-short-title"` and `"commitMessage": "feat(EVYA-XXXX): <title>\n\n<body>"` (escape `\n` and `\"`). Omit both otherwise.
 
 Artefact blocks — plain markdown, names must match in the start and end line, exactly these four (never `ReleaseNotes.md`):
 

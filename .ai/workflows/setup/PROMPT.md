@@ -218,6 +218,29 @@ Ask the user exactly once:
 
 ---
 
+## Step 3b — Git (protected branches and pull requests)
+
+Code reaches `main`, `release` and `develop` **only through a pull request** — Setup installs the guard that enforces it, and `/evyasys:Build` raises the pull requests. Ask once, plainly:
+
+> **Set up Git for pull requests and branch protection?** (strongly recommended)
+> Installs a guard so nothing can be committed, pushed or merged straight into `main`, `master`, `develop`, `development`, `release*`, `production`, `prod` or `trunk` — not by Claude, not by a mistake, not by `git push`. `/evyasys:Build` then pushes a feature branch and opens the pull request when the story's tests and report are complete.
+> **(Y) Yes** · **(N) No — skip** (nothing changes; Build keeps its older behaviour)
+
+If **N**: set `git_enabled = "no"`, leave every `git_*` field empty and move on. If a `git:` section already exists in `project.yaml`, show it and ask whether to keep or change it.
+
+If **Y** (read-only git only — `git remote get-url origin`, `git symbolic-ref refs/remotes/origin/HEAD`, `git branch -r`):
+
+1. **Remote** — show the detected remote (default `origin`) and where it points (GitHub / Azure Repos / other). For anything that is not GitHub or Azure Repos say: "I can guard your branches, but you will open pull requests by hand" and set `git_pr_enabled = "false"`. No remote at all → same, and say so.
+2. **Base branch** — the branch pull requests target. Default: the detected default branch (`git_base_branch`).
+3. **More protected branches** — "The built-in list is always protected. Any other branch to protect (comma-separated, e.g. `staging`, `hotfix/*`)? Enter to skip." (`git_protected_branches`)
+4. **Branch prefix** — feature branches are `<prefix><StoryID>`; default `feature/` (`git_branch_prefix`).
+5. **Pull requests from Build** — "Should `/evyasys:Build` raise the pull request when a story is ready? (Y default)" → `git_pr_enabled`; "As a draft?" (N default) → `git_draft`; "After the PR, set the story to which state?" default `Ready for QA` (`git_state_after_pr`); "Run a reviewer pass with `/evyasys:Build review`?" (Y default) → `git_review`.
+6. **Server-side protection** — explain: "The local guards stop mistakes. Only the git host can stop a determined push. I can apply branch protection on GitHub for you (needs admin rights and `gh auth login`), or show you the steps for Azure Repos." Ask: **(A) apply it now** (GitHub only) · **(M) show me the steps** · **(S) skip** → `git_server_protection` = `apply` / `manual` / `skip`; and "How many approvals must a pull request have? (1 by default; 0 if you work alone)" → `git_required_reviews`. The hook asks for a final confirmation before touching the server.
+
+Never run any state-changing git command yourself. Set `git_enabled = "yes"`.
+
+---
+
 ## Step 4 — Confirmation
 
 Show a summary table before saving anything:
@@ -230,8 +253,10 @@ Show a summary table before saving anything:
 | Notification Tool | [tool name] | `project.yaml` |
 | [Notification URL / numbers] | [values] | `project.yaml` |
 | [Notification auth token if applicable] | ••••••• | `~/.evyasys/credentials` (encrypted) |
+| Git | [remote → provider], base [branch], protected: built-in list + [extras], prefix [feature/], PRs [on/off], after PR → [state], server protection [apply/manual/skip] | `project.yaml` (`git:`) + `.claude/` · `.githooks/` · `.evyasys/git-policy.json` |
 | Context Compression | [only include this row if compress_preference is "enable" or "disable"] Enable / Disable | `~/.evyasys/settings.json` (this machine only) |
 
+Omit the Git row when the user answered **N** to Step 3b.
 Omit the Context Compression row entirely when `compress_preference` is `"keep"` — the user made no change to it.
 
 Tell the user:
@@ -280,7 +305,18 @@ Output **exactly one** block in this format. All fields are required even if emp
   "release_brand_color": "",
   "release_output_dir": "",
   "release_naming_convention": "",
-  "compress_preference": "keep"
+  "compress_preference": "keep",
+  "git_enabled": "no",
+  "git_remote": "",
+  "git_base_branch": "",
+  "git_protected_branches": "",
+  "git_branch_prefix": "",
+  "git_pr_enabled": "",
+  "git_draft": "",
+  "git_review": "",
+  "git_state_after_pr": "",
+  "git_server_protection": "skip",
+  "git_required_reviews": ""
 }
 -->
 ```
@@ -292,6 +328,8 @@ After outputting the block, tell the user:
 > ✅ Configuration saved.
 > - PM tool: [tool name]
 > - Notifications: [tool name]
+>
+> - Git: [protected branches guarded, pull requests on/off — only if Step 3b was answered Y]
 >
 > **Next step:** Run `/evyasys:Docs` to scan your codebase and generate the documentation layer (core documents, rules, digests, architecture, module knowledge) that all delivery commands depend on — and wire it into Claude Code.
 >

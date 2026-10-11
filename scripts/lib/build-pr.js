@@ -1,0 +1,183 @@
+/**
+ * The pull-request step of /evyasys:Build — after the evidence-verified verdict, and only if the report is proper.
+ *
+ *   assess(cfg, entry)   → the readiness of one story (pr-report.evaluateReadiness against the last delivered baseline, plus the
+ *                          reviewer pass the agent ran — required when git.review is on)
+ *   raise({ … })         → for a READY story: commit on the feature branch → push that branch → open the pull request → post the
+ *                          review on the PR → put the full report and the review on the story as a comment → move the story and its
+ *                          tasks (unless the review found blockers) → notify (pr-raised, then pr-reviewed).
+ *                          For a story that is NOT ready: raise nothing, change nothing on the board, notify what to fix.
+ *
+ * Safety: the branch is validated and refused when protected (git-ops), pushed with an explicit refspec (never forced), and no
+ * function here can merge a pull request — the host client has no merge call. Every external call goes through runIntegration, so
+ * dry-run previews instead of acting. A failure at one step is recorded on the story result and stops the later steps for that
+ * story only (the branch push is idempotent, so running Build again continues where it stopped).
+ *
+ * API:
+ *   isPrMode(cfg, flags)                                → boolean
+ *   assess(cfg, entry)                                  → readiness
+ *   raise({ cfg, map, entry, files, labels, r, commit }) → mutates r with { pr, errors, … }
+ */
+const fs   = require('fs');
+const path = require('path');
+const { runIntegration } = require('./dryrun');
+const gitOps  = require('./git-ops');
+const pm      = require('./pm-adapter');
+const notify  = require('./notify-adapter');
+const prReport = require('./pr-report');
+
+const BASELINE_FILE = ['.evyasys', '.cache', 'build', 'baseline.json'];
+const TASK_KEY_RE   = (storyId) => new RegExp(`^${storyId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-T\\d+$`);
+
+function isPrMode(cfg, flags) {
+  return !!(cfg.git && cfg.git.prEnabled) && !(flags && flags.noPr);
+}
+
+function readBaseline(repoRoot) {
+  try { return JSON.parse(fs.readFileSync(path.join(repoRoot, ...BASELINE_FILE), 'utf8')); } catch { return null; }
+}
+
+function writeBaseline(repoRoot, summary, storyId) {
+  if (!summary) return;
+  const file = path.join(repoRoot, ...BASELINE_FILE);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify({ storyId, total: summary.total, passed: summary.passed, passRate: summary.passRate, at: new Date().toISOString() }, null, 2)}\n`, 'utf8');
+  } catch { /* the baseline is a convenience — a delivery never fails because it could not be saved */ }
+}
+
+function assess(cfg, entry) {
+  const readiness = prReport.evaluateReadiness({ verdict: entry.result, story: entry.story, baseline: readBaseline(cfg.repoRoot) });
+  if (cfg.git.reviewEnabled && !entry.review) {
+    readiness.blockers.push('The independent reviewer pass did not run — run the reviewer over the final diff (Phase 4b) and emit its EVYAPRREVIEW block.');
+    readiness.ready = false;
+  }
+  return readiness;
+}
+
+const passLabel = (readiness) => {
+  const s = readiness.tests.summary;
+  return s ? `${s.passRate}% (${s.passed} of ${s.executed} executed${s.skipped > 0 ? `, ${s.skipped} skipped` : ''})` : `suite ${readiness.tests.status || 'not run'}`;
+};
+
+const listOf = (items) => items.map(i => (typeof i === 'string' ? i : String(i.item || i.area || i.text || i.risk || ''))).filter(Boolean);
+
+async function notifyBlocked({ cfg, story, readiness, labels, r }) {
+  if (!labels.hasNotify) return;
+  const payload = { event: 'pr-blocked', storyId: story.storyId, title: story.title, pmId: r.pmId || null, actions: readiness.blockers, summary: readiness.blockers.slice(0, 3).join(' · ') };
+  const res = await runIntegration({ name: `notify:pr-blocked [${story.storyId}]`, cfg, args: payload, live: () => notify.send(cfg, payload) });
+  if (res.error) r.errors.notify = res.error; else r.notified = true;
+}
+
+async function notifyRaised({ cfg, story, verdict, readiness, files, pr, branch, base, labels, r }) {
+  if (!labels.hasNotify) return;
+  const report  = readiness.report;
+  const payload = {
+    event: 'pr-raised', storyId: story.storyId, title: story.title, epicId: story.epicId, pmId: r.pmId || null,
+    prUrl: pr.url, prNumber: pr.number, branch, base, passRate: passLabel(readiness), verdict: verdict.verdict, filesChanged: files.length,
+    deployment: listOf(report.deployment.items), regression: listOf(report.regression.items), risks: listOf(report.risks.items),
+    skipped: listOf(report.skipped), notDone: listOf(report.notDone),
+    summary: `PR #${pr.number} for ${story.storyId} — tests ${passLabel(readiness)}. ${pr.url || ''}`.trim(),
+  };
+  const res = await runIntegration({ name: `notify:pr-raised [${story.storyId}]`, cfg, args: payload, live: () => notify.send(cfg, payload) });
+  if (res.error) r.errors.notify = res.error; else r.notified = true;
+}
+
+async function reviewOnPullRequest({ cfg, story, review, pr, remoteUrl, r }) {
+  if (!review || !pr.number) return;
+  const text = prReport.renderReviewComment({ story, review });
+  const res = await runIntegration({
+    name: `pull-request:comment #${pr.number}`, cfg, args: { number: pr.number },
+    live: () => require('../integrations/pr_host').commentOnPullRequest({ cfg, remoteUrl, number: pr.number, text }),
+  });
+  if (res.error) r.errors.reviewComment = res.error; else r.reviewPosted = true;
+}
+
+async function notifyReviewed({ cfg, story, review, pr, labels, r }) {
+  if (!review || !labels.hasNotify) return;
+  const payload = {
+    event: 'pr-reviewed', storyId: story.storyId, title: story.title, pmId: r.pmId || null, prUrl: pr.url, prNumber: pr.number, decision: review.decision,
+    blockers: listOf(review.blockers), questions: listOf(review.questions), quality: listOf(review.quality),
+    summary: `${review.decision}: ${review.blockers.length} blocking · ${review.quality.length} quality · ${review.questions.length} question(s). ${pr.url || ''}`.trim(),
+  };
+  const res = await runIntegration({ name: `notify:pr-reviewed [${story.storyId}]`, cfg, args: payload, live: () => notify.send(cfg, payload) });
+  if (res.error) r.errors.notify = res.error;
+}
+
+async function commentOnStory({ cfg, story, text, r }) {
+  const pmId = r.pmId;
+  if (!pmId || cfg.pmTool === 'local') return;
+  if (!pm.supportsUpsert(cfg)) { r.commentNote = `${pm.toolLabel(cfg)} does not accept comments from here — the report is in the pull request`; return; }
+  const res = await runIntegration({ name: `${cfg.pmTool}:comment [#${pmId}]`, cfg, args: { adoId: pmId }, live: () => pm.addComment(cfg, { adoId: pmId, text }) });
+  if (res.error) r.errors.comment = res.error; else r.commented = true;
+}
+
+async function moveStoryAndTasks({ cfg, map, story, labels, r, setState }) {
+  await setState({ cfg, map, story, labels: { ...labels, readyState: cfg.git.stateAfterPr }, r });
+  if (cfg.pmTool === 'local') return;
+  const keys = Object.keys(map.raw()).filter(k => TASK_KEY_RE(story.storyId).test(k));
+  let moved = 0;
+  for (const key of keys) {
+    const taskId = map.lookup(key);
+    if (!taskId) continue;
+    const res = await runIntegration({
+      name: `${cfg.pmTool}:set-state(${cfg.git.taskState}) [task #${taskId}]`, cfg, args: { storyId: taskId, state: cfg.git.taskState },
+      live: () => pm.setState(cfg, { storyId: taskId, state: cfg.git.taskState }),
+    });
+    if (res.error) r.errors.tasks = `${key}: ${res.error}`; else moved++;
+  }
+  if (moved > 0) r.tasksMoved = moved;
+}
+
+async function raise({ cfg, map, entry, files, labels, r, commit, setState }) {
+  const { story, result: verdict, readiness, review } = entry;
+  const branch = story.featureBranch;
+  const base   = cfg.git.baseBranch || gitOps.detectDefaultBranch(cfg.repoRoot) || 'main';
+  r.pmId = map.lookup(story.storyId) || null;
+
+  if (!readiness.ready) {
+    r.pr = { status: 'blocked', blockers: readiness.blockers, warnings: readiness.warnings };
+    await notifyBlocked({ cfg, story, readiness, labels, r });
+    return;
+  }
+
+  const refused = gitOps.validateBranchName(branch) || gitOps.protectedReason(cfg.repoRoot, branch);
+  if (refused) { r.pr = { status: 'failed' }; r.errors.branch = refused; return; }
+
+  if (!cfg.dryRun) {
+    commit();
+    if (r.errors.branch || r.errors.commit) { r.pr = { status: 'failed' }; return; }
+    const pushed = await runIntegration({
+      name: `git:push ${cfg.git.remote} ${branch}`, cfg, args: { branch },
+      live: async () => { const res = gitOps.pushBranch(cfg.repoRoot, { remote: cfg.git.remote, branch }); if (!res.pushed) throw new Error(res.error); return res; },
+    });
+    if (pushed.error) { r.pr = { status: 'failed' }; r.errors.push = pushed.error; return; }
+  }
+
+  const remoteUrl = gitOps.remoteUrl(cfg.repoRoot, cfg.git.remote);
+  const body = prReport.renderPullRequestBody({
+    story, readiness, verdict, files, branch, base,
+    checks: Object.values(verdict.evidence.checks || {}).map(c => ({ name: c.name, status: c.status })),
+  });
+  const made = await runIntegration({
+    name: `pull-request:create ${branch} → ${base}`, cfg, args: { branch, base, title: `${story.storyId}: ${story.title || 'delivery'}` },
+    live: () => require('../integrations/pr_host').createPullRequest({
+      cfg, remoteUrl, branch, base, title: `${story.storyId}: ${story.title || 'delivery'}`, body, draft: cfg.git.draft,
+    }),
+  });
+  if (made.error) { r.pr = { status: 'failed' }; r.errors.pr = made.error; return; }
+  const pr = made.dryRun ? { number: 0, url: null } : made.result;
+  r.pr = { status: 'raised', number: pr.number, url: pr.url, existing: !!pr.existing, branch, base };
+
+  await reviewOnPullRequest({ cfg, story, review, pr, remoteUrl, r });
+  await commentOnStory({ cfg, story, text: prReport.renderStoryComment({ story, readiness, verdict, pr, review }), r });
+  const changesRequested = !!review && review.blockers.length > 0;
+  if (review) r.review = { decision: review.decision, blockers: review.blockers.length, quality: review.quality.length, questions: review.questions.length };
+  if (changesRequested) r.pmNote = `the reviewer found ${review.blockers.length} blocking issue(s) — the story stays where it is until they are fixed`;
+  else await moveStoryAndTasks({ cfg, map, story, labels, r, setState });
+  await notifyRaised({ cfg, story, verdict, readiness, files, pr, branch, base, labels, r });
+  await notifyReviewed({ cfg, story, review, pr, labels, r });
+  writeBaseline(cfg.repoRoot, readiness.tests.summary, story.storyId);
+}
+
+module.exports = { isPrMode, assess, raise };

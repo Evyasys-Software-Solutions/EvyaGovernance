@@ -20,7 +20,11 @@
  *   "twilio_account_sid": "", "twilio_auth_token": "", "whatsapp_from": "", "whatsapp_to": "",
  *   "email_smtp_host": "", "email_smtp_port": "", "email_smtp_user": "", "email_smtp_password": "",
  *   "email_from": "", "email_to": "",
- *   "compress_preference": "enable|disable|keep"
+ *   "compress_preference": "enable|disable|keep",
+ *   "git_enabled": "yes|no",            "yes" installs the protected-branch guard and saves the git: section
+ *   "git_remote": "", "git_base_branch": "", "git_protected_branches": "",   (extra branches, comma-separated — the built-in list always applies)
+ *   "git_branch_prefix": "", "git_pr_enabled": "", "git_draft": "", "git_review": "", "git_state_after_pr": "",
+ *   "git_server_protection": "apply|manual|skip", "git_required_reviews": ""
  * }
  * -->
  *
@@ -34,6 +38,7 @@ const path = require('path');
 const os   = require('os');
 const { loadConfig, writeUserCreds }                   = require('../../scripts/lib/config');
 const { ensureCompress, disableCompress, getCompressState } = require('../../scripts/lib/ensure-compress');
+const setupGit = require('../../scripts/lib/setup-git');
 
 function parseConfigBlock(text) {
   const m = text && text.match(/<!--\s*EVYACONFIG\s*([\s\S]*?)-->/i);
@@ -169,6 +174,9 @@ module.exports = async function (ctx) {
     if (config.release_naming_convention) yamlUpdates.release_notes.naming_convention = config.release_naming_convention;
   }
 
+  const gitEnabled = String(config.git_enabled || '').toLowerCase() === 'yes';
+  if (gitEnabled) yamlUpdates.git = setupGit.gitSettings(config);
+
   mergeProjectYaml(cfg.project.file, yamlUpdates);
   ctx.send(`Project config saved → ${cfg.project.file}`);
 
@@ -192,6 +200,9 @@ module.exports = async function (ctx) {
     ctx.send(`Credentials encrypted → ${os.homedir()}/.evyasys/credentials`);
   }
 
+  // ── Git — the protected-branch guard and pull-request settings ───────────────
+  if (gitEnabled) await setupGit.applyGit({ ctx, cfg, config });
+
   // ── Summary ───────────────────────────────────────────────────────────────────
   const PM_LABELS = {
     local: 'Local folder only', devops: 'Azure DevOps',
@@ -209,6 +220,7 @@ module.exports = async function (ctx) {
     `  PM Tool:           ${PM_LABELS[pmTool]           || pmTool}\n` +
     `  Notification Tool: ${N_LABELS[notificationTool]  || notificationTool}\n` +
     (releaseConfigured ? `  PDF Branding:      ${config.release_company_name || '(configured)'}\n` : '') +
+    (gitEnabled ? `  Git:               protected branches guarded · pull requests ${String(config.git_pr_enabled).toLowerCase() === 'false' ? 'off' : 'on'} (base ${config.git_base_branch || 'auto-detected'})\n` : '') +
     `\n**Next step:** Run \`/evyasys:Docs\` to scan your codebase and generate the documentation layer (rules, digests, architecture, module knowledge) that all delivery commands depend on, and wire it into Claude Code.`
   );
 

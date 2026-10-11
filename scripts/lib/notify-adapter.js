@@ -7,7 +7,7 @@
  * Events: story-created | epics-created | stories-batch-created |
  *         subtasks-created | subtasks-batch-created | dev-kickoff | review-passed |
  *         review-no-go | dev-finished | qa-started | qa-finished |
- *         bug-found | release-generated
+ *         bug-found | release-generated | pr-raised | pr-blocked | pr-reviewed
  */
 const {
   ensureTeamsWebhook,
@@ -45,7 +45,7 @@ async function ensureCredentials(cfg) {
  *   event: 'story-created' | 'epics-created' | 'stories-batch-created' |
  *          'subtasks-created' | 'subtasks-batch-created' | 'dev-kickoff' | 'review-passed' |
  *          'review-no-go' | 'dev-finished' | 'qa-started' | 'qa-finished' |
- *          'bug-found' | 'release-generated'
+ *          'bug-found' | 'release-generated' | 'pr-raised' | 'pr-blocked' | 'pr-reviewed'
  *   extras: event-specific
  *     epics-created:          { epics: [{ epicId, title, status, pmId, pmLabel }] }
  *     stories-batch-created:  { stories: [{ storyId, title, epicId, points, pmId, status }], projectName, pmLabel }

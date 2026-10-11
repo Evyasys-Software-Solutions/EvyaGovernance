@@ -38,6 +38,7 @@ async function sendMessage(text) {
 
   const fetchFn = typeof fetch !== 'undefined' ? fetch : require('node-fetch');
   const res = await fetchFn(url, {
+      signal: require('../lib/http-timeout').timeoutSignal(),
     method:  'POST',
     headers: {
       'Authorization': 'Basic ' + Buffer.from(`${accountSid}:${authToken}`).toString('base64'),
@@ -72,6 +73,18 @@ function reviewNoGo({ storyId }) {
 
 function devFinished({ storyId }) {
   return sendMessage(`🔀 Evyasys: Ready for QA — ${storyId}. Development complete, handed off to QA.`);
+}
+
+function prRaised({ storyId, prUrl, prNumber, passRate, summary }) {
+  return sendMessage(`🔀 Evyasys: Pull request ready — ${storyId}. ${summary || `PR #${prNumber}, tests ${passRate || 'n/a'}.`} ${prUrl || ''}`.trim());
+}
+
+function prBlocked({ storyId, summary }) {
+  return sendMessage(`🛑 Evyasys: No pull request yet — ${storyId}. ${summary || 'The report is incomplete or something is not green — see the story.'}`);
+}
+
+function prReviewed({ storyId, decision, summary }) {
+  return sendMessage(`🔎 Evyasys: PR review — ${storyId} — ${decision || 'reviewed'}. ${summary || 'See the pull request and the story.'}`);
 }
 
 function qaStarted({ storyId }) {
@@ -179,6 +192,9 @@ const EVENT_MAP = {
   'review-passed':         ({ storyId })                                    => reviewPassed({ storyId }),
   'review-no-go':          ({ storyId })                                    => reviewNoGo({ storyId }),
   'dev-finished':          ({ storyId })                                    => devFinished({ storyId }),
+  'pr-raised':             (p)                                              => prRaised(p),
+  'pr-blocked':            (p)                                              => prBlocked(p),
+  'pr-reviewed':           (p)                                              => prReviewed(p),
   'qa-started':            ({ storyId })                                    => qaStarted({ storyId }),
   'qa-finished':           ({ storyId })                                    => qaFinished({ storyId }),
   'bug-found':             ({ storyId, count, criticalCount })              => bugFound({ storyId, count, criticalCount }),

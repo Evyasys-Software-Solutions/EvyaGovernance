@@ -76,6 +76,18 @@ function devFinished({ storyId }) {
   return post(buildMessage('🔀', `Ready for QA: ${storyId}`, 'Development complete — handed off to QA.'));
 }
 
+function prRaised({ storyId, prUrl, prNumber, passRate, summary }) {
+  return post(buildMessage('🔀', `Pull request ready: ${storyId}`, summary || `PR #${prNumber} — tests ${passRate || 'n/a'}. ${prUrl || ''}`));
+}
+
+function prBlocked({ storyId, summary }) {
+  return post(buildMessage('🛑', `No pull request yet: ${storyId}`, summary || 'The report is incomplete or something is not green — see the story.'));
+}
+
+function prReviewed({ storyId, decision, summary }) {
+  return post(buildMessage('🔎', `PR review: ${storyId} — ${decision || 'reviewed'}`, summary || 'See the pull request and the story for the findings.'));
+}
+
 function qaStarted({ storyId }) {
   return post(buildMessage('🧪', `QA Started: ${storyId}`, 'Test plan committed — QA in progress.'));
 }
@@ -200,6 +212,9 @@ const EVENT_MAP = {
   'review-passed':         ({ storyId })                                    => reviewPassed({ storyId }),
   'review-no-go':          ({ storyId })                                    => reviewNoGo({ storyId }),
   'dev-finished':          ({ storyId })                                    => devFinished({ storyId }),
+  'pr-raised':             (p)                                              => prRaised(p),
+  'pr-blocked':            (p)                                              => prBlocked(p),
+  'pr-reviewed':           (p)                                              => prReviewed(p),
   'qa-started':            ({ storyId })                                    => qaStarted({ storyId }),
   'qa-finished':           ({ storyId })                                    => qaFinished({ storyId }),
   'bug-found':             ({ storyId, count, criticalCount })              => bugFound({ storyId, count, criticalCount }),
@@ -250,4 +265,4 @@ if (require.main === module) {
     .catch(e => { console.error(e); process.exit(1); });
 }
 
-module.exports = { send, storyCreated, epicsCreated, storiesBatchCreated, subtasksCreated, subtasksBatchCreated, devKickoff, reviewPassed, reviewNoGo, devFinished, qaStarted, qaFinished, bugFound, releaseGenerated };
+module.exports = { send, prRaised, prBlocked, prReviewed, storyCreated, epicsCreated, storiesBatchCreated, subtasksCreated, subtasksBatchCreated, devKickoff, reviewPassed, reviewNoGo, devFinished, qaStarted, qaFinished, bugFound, releaseGenerated };

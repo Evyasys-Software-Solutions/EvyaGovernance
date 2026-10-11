@@ -1,5 +1,5 @@
 ---
-description: Configure Evyasys for this project — choose PM tool (Local / Azure DevOps / JIRA / GitHub Projects) and notification channel (None / Teams / Slack / WhatsApp / Email), then collect and validate credentials. Safe to re-run to update config or rotate secrets.
+description: Configure Evyasys for this project — choose PM tool (Local / Azure DevOps / JIRA / GitHub Projects) and notification channel (None / Teams / Slack / WhatsApp / Email), then collect and validate credentials. Also sets up Git: a guard that stops any commit, push or merge straight into main / release / develop (Claude hook + git hooks + optional server-side protection), and the pull-request settings /evyasys:Build uses. Safe to re-run to update config or rotate secrets.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
 skill: evyasys-setup
 ---

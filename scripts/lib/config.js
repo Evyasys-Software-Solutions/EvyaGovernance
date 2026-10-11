@@ -198,6 +198,21 @@ async function loadConfig({ ctx } = {}) {
     namingConvention:  process.env.RELEASE_NAMING_CONV   || rn.naming_convention   || 'v{version}',
   };
 
+  // ── Git — only a project that ran /evyasys:Setup's git step opts in to pull requests; others keep the older behaviour ──
+  const g = project.git || {};
+  const git = {
+    configured:        !!project.git,
+    remote:            g.remote || 'origin',
+    baseBranch:        g.base_branch || '',
+    protectedBranches: String(g.protected_branches || '').split(',').map(s => s.trim()).filter(Boolean),
+    branchPrefix:      g.branch_prefix || 'feature/',
+    prEnabled:         !!project.git && g.pr_enabled !== 'false',
+    draft:             g.draft === 'true',
+    stateAfterPr:      g.state_after_pr || 'Ready for QA',
+    taskState:         g.task_state || 'Done',
+    reviewEnabled:     g.review !== 'false',
+  };
+
   const wit = project.work_item_types || {};
 
   // ── Project health flags (used by session-start for onboarding guidance) ─────
@@ -235,6 +250,7 @@ async function loadConfig({ ctx } = {}) {
     whatsapp,
     email,
     releaseNotes,
+    git,
     workItemTypes: {
       epic:  process.env.ADO_TYPE_EPIC  || wit.epic  || 'Epic',
       story: process.env.ADO_TYPE_STORY || wit.story || 'User Story',

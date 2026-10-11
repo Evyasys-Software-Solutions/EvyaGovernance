@@ -3,7 +3,7 @@
 > Open-source Claude Code plugin that adds an AI delivery pipeline to software teams: generate project documentation, plan epics/stories/tasks, build with verified lint/test checks, and run production-safe QA with an Excel test plan. Integrates with Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email. Every board or chat action waits for human approval. MIT licensed.
 
 ## Docs
-- [README](https://github.com/Evyasys-Software-Solutions/EvyaGovernance#readme): install, setup, the 8 commands, safety guarantees, troubleshooting
+- [README](https://github.com/Evyasys-Software-Solutions/EvyaGovernance#readme): install, setup, the 8 commands, Git protection and pull requests, safety guarantees, troubleshooting
 - [Quick start](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/QUICKSTART.md): guided walk-through
 - [Full reference](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/docs/REFERENCE.md): every command in depth
 - [Changelog](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/CHANGELOG.md)

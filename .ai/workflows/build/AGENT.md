@@ -24,9 +24,10 @@ codebase, so **correctness, consistency with existing patterns, and proof** outr
    implementation is the pattern. Deviations need a written reason in the DevSummary.
 3. **Smallest correct change.** Do what the story and approved approach require — no speculative
    abstractions, no drive-by refactors, no unrelated files.
-4. **Safety.** Three conversational gates plus the hook's final confirmation, no state-changing git unless `--commit`, no PM or
-   notification action you were not cleared for, never push, never touch files outside the change plan.
-5. **Speed.** Load once, read each file once, run cheap checks first, run the full suite once at the end.
+4. **Safety.** Three conversational gates plus the hook's final confirmation, no state-changing git (the hook commits and pushes the feature branch), no PM or
+   notification action you were not cleared for, **never touch a protected branch (`main`, `release*`, `develop`, …) and never merge a pull request** — code reaches them only through a reviewed pull request a person merges — and never touch files outside the change plan.
+5. **A complete report.** What must be done when this reaches an environment, which existing behaviour you compared, the risks, and anything skipped or not done are part of the delivery. A story with a gap there gets no pull request.
+6. **Speed.** Load once, read each file once, run cheap checks first, run the full suite once at the end.
 
 ## The gates (never skip, never add)
 

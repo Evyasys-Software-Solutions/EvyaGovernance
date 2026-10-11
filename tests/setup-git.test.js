@@ -1,0 +1,109 @@
+const test   = require('node:test');
+const assert = require('node:assert/strict');
+const fs     = require('fs');
+const os     = require('os');
+const path   = require('path');
+const { execFileSync } = require('child_process');
+
+const gitProtect = require('../scripts/lib/git-protect');
+const gitInstall = require('../scripts/lib/git-install');
+const { loadConfig } = require('../scripts/lib/config');
+
+function repo(remote) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-setup-'));
+  const git = (...a) => execFileSync('git', a, { cwd: root, stdio: 'ignore' });
+  git('init', '-q', '-b', 'main');
+  if (remote) git('remote', 'add', 'origin', remote);
+  return root;
+}
+
+const CONFIG = {
+  pm_tool: 'local', notification_tool: 'none', compress_preference: 'keep',
+  git_enabled: 'yes', git_remote: 'origin', git_base_branch: 'main', git_protected_branches: 'staging, hotfix/*, bad branch;rm',
+  git_branch_prefix: 'feature/', git_pr_enabled: 'yes', git_draft: 'no', git_review: 'yes', git_state_after_pr: 'Ready for QA',
+  git_server_protection: 'manual', git_required_reviews: '1',
+};
+
+async function runSetup(root, config, confirm = async () => true) {
+  const saved = { ...process.env };
+  Object.assign(process.env, { EVYASYS_REPO_ROOT: root, EVYASYS_DRY_RUN: '0' });
+  const out = [];
+  try {
+    await require('../skills/evyasys-setup/hooks')({
+      agentResult: `<!-- EVYACONFIG\n${JSON.stringify(config)}\n-->`, args: '', send: m => out.push(m), confirm: async c => { out.push(`CONFIRM: ${c}`); return confirm(c); },
+    });
+    return { out: out.join('\n'), cfg: await loadConfig({}) };
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
+}
+
+test('setup: the git step saves flat git: keys, installs every guard layer and reads back through loadConfig', async () => {
+  const root = repo('https://dev.azure.com/org/Proj/_git/repo');
+  const { out, cfg } = await runSetup(root, CONFIG);
+
+  assert.deepEqual(cfg.git, {
+    configured: true, remote: 'origin', baseBranch: 'main', protectedBranches: ['staging', 'hotfix/*'], branchPrefix: 'feature/',
+    prEnabled: true, draft: false, stateAfterPr: 'Ready for QA', taskState: 'Done', reviewEnabled: true,
+  });
+  assert.deepEqual(gitInstall.verify(root), []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.evyasys/git-policy.json'), 'utf8')).protected, ['hotfix/*', 'staging']);
+  assert.match(out, /Protected branches — main, master, develop.*staging, hotfix\/\*/);
+  assert.match(out, /Commit the new files on a branch and merge them through a pull request/);
+  assert.match(out, /Azure DevOps → Repos → Branches/, 'manual server steps for Azure Repos');
+  assert.match(out, /Git:\s+protected branches guarded · pull requests on \(base main\)/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, '.evyasys/project.yaml'), 'utf8'), /bad branch/);
+});
+
+test('setup: answering no changes nothing — no guard, no git: section, and Build keeps its older behaviour', async () => {
+  const root = repo('https://github.com/o/r.git');
+  const { cfg } = await runSetup(root, { ...CONFIG, git_enabled: 'no' });
+  assert.equal(cfg.git.configured, false);
+  assert.equal(cfg.git.prEnabled, false);
+  assert.ok(!fs.existsSync(path.join(root, '.githooks')));
+  assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-git-guard.js')));
+});
+
+test('setup: PRs can be switched off while the guard stays on; re-running keeps everything and changes nothing', async () => {
+  const root = repo('https://gitlab.com/o/r.git');
+  const first = await runSetup(root, { ...CONFIG, git_pr_enabled: 'no' });
+  assert.equal(first.cfg.git.prEnabled, false);
+  assert.deepEqual(gitInstall.verify(root), []);
+  const again = await runSetup(root, { ...CONFIG, git_pr_enabled: 'no' });
+  assert.match(again.out, /Already installed — nothing changed/);
+});
+
+test('setup: server-side protection on GitHub asks first, only touches existing exact branches and reports each', async () => {
+  const root = repo('https://github.com/o/r.git');
+  const original = { ...gitProtect };
+  const calls = [];
+  Object.assign(gitProtect, {
+    protectableBranches: () => ['main', 'develop'],
+    applyGithub: (p) => { calls.push(p); return [{ branch: 'main', ok: true }, { branch: 'develop', ok: false, error: 'Not Found' }]; },
+  });
+  try {
+    const declined = await runSetup(root, { ...CONFIG, git_server_protection: 'apply' }, async () => false);
+    assert.match(declined.out, /CONFIRM: Protect main, develop on GitHub \(o\/r\).*1 approval\(s\).*administrators included/);
+    assert.match(declined.out, /Server-side protection skipped/);
+    assert.deepEqual(calls, []);
+
+    const accepted = await runSetup(root, { ...CONFIG, git_server_protection: 'apply' });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].branches, ['main', 'develop']);
+    assert.equal(calls[0].requiredReviews, '1');
+    assert.match(accepted.out, /🔒 main is protected on GitHub/);
+    assert.match(accepted.out, /⚠️  develop: Not Found/);
+  } finally {
+    Object.assign(gitProtect, original);
+  }
+});
+
+test('git-protect: request body forbids force pushes and deletion, includes admins, clamps approvals; names are validated', () => {
+  const body = gitProtect.buildProtection('99');
+  assert.deepEqual([body.allow_force_pushes, body.allow_deletions, body.enforce_admins, body.required_pull_request_reviews.required_approving_review_count], [false, false, true, 6]);
+  assert.equal(gitProtect.buildProtection('nope').required_pull_request_reviews.required_approving_review_count, 0);
+  const result = gitProtect.applyGithub({ repoRoot: os.tmpdir(), remoteUrl: 'https://gitlab.com/o/r', branches: ['main'], requiredReviews: 1 });
+  assert.match(result[0].error, /not a GitHub repository/);
+  assert.match(gitProtect.manualSteps('https://github.com/o/r', ['main', 'release/*'], 2).join('\n'), /main, release\/\*[\s\S]*approvals: 2/);
+});

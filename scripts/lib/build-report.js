@@ -82,9 +82,19 @@ function testsModeLine(deliver, flagMode) {
  * @param deliver      [{ story, result }] stories that will be delivered
  * @param flagMode     'write' | 'skip' | undefined — the user's own --tests / --no-tests
  * @param commitEnabled whether the hook will branch + commit
- * @param labels       { pmLabel, notifyLabel, hasNotify, readyState }
+ * @param prMode       whether ready stories become pull requests (each deliver entry then carries `readiness`)
+ * @param labels       { pmLabel, notifyLabel, hasNotify, readyState, prState }
  */
-function renderConfirm({ deliver, flagMode, commitEnabled, labels }) {
+function prLines(deliver) {
+  return deliver.map(v => {
+    const { readiness, story } = v;
+    if (!readiness) return '';
+    if (readiness.ready) return `    ✅ ${story.storyId}: a pull request will be raised${v.review ? ` · reviewer: ${v.review.decision} (${v.review.blockers.length} blocking, ${v.review.quality.length} quality, ${v.review.questions.length} question(s))` : ''}${readiness.warnings.length > 0 ? ` (note: ${readiness.warnings.join(' ')})` : ''}`;
+    return [`    🛑 ${story.storyId}: NO pull request — fix first:`, ...readiness.blockers.map(b => `         · ${b}`)].join('\n');
+  }).filter(Boolean);
+}
+
+function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels }) {
   const downgrades  = deliver.filter(v => v.result.downgraded).length;
   const open        = deliver.map(v => issueLines(v.story, v.result)).filter(Boolean);
   const claims      = deliver.map(v => claimLines(v.story, v.result)).filter(Boolean);
@@ -102,13 +112,23 @@ function renderConfirm({ deliver, flagMode, commitEnabled, labels }) {
     ...(reviewGates.length > 0 ? ['Review gates (agent-reported):', ...reviewGates, ''] : []),
     testsModeLine(deliver, flagMode),
     `Docs flagged for retrain: ${docs.length > 0 ? docs.join(', ') : 'none'}`,
-    `Git behaviour: ${commitEnabled ? '🔧 --commit (branch + local commit of the listed files, never pushed)' : '📝 default (no git operations — you commit manually)'}`,
+    `Git behaviour: ${prMode ? '🔀 pull requests — a READY story is committed on its feature branch, pushed and opened as a PR; main / release / develop are never touched' : (commitEnabled ? '🔧 --commit (branch + local commit of the listed files, never pushed)' : '📝 default (no git operations — you commit manually)')}`,
+    ...(prMode ? ['Pull-request readiness (tests, report, regression, skipped / not-done):', ...prLines(deliver)] : []),
     '',
     'For each story I will:',
     `  · Write the artefacts + ${REPORT_ARTEFACT} to .evyasys/board/**/{storyId}/ (DevSummary includes the generated Verification)`,
-    ...(commitEnabled ? ['  · Ensure the feature branch exists and create a local commit of the listed files'] : []),
-    `  · Set state to ${labels.readyState} in ${labels.pmLabel}`,
-    ...(labels.hasNotify ? [`  · Send a dev-finished notification to ${labels.notifyLabel}`] : []),
+    ...(prMode
+      ? [
+        '  · READY: commit on the feature branch, push that branch, open the pull request, post the reviewer\'s findings on it and the full report + findings on the story as a comment',
+        `  · READY: set the story to ${labels.prState} in ${labels.pmLabel} and its tasks to done (unless the reviewer found blocking issues)`,
+        '  · NOT READY: raise nothing, leave the board as it is, and tell you what to fix',
+        ...(labels.hasNotify ? [`  · Send a pr-raised / pr-blocked notification to ${labels.notifyLabel}`] : []),
+      ]
+      : [
+        ...(commitEnabled ? ['  · Ensure the feature branch exists and create a local commit of the listed files'] : []),
+        `  · Set state to ${labels.readyState} in ${labels.pmLabel}`,
+        ...(labels.hasNotify ? [`  · Send a dev-finished notification to ${labels.notifyLabel}`] : []),
+      ]),
     '  · Update traceability and refresh .evyasys/CONTEXT.md',
     '',
   ].join('\n');
@@ -119,27 +139,38 @@ function renderStatus(r, labels) {
   if (r.artefacts && r.artefacts.length > 0) parts.push(`${r.artefacts.length} artefact(s)`);
   if (r.workingTreeOnly) parts.push(`${r.filesInWorkingTree} file(s) in working tree (uncommitted)`);
   if (r.featureBranch)   parts.push(`branch \`${r.featureBranch}\`${r.branchCreated ? ' (created)' : ''}`);
-  if (r.commitSha)       parts.push(`commit \`${r.commitSha}\` (local — not pushed)`);
+  if (r.commitSha)       parts.push(`commit \`${r.commitSha}\` (${r.pr && r.pr.status === 'raised' ? 'pushed' : 'local — not pushed'})`);
+  if (r.pr && r.pr.status === 'raised') parts.push(`🔀 PR #${r.pr.number}${r.pr.existing ? ' (already open)' : ''} ${r.pr.url || ''}`.trim());
+  if (r.pr && r.pr.status === 'blocked') parts.push(`🛑 no pull request — ${r.pr.blockers.length} thing(s) to fix`);
+  if (r.commented)       parts.push('report posted on the story');
+  if (r.review)          parts.push(`reviewer: ${r.review.decision}${r.reviewPosted ? ' (posted on the PR)' : ''}`);
+  if (r.commentNote)     parts.push(r.commentNote);
+  if (r.tasksMoved)      parts.push(`${r.tasksMoved} task(s) moved`);
   if (r.commitNote)      parts.push(r.commitNote);
-  if (r.pmUpdated)       parts.push(`${labels.pmLabel} → ${labels.readyState}${r.pmId ? ` (#${r.pmId})` : ''}`);
+  if (r.pmUpdated)       parts.push(`${labels.pmLabel} → ${r.pmState || labels.readyState}${r.pmId ? ` (#${r.pmId})` : ''}`);
   if (r.pmNote)          parts.push(r.pmNote);
   if (r.notified)        parts.push(`notified ${labels.notifyLabel}`);
 
   const errors = Object.entries(r.errors).map(([key, value]) => `${key}: ${String(value).slice(0, MAX_ERROR_CHARS)}`);
   const icon   = errors.length === 0 ? VERDICT_ICON[r.verdict] : '⚠️';
+  const blockedBy = r.pr && r.pr.status === 'blocked' ? r.pr.blockers.map((b, i) => `      ${i + 1}. ${b}`) : [];
   return [
     `${icon} ${r.storyId} — ${r.title || ''} [${r.verdict}]`,
     parts.length > 0 ? `   ${parts.join(' · ')}` : '',
+    ...blockedBy,
     errors.length > 0 ? `   ⚠️  ${errors.join(' · ')}` : '',
   ].filter(Boolean).join('\n');
 }
 
 function renderFinal({ results, blockedCount, commitEnabled, pmLabel }) {
-  const clean = results.filter(r => Object.keys(r.errors).length === 0).length;
-  const ids   = results.filter(r => r.pmId).map(r => `  ${r.storyId} → ${pmLabel} #${r.pmId}`);
-  return `\n📊 Build complete — ${clean} clean, ${results.length - clean} with warnings, ${blockedCount} blocked.\n` +
+  const waiting = results.filter(r => r.pr && r.pr.status === 'blocked').length;
+  const clean   = results.filter(r => Object.keys(r.errors).length === 0 && !(r.pr && r.pr.status === 'blocked')).length;
+  const ids     = results.filter(r => r.pmId).map(r => `  ${r.storyId} → ${pmLabel} #${r.pmId}`);
+  return `\n📊 Build complete — ${clean} clean, ${results.length - clean - waiting} with warnings, ${blockedCount} blocked${waiting > 0 ? `, ${waiting} without a pull request (not ready)` : ''}.\n` +
     (ids.length > 0 ? `${ids.join('\n')}\n` : '') +
-    (clean > 0 ? `Next: review with \`git status\` / \`git diff\`${commitEnabled ? ' / `git show HEAD`' : ''}, push when ready, then \`/evyasys:Qa signoff <StoryID>\`.` : '');
+    (results.some(r => r.pr && r.pr.status === 'raised') ? 'Next: the pull request(s) above — with the reviewer\'s findings already on them and on the stories — are merged by a person, then `/evyasys:Qa`. Fix any blocking review issues first.\n' : '') +
+    (results.some(r => r.pr && r.pr.status === 'blocked') ? 'Next: fix the numbered points above and run `/evyasys:Build <StoryID>` again — nothing was raised, the board is unchanged.\n' : '') +
+    (clean > 0 && !results.some(r => r.pr) ? `Next: review with \`git status\` / \`git diff\`${commitEnabled ? ' / `git show HEAD`' : ''}, push when ready, then \`/evyasys:Qa signoff <StoryID>\`.` : '');
 }
 
 module.exports = { renderVerification, renderBlocked, renderConfirm, renderStatus, renderFinal };
