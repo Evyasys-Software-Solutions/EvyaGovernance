@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evyasys — AI Delivery Pipeline for Claude Code (Azure DevOps, Jira, GitHub, Teams)</title>
+<meta name="description" content="Open-source Claude Code plugin: plan epics, stories and tasks, build with verified lint and test checks, run production-safe QA with an Excel test plan, generate project docs and release — with Azure DevOps, Jira, GitHub Projects, Teams and Slack.">
+<meta name="keywords" content="Claude Code plugin, AI SDLC, Azure DevOps automation, Jira, GitHub Projects, sprint planning AI, user story generator, AI code review, QA test plan, Playwright, release notes, documentation generator">
+<link rel="canonical" href="https://evyasys-software-solutions.github.io/EvyaGovernance/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Evyasys — AI Delivery Pipeline for Claude Code">
+<meta property="og:description" content="Docs → Plan → Build → Qa. Plan work, build with verified checks, test without touching production, release — with human approval at every step.">
+<meta property="og:url" content="https://evyasys-software-solutions.github.io/EvyaGovernance/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "Evyasys",
+  "description": "Open-source Claude Code plugin that adds an AI delivery pipeline — documentation, planning, build with verified checks, and production-safe QA — to software teams using Azure DevOps, Jira, GitHub Projects, Teams and Slack.",
+  "codeRepository": "https://github.com/Evyasys-Software-Solutions/EvyaGovernance",
+  "programmingLanguage": "JavaScript",
+  "license": "https://opensource.org/licenses/MIT",
+  "author": { "@type": "Organization", "name": "Evyasys Software Solutions", "email": "business@evyasys.com" },
+  "runtimePlatform": "Claude Code (Node.js 18+)"
+}
+</script>
+<style>
+  :root { --bg:#ffffff; --fg:#1b1f24; --muted:#57606a; --card:#f6f8fa; --line:#d0d7de; --accent:#6f42c1; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --muted:#9da7b3; --card:#161b22; --line:#30363d; --accent:#a371f7; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:920px; margin:0 auto; padding:0 20px 64px; }
+  header { padding:56px 20px 24px; max-width:920px; margin:0 auto; }
+  h1 { font-size:2.2rem; line-height:1.2; margin:0 0 12px; }
+  h2 { margin:40px 0 12px; font-size:1.4rem; }
+  p.lead { font-size:1.15rem; color:var(--muted); margin:0 0 20px; }
+  a { color:var(--accent); }
+  .cta a { display:inline-block; margin:0 10px 10px 0; padding:10px 18px; border-radius:8px; border:1px solid var(--line); text-decoration:none; font-weight:600; }
+  .cta a.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .flow { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0; }
+  .flow div { flex:1 1 180px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .flow b { display:block; font-size:1.05rem; }
+  .flow span { color:var(--muted); font-size:.92rem; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  code, pre { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.92rem; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; overflow:auto; }
+  table { border-collapse:collapse; width:100%; font-size:.95rem; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  footer { border-top:1px solid var(--line); padding:24px 20px; text-align:center; color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Evyasys — AI Delivery Pipeline for Claude Code</h1>
+  <p class="lead">Plan, build, test and release software with AI — directly inside Claude Code. Integrates with Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack and WhatsApp, with your approval before anything leaves your machine.</p>
+  <div class="cta">
+    <a class="primary" href="https://github.com/Evyasys-Software-Solutions/EvyaGovernance#2-install">Install in 5 minutes</a>
+    <a href="https://github.com/Evyasys-Software-Solutions/EvyaGovernance">View on GitHub</a>
+    <a href="https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/QUICKSTART.md">Quick start</a>
+  </div>
+</header>
+<main>
+  <div class="flow" role="list" aria-label="The Evyasys workflow">
+    <div role="listitem"><b>1 · Docs</b><span>Learn your code: rules, digests, module knowledge</span></div>
+    <div role="listitem"><b>2 · Plan</b><span>Epic → stories → expert tasks on your board</span></div>
+    <div role="listitem"><b>3 · Build</b><span>Code, review and your real lint / test checks</span></div>
+    <div role="listitem"><b>4 · Qa</b><span>Excel test plan, safe runs, sign-off, release notes</span></div>
+  </div>
+
+  <h2>Why teams use it</h2>
+  <div class="grid">
+    <div class="card"><b>Knows your codebase</b><p>Documentation, rules and per-folder guides are generated from your repository and wired into Claude Code so every session follows your standards.</p></div>
+    <div class="card"><b>Plans like a principal engineer</b><p>Stories and tasks with data model, API contract, security and rollback — published to the board without duplicates.</p></div>
+    <div class="card"><b>Proof, not promises</b><p>Build runs your own lint, type-check, build and tests and recomputes the verdict from recorded evidence.</p></div>
+    <div class="card"><b>Never touches production</b><p>QA writes nothing to production or unregistered environments — enforced in code. Failures become grouped bug drafts you approve.</p></div>
+    <div class="card"><b>You stay in control</b><p>Every board update, notification, bug and overwrite waits for approval. Dry-run mode previews everything.</p></div>
+    <div class="card"><b>Free and open source</b><p>MIT licensed. No servers: it runs in your Claude Code and stores everything in your repository.</p></div>
+  </div>
+
+  <h2>Install</h2>
+  <pre><code>/plugin marketplace add https://github.com/Evyasys-Software-Solutions/EvyaGovernance.git
+/plugin install evyasys@EvyaGovernance
+/evyasys:Setup
+/evyasys:Docs</code></pre>
+
+  <h2>The 8 commands</h2>
+  <table>
+    <tr><th>Command</th><th>What it does</th></tr>
+    <tr><td><code>/evyasys:Setup</code></td><td>Choose board and notification tools, enter credentials</td></tr>
+    <tr><td><code>/evyasys:Docs</code></td><td>Generate project documentation, rules, digests and module knowledge; wire them into Claude Code</td></tr>
+    <tr><td><code>/evyasys:Plan</code></td><td>Requirement → epic, stories and tasks published to Azure DevOps, Jira or GitHub</td></tr>
+    <tr><td><code>/evyasys:Build</code></td><td>Implement a story, review it, run real checks, mark Ready for QA</td></tr>
+    <tr><td><code>/evyasys:Qa</code></td><td>Plan, run and sign off testing; consistency audit; PDF release notes; GO / NO-GO verdict</td></tr>
+    <tr><td><code>/evyasys:Update</code> · <code>Repair</code> · <code>Diagnose</code></td><td>Keep the plugin healthy</td></tr>
+  </table>
+
+  <h2>FAQ</h2>
+  <p><b>Does it work with Jira or GitHub?</b> Yes — Azure DevOps, Jira, GitHub Projects, or a local-files mode.</p>
+  <p><b>Can it change my board or message my team without asking?</b> No. Everything waits for your approval.</p>
+  <p><b>Can it harm production data?</b> No. QA never writes to production.</p>
+  <p><b>Is it free?</b> Yes, MIT licensed.</p>
+</main>
+<footer>
+  © Evyasys Software Solutions · <a href="https://github.com/Evyasys-Software-Solutions/EvyaGovernance">GitHub</a> ·
+  <a href="https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/Evyasys-Software-Solutions/EvyaGovernance/issues">Support</a>
+</footer>
+</body>
+</html>

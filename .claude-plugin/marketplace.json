@@ -1,6 +1,6 @@
 {
   "name": "EvyaGovernance",
-  "description": "Evyasys delivery pipeline marketplace — story, brainstorm, dev, QA, release.",
+  "description": "Evyasys — open-source AI delivery pipeline for Claude Code: Docs, Plan, Build, Qa for Azure DevOps, Jira and GitHub teams.",
   "owner": {
     "name": "Evyasys Software Solutions",
     "email": "business@evyasys.com"
@@ -8,13 +8,38 @@
   "plugins": [
     {
       "name": "evyasys",
-      "description": "AI-assisted delivery pipeline: /evyasys:Setup, /evyasys:Docs, /evyasys:Plan, /evyasys:Build, /evyasys:Qa, /evyasys:Update, /evyasys:Repair, /evyasys:Diagnose",
-      "version": "4.0.0",
+      "description": "AI delivery pipeline for Claude Code — /evyasys:Docs, /evyasys:Plan, /evyasys:Build, /evyasys:Qa (plus Setup, Update, Repair, Diagnose). Plans work, builds with verified checks, tests without touching production, documents your code.",
+      "version": "4.0.1",
       "source": "./",
       "author": {
         "name": "Evyasys Software Solutions",
         "email": "business@evyasys.com"
-      }
+      },
+      "keywords": [
+        "claude-code",
+        "claude-code-plugin",
+        "ai-agent",
+        "ai-sdlc",
+        "azure-devops",
+        "jira",
+        "github-projects",
+        "microsoft-teams",
+        "slack",
+        "sprint-planning",
+        "user-stories",
+        "code-review",
+        "qa-automation",
+        "test-plan",
+        "playwright",
+        "release-notes",
+        "documentation-generator",
+        "agile",
+        "devops",
+        "evyasys"
+      ],
+      "homepage": "https://github.com/Evyasys-Software-Solutions/EvyaGovernance",
+      "license": "MIT",
+      "category": "workflow"
     }
   ]
 }

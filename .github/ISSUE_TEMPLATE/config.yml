@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Read the guide first
+    url: https://github.com/Evyasys-Software-Solutions/EvyaGovernance#readme
+    about: Install, setup, commands and troubleshooting

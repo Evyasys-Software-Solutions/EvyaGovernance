@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://evyasys-software-solutions.github.io/EvyaGovernance/sitemap.xml

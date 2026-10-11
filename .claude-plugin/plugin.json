@@ -1,7 +1,7 @@
 {
   "name": "evyasys",
-  "description": "AI-assisted delivery pipeline for teams — story, brainstorm, dev, QA, release — driven by /evyasys:* commands.",
-  "version": "4.0.0",
+  "description": "Open-source Claude Code plugin: an AI delivery pipeline for software teams. Plan epics, stories and tasks, build with verified lint/test checks, run production-safe QA with an Excel test plan, generate project documentation, and release — integrated with Azure DevOps, Jira, GitHub Projects, Teams, Slack and WhatsApp.",
+  "version": "4.0.1",
   "author": {
     "name": "Evyasys Software Solutions",
     "email": "business@evyasys.com"
@@ -10,11 +10,25 @@
   "repository": "https://github.com/Evyasys-Software-Solutions/EvyaGovernance",
   "license": "MIT",
   "keywords": [
-    "evyasys",
-    "evya",
+    "claude-code",
+    "claude-code-plugin",
+    "ai-agent",
+    "ai-sdlc",
     "azure-devops",
-    "teams",
+    "jira",
+    "github-projects",
+    "microsoft-teams",
+    "slack",
+    "sprint-planning",
+    "user-stories",
+    "code-review",
+    "qa-automation",
+    "test-plan",
+    "playwright",
+    "release-notes",
+    "documentation-generator",
     "agile",
-    "delivery-pipeline"
+    "devops",
+    "evyasys"
   ]
 }

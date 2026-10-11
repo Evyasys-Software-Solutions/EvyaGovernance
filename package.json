@@ -1,8 +1,8 @@
 {
   "name": "evyasys",
   "version": "1.0.0",
-  "description": "Evyasys delivery pipeline plugin — story → dev → QA → release",
-  "author": "Evya Systems",
+  "description": "Evyasys — AI delivery pipeline plugin for Claude Code (plan, build, QA, docs) with Azure DevOps, Jira, GitHub, Teams and Slack",
+  "author": "Evyasys Software Solutions",
   "license": "MIT",
   "private": true,
   "engines": {
@@ -16,5 +16,34 @@
     "scan": "python3 scripts/repo_scan.py --summary",
     "test": "node --test"
   },
-  "keywords": ["evyasys", "evya", "azure-devops", "teams", "agile", "delivery"]
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "ai-agent",
+    "ai-sdlc",
+    "azure-devops",
+    "jira",
+    "github-projects",
+    "microsoft-teams",
+    "slack",
+    "sprint-planning",
+    "user-stories",
+    "code-review",
+    "qa-automation",
+    "test-plan",
+    "playwright",
+    "release-notes",
+    "documentation-generator",
+    "agile",
+    "devops",
+    "evyasys"
+  ],
+  "homepage": "https://github.com/Evyasys-Software-Solutions/EvyaGovernance#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Evyasys-Software-Solutions/EvyaGovernance.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Evyasys-Software-Solutions/EvyaGovernance/issues"
+  }
 }

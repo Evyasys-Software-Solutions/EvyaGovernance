@@ -10,6 +10,17 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.0.1] — 2026-10-11
+
+Documentation and discoverability only — no behaviour change, nothing to migrate.
+
+- **README rewritten from scratch**: install (marketplace and clone scripts), project setup (wizard, `login`/`setup` scripts, `project.yaml`), first feature, every command in depth, safety guarantees, file map, configuration, command-line tools for CI, update / repair / upgrade table, troubleshooting, FAQ.
+  The previous long README is kept as `docs/REFERENCE.md`.
+- **Easier to find**: keyword-rich plugin, marketplace and package metadata; `llms.txt`; a landing page (`docs/index.html` with sitemap, robots and structured data) for GitHub Pages;
+  `CONTRIBUTING.md`, `SECURITY.md`, issue and pull-request templates; a maintainer checklist for the GitHub About box, topics, social preview and search indexing (`docs/PROMOTION.md`).
+
+---
+
 ## [4.0.0] — 2026-10-07
 
 **Breaking: the step-by-step delivery commands are removed.** Their one-run replacements do everything they did, and more. **Eight commands remain.**
