@@ -114,6 +114,8 @@ For each of the 37 documents generated:
 - [ ] Every number or absolute in a digest was measured by me and has a row in `docs/digests/CLAIMS.tsv` (6 columns, no shell commands)
 - [ ] `project-boundaries.md` lists every project from the `docs-versions.js scan` inventory with Owns / Never / Depends on, and the dependency law is stated once
 - [ ] Every `forbid` regex was tested with Grep: it matches nothing in code that follows the rule, and `message` says what to do instead
+- [ ] I ran `docs-scan.js`: every significant folder is under a folder guide (or I list why not), every module candidate has module knowledge, and existing `CLAUDE.md` / `.claude` content was read and respected
+- [ ] Guardrail rules exist for protected files and forbidden constructs (`protect:` / `forbid:`), not only how-to rules
 - [ ] Every folder guide mirrors a real folder, is short, and links the rules instead of repeating them
 - [ ] I did not write INDEX.md, the README indexes, `docs/versions/*`, `modules-registry.md` or anything under `.claude/`
 - [ ] Update/retrain: every existing document was read first; none got shorter without a reason the code supports

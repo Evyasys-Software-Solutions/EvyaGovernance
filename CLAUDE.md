@@ -502,9 +502,9 @@ decision, not drift. Anything not listed below is a defect.
 ### Documentation layer (/evyasys:Docs)
 - **Writes outside `.evyasys/`, by design.** Claude Code only loads `CLAUDE.md`, `.claude/rules/` and `.claude/skills/`, so `docs-wire.js` generates a thin, marked layer there:
   a managed block in `CLAUDE.md` (between `EVYASYS:BEGIN/END` markers — text outside is never touched), `.claude/rules/evyasys-*.md` and `.claude/skills/evyasys-*/SKILL.md` carrying a
-  generated marker; `.claude/agents/evyasys-*`; folder guides as a marked block in `<folder>/CLAUDE.md`; and, when a rule declares `forbid:`, `.claude/hooks/evyasys-docs-guard.js` plus a PostToolUse entry
+  generated marker; `.claude/agents/evyasys-*`; folder guides as a marked block in `<folder>/CLAUDE.md`; and, whenever the layer has rules or digests, `.claude/hooks/evyasys-docs-guard.js` plus a PostToolUse entry
   **merged** into `.claude/settings.json` (an unparseable settings file is never overwritten). Only marked content is rewritten or pruned. The sources of truth stay in `.evyasys/`.
-- **The guard hook runs project-local code on every write.** It is generated from `scripts/lib/docs-guard.js`, reads only `.evyasys/docs/rules/**` and the text just written, never runs a shell, and exits 0 on any internal problem.
+- **The guard hook runs project-local code on every write.** It is generated from `scripts/lib/docs-guard.js` (installed whenever the layer has rules or digests), reads only `.evyasys/docs/rules/**` and the text just written, never runs a shell, and exits 0 on any internal problem. It enforces `forbid:` and `protect:` rules and always blocks real-looking secrets.
 - **Confirmation before writing.** The hook confirms before it writes any document (documents are the quality gate and overwriting them is never silent); it touches no PM tool and sends no notification.
 - **Generated, never agent-written:** `docs/INDEX.md`, `docs/rules/README.md`, `docs/digests/README.md`, `docs/versions/*`, `knowledge/modules/README.md`, `memory/modules-registry.md` (`docs-model.validatePath` refuses them).
 - **Claims are data, not shell.** `docs/digests/CLAIMS.tsv` rows are evaluated by `docs-check.js` reading files directly (`count-matches` / `count-files` / `count-glob`); no command from a document is ever executed.
@@ -524,7 +524,7 @@ guarded in code (see "QA safety" below). The Qa prompt discloses them before the
   records in the ledger. In dry-run it still reads but only describes writes.
 - `scripts/lib/qa-env.js add` — writes `.evyasys/qa/environments.json`. A `prod` or unclassifiable environment stays read-only whatever it says.
 - `scripts/lib/qa-specs.js run` — runs Playwright specs under the generated guard fixture.
-- `scripts/lib/qa-workbook.js`, `consistency-scan.js`, `docs-versions.js scan`, `docs-check.js` — read-only.
+- `scripts/lib/qa-workbook.js`, `consistency-scan.js`, `docs-versions.js scan`, `docs-scan.js`, `docs-check.js` — read-only.
 
 ### QA safety (/evyasys:Qa)
 - **No data is created, changed or deleted on production.** Enforced by `qa-env.js` (environment kinds; `allowWrites` only

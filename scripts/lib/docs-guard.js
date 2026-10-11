@@ -12,6 +12,11 @@
  * `forbid` pattern matches it exits 2 with a message that names the rule file, which is the "lazy-load" signal: the agent opens exactly
  * that rule, learns the correct pattern and reworks the change. Deterministic, no model involved.
  *
+ * Two more guardrails, mirroring what mature projects keep as separate rule files:
+ *   protect: <glob, glob>      a rule file may protect paths (production config, lockfiles, generated code): ANY write to them is blocked
+ *   built-in secrets check     text that looks like a real credential (private key, cloud / GitHub / Slack tokens, JWT) is blocked everywhere;
+ *                              a line containing "EXAMPLE" or "evyasys:allow-secret" is exempt
+ *
  * It is a safety net, never a gate that can wedge a session: any internal problem (bad JSON, unreadable rule, invalid pattern) exits 0.
  *
  * This file is COPIED into projects as `.claude/hooks/evyasys-docs-guard.js` and must run with Node alone. The small frontmatter / glob
@@ -31,6 +36,18 @@ const RULES_DIR   = ['.evyasys', 'docs', 'rules'];
 const SKIP_PREFIX = ['.evyasys/', '.claude/', 'node_modules/', '.git/'];
 const MAX_TEXT    = 400_000;
 const MAX_REPORT  = 5;
+const SECRET_PATTERNS = [
+  /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bgh[pousr]_[A-Za-z0-9]{36,}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}/,
+  /\bsk-[A-Za-z0-9]{32,}\b/,
+  /\bAIza[0-9A-Za-z_-]{35}\b/,
+  /AccountKey=[A-Za-z0-9+/=]{40,}/,
+  /\beyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/,
+];
+const SECRET_EXEMPT = /EXAMPLE|evyasys:allow-secret/;
+const SECRET_MESSAGE = 'this looks like a real credential — read it from configuration or a secret store instead of writing it into code';
 
 function parseFrontmatter(text) {
   const match = String(text).match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
@@ -71,12 +88,15 @@ function collectRules(projectDir) {
   for (const file of listRuleFiles(base)) {
     let meta;
     try { meta = parseFrontmatter(fs.readFileSync(file, 'utf8')); } catch { continue; }
+    const relRule = path.relative(projectDir, file).split(path.sep).join('/');
+    const message = meta.message || 'this pattern is not allowed here';
+    const globsOf = (value) => String(value || '').split(',').map(p => p.trim()).filter(Boolean).map(globToRegExp);
+    if (meta.protect) rules.push({ rule: relRule, patterns: globsOf(meta.protect), forbid: null, protect: true, message });
     if (!meta.forbid) continue;
     let forbid;
     try { forbid = new RegExp(meta.forbid); } catch { continue; }
-    const patterns = String(meta.applies_to || '').split(',').map(p => p.trim()).filter(Boolean).map(globToRegExp);
-    if (patterns.length === 0) continue;
-    rules.push({ rule: path.relative(projectDir, file).split(path.sep).join('/'), patterns, forbid, message: meta.message || 'this pattern is not allowed here' });
+    const patterns = globsOf(meta.applies_to);
+    if (patterns.length > 0) rules.push({ rule: relRule, patterns, forbid, protect: false, message });
   }
   return rules;
 }
@@ -86,9 +106,12 @@ function checkText(rules, relFile, text) {
   const found = [];
   const lines = String(text).slice(0, MAX_TEXT).split(/\r?\n/);
   for (const r of rules.filter(x => x.patterns.some(p => p.test(relFile)))) {
+    if (r.protect) { found.push({ rule: r.rule, message: r.message, line: 1 }); continue; }
     const at = lines.findIndex(l => r.forbid.test(l));
     if (at !== -1) found.push({ rule: r.rule, message: r.message, line: at + 1 });
   }
+  const secretAt = lines.findIndex(l => !SECRET_EXEMPT.test(l) && SECRET_PATTERNS.some(p => p.test(l)));
+  if (secretAt !== -1) found.push({ rule: null, message: SECRET_MESSAGE, line: secretAt + 1 });
   return found;
 }
 
@@ -114,7 +137,7 @@ function main() {
       if (rel.startsWith('..')) process.exit(0);
       const violations = checkText(collectRules(projectDir), rel, writtenText(payload.tool_name, input)).slice(0, MAX_REPORT);
       if (violations.length === 0) process.exit(0);
-      process.stderr.write(`${violations.map(v => `✖ ${rel}:${v.line} — ${v.message}\n  Read the rule, then rework the change: ${v.rule}`).join('\n')}\n`);
+      process.stderr.write(`${violations.map(v => `✖ ${rel}:${v.line} — ${v.message}\n  ${v.rule ? `Read the rule, then rework the change: ${v.rule}` : 'Remove the secret from the change (add "evyasys:allow-secret" to the line only for a harmless fixture).'}`).join('\n')}\n`);
       process.exit(2);
     } catch {
       process.exit(0);
@@ -124,4 +147,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { collectRules, checkText, writtenText, parseFrontmatter, globToRegExp };
+module.exports = { collectRules, checkText, writtenText, parseFrontmatter, globToRegExp, SECRET_PATTERNS };

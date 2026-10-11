@@ -170,6 +170,17 @@ The hook overwrites only the regenerated documents; all other docs are untouched
 
 ---
 
+## Phase 0b — Map the whole repository (run before anything else)
+
+`node $EVYA_AI/../scripts/lib/docs-scan.js` prints a deterministic map: languages, every **significant folder** (source files held directly and in total, extensions, whether it has tests),
+**module candidates** (parents of Controllers / Handlers / Services / Repositories / Views / … folders), configuration files, the Claude files that already exist (`CLAUDE.md`, `.claude/`, `.ai/`) and the test folders.
+Together with `docs-versions.js scan` (projects, versions, references) it is your **coverage list**:
+
+- Every significant folder must end up **under a folder guide** (a guide on a parent folder covers everything below it) — aim for ≥ 80%; the health check warns below 60% and names the folders you missed.
+- Every module candidate becomes module knowledge, or is listed as skipped with a reason in your summary.
+- Existing `CLAUDE.md` / `.claude` content is **read and respected**: carry its rules into the digests and rules; never contradict it; it stays yours (the wiring only adds marked blocks).
+- Read at least two representative files in every significant folder before you describe it.
+
 ## Phase 1 — Technology scan
 
 Read every config file that exists from the scan target list. For each tool or framework found, record:
@@ -414,6 +425,7 @@ Generate documents in this order — STACK.md first so other docs can reference 
 **Accessibility and visual quality docs (frontend only — skip if `hasFrontend = false` from Phase 3 item 19):**
 36. `fe/ACCESSIBILITY.md`
 37. `fe/VISUAL_QUALITY.md`
+38. `PROMPT_GUIDE.md` — for **people**: how to ask the Evyasys commands for work in *this* project so the result is accurate (see `DOC_MANIFEST.md` #38)
 
 Documents 31–37 are supplementary micro-level documents. They add depth to the core docs and follow the same quality rules — if the project has no evidence for a document (e.g. no frontend layer), output the delimiter and write `> Not applicable — [specific reason].` at the top, exactly as you would for any other document.
 
@@ -443,6 +455,11 @@ The path is relative to `.evyasys/`. See `SCHEMA.md` for every accepted location
 ---
 
 ## Phase 5 — Rules (`docs/rules/<domain>/<concern>.md`)
+
+**Guardrails.** Besides how-to rules, write the **protective** ones a mature project keeps — each as a rule file in the matching domain (`security`, `architecture`, `database`…):
+protected files (`protect:` globs — production configuration, lockfiles, generated code, applied migrations, secrets files), forbidden constructs (`forbid:` — inline SQL in handlers, hard-coded environment URLs, raw credentials, banned imports, `TODO`),
+layer-dependency violations, and the data/secret-handling rules. The guard hook enforces `forbid:` and `protect:`, and always blocks anything that looks like a real credential — so the HARD RULES of every digest should
+be backed by a hook-checked rule wherever a regex or a path can decide.
 
 The core documents say what the project is; **rules say exactly how to write each kind of file**, one concern per file, so an agent
 loads only the rule a check or review names. Choose the domains from what the project has (typical: `architecture`, `backend`, `frontend`,

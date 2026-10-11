@@ -8,6 +8,7 @@
  *   structure   every rule / digest / module / claims file passes docs-model.lintDoc; ids are unique
  *   reach       every `applies_to` pattern of a rule still matches at least one file in the repository
  *   debt        how many existing lines already break a hook-checked rule (information)
+ *   coverage    how many significant folders (docs-scan.js) are under a folder guide — warns below 60%
  *   links       every relative markdown link resolves
  *   claims      `docs/digests/CLAIMS.tsv` — measured facts are re-measured:  exact → error, approx → info
  *   registry    `memory/modules-registry.md` and `knowledge/modules/*` agree
@@ -27,11 +28,13 @@ const { walk, readSmall } = require('./walk-files');
 const { lintDoc, classify, parseFrontmatter, globToRegExp, GENERATED_NAMES } = require('./docs-model');
 const { renderTable } = require('./cli-table');
 const wiring = require('./docs-wire');
+const { significantDirectories } = require('./docs-scan');
 
 const EVYASYS      = '.evyasys';
 const SCAN_ROOTS   = ['docs', 'knowledge/modules'];
 const MAX_CLAIM_FILES = 5_000;
 const STALE_DAYS   = 90;
+const MIN_COVERAGE_PCT = 60;
 const MS_PER_DAY   = 86_400_000;
 const LINK_RE      = /\]\(([^)\s]+)\)/g;
 const SKIP_LINK_RE = /^(?:[a-z]+:|#|\/\/)/i;
@@ -81,6 +84,21 @@ function checkDebt(repoRoot, docs, repoFiles, out) {
     }
     if (hits > 0) out.info.push({ where: doc.rel, message: `${hits} existing line(s) already break this hook-checked rule (legacy code is not blocked; new code is)` });
   }
+}
+
+// "Scan the whole repository" is only credible if it can be measured: how many significant folders sit under a folder guide?
+function checkCoverage(repoRoot, docs, out) {
+  const layered = docs.some(d => ['rule', 'digest'].includes((classify(d.rel) || {}).kind));
+  if (!layered) return;
+  const guided = docs.filter(d => (classify(d.rel) || {}).kind === 'directory').map(d => parseFrontmatter(d.text).meta.directory).filter(Boolean);
+  const significant = significantDirectories(repoRoot);
+  const uncovered = significant.filter(d => !guided.some(g => d.path === g || d.path.startsWith(`${g}/`)));
+  out.stats.coverage = { covered: significant.length - uncovered.length, total: significant.length };
+  if (significant.length === 0 || uncovered.length === 0) return;
+  const pct = Math.round((out.stats.coverage.covered / significant.length) * 100);
+  const sample = uncovered.slice(0, 8).map(d => d.path).join(', ');
+  const entry = { where: 'docs/directories/', message: `${out.stats.coverage.covered} of ${significant.length} significant folders (${pct}%) are under a folder guide — missing: ${sample}${uncovered.length > 8 ? ', …' : ''}` };
+  (pct < MIN_COVERAGE_PCT ? out.warnings : out.info).push(entry);
 }
 
 function checkLinks(repoRoot, docs, out) {
@@ -154,6 +172,7 @@ function check(repoRoot, { today = new Date().toISOString().slice(0, 10) } = {})
   checkStructure(docs, out);
   checkReach(docs, repoFiles, out);
   checkDebt(repoRoot, docs, repoFiles, out);
+  checkCoverage(repoRoot, docs, out);
   checkLinks(repoRoot, docs, out);
   out.stats.claims = checkClaims(repoRoot, docs, repoFiles, out);
   checkRegistry(repoRoot, out);

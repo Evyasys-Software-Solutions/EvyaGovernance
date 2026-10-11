@@ -83,7 +83,8 @@ function lintRule(info, meta, body, errors, warnings) {
     try { new RegExp(meta.forbid); } catch { errors.push('forbid is not a valid regular expression'); }
     if (!meta.message) errors.push('a rule with forbid needs a message saying what to do instead');
   }
-  if (meta.message && !meta.forbid) warnings.push('message without forbid is never used');
+  if (meta.protect && !meta.message) errors.push('a rule with protect needs a message saying why the path is protected');
+  if (meta.message && !meta.forbid && !meta.protect) warnings.push('message without forbid or protect is never used');
   if (!/```/.test(body)) warnings.push('no code example — a rule without a ✅ / ❌ example is hard to apply');
   if (body.split('\n').length > RULE_WARN_LINES) warnings.push(`over ${RULE_WARN_LINES} lines — split it, one concern per file`);
 }

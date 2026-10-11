@@ -5,7 +5,8 @@ applies_to: "<glob>, <glob>"   # real globs that match real files, e.g. "src/han
 summary: One line — what this rule covers
 enforced_by: <lint rule | test | CI step | hook | manual>
 forbid: <optional — a JavaScript regex, written raw (no YAML escaping), matched against each line of newly written code>
-message: <required with forbid — what to do instead, one line>
+protect: <optional — glob(s) of files that must not be edited by the agent, e.g. config/appsettings.Production.json, **/*.lock>
+message: <required with forbid or protect — what to do instead / why it is protected, one line>
 ---
 
 # <Concern>

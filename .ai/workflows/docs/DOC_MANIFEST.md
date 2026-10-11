@@ -2655,3 +2655,20 @@ Quality bar: an ops engineer knows exactly what is running on the server at any 
 | Secret rotation procedure changed | `CONFIGURATION_MANAGEMENT.md`, `SECURITY.md` |
 | SSL certificate setup or renewal changed | `INFRASTRUCTURE.md`, `SECURITY.md` |
 | Firewall rules changed | `INFRASTRUCTURE.md`, `SECURITY.md` |
+
+
+---
+
+### 38 — PROMPT_GUIDE.md (for people, not agents)
+
+**Purpose:** How a teammate asks the Evyasys commands for work in *this* project so the result is accurate the first time. Modelled on a "how to phrase a task" guide: short, concrete, with this project's own examples.
+
+Required sections:
+1. **The flow in this project** — Docs → Plan → Build → Qa with the project's real board, branch and review conventions.
+2. **Good requests vs. weak requests** — at least 4 pairs for *this* codebase (a weak one-liner and the same request with the module, the rule and the acceptance criteria named), using real module and folder names.
+3. **What to put in a requirement document** — the facts Plan cannot infer here (roles, limits, integrations, edge cases), with this project's examples.
+4. **Which command for which situation** — new feature (Plan → Build → Qa), a defect in existing behaviour (Build with the story/bug ID; never a new plan), a refactor, a release.
+5. **What the hooks will block** — the `protect:` / `forbid:` rules and the secrets guard, in plain words, so nobody is surprised.
+6. **Where to look** — INDEX.md, the digests, the module knowledge, `/evyasys:Docs --check`.
+
+Quality bar: every example uses a real module, file or rule from this project; no generic advice.

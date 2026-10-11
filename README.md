@@ -3,7 +3,7 @@
 **Plan, build, test and release software with AI — from idea to sign-off — directly inside [Claude Code](https://docs.anthropic.com/en/docs/claude-code).**
 Evyasys is an open-source Claude Code plugin that connects your AI coding agent to **Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email**, with a human approval step before anything leaves your machine.
 
-[![Version](https://img.shields.io/badge/version-4.0.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.0.3-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.anthropic.com/en/docs/claude-code)
 [![Commands](https://img.shields.io/badge/slash%20commands-8-orange)](#5-the-8-commands)
@@ -171,7 +171,7 @@ First-run wizard described in [section 3](#3-set-up-your-project). Safe to re-ru
 | **Module knowledge** | `knowledge/modules/<m>/<m>.md` | What a module does and the rules that must not break |
 | Generated | `INDEX.md`, README indexes, `docs/versions/*`, `memory/modules-registry.md` | Built from your manifests — cannot drift |
 
-Then it **wires them into Claude Code** so nothing is skipped: a managed block in `CLAUDE.md`, a block in each guided folder's `CLAUDE.md`, path-scoped `.claude/rules/`, `.claude/skills/`, a specialist agent per stage plus a reviewer in `.claude/agents/`, and — for rules that declare a regex check — a guard hook in `.claude/settings.json` that blocks a violating write and names the rule to read. Your own text, files and settings are never overwritten.
+Then it **wires them into Claude Code** so nothing is skipped: a managed block in `CLAUDE.md`, a block in each guided folder's `CLAUDE.md`, path-scoped `.claude/rules/`, `.claude/skills/`, a specialist agent per stage plus a reviewer in `.claude/agents/`, and a guard hook in `.claude/settings.json` that blocks a write breaking a rule's regex check, touching a protected path, or containing a real-looking secret — naming the rule to read. Your own text, files and settings are never overwritten.
 
 | Run | Mode |
 |---|---|
@@ -291,7 +291,8 @@ The slash commands call these; you can run them directly. Path: your plugin fold
 
 | Tool | Purpose |
 |---|---|
-| `node docs-check.js [--json]` | Documentation health check — exit 1 on errors; ideal for CI |
+| `node docs-scan.js [--summary]` | Map of the whole repository: languages, significant folders, module candidates, existing Claude files |
+| `node docs-check.js [--json]` | Documentation health check (structure, links, measured facts, wiring, **folder-guide coverage**) — exit 1 on errors; ideal for CI |
 | `node docs-versions.js scan \| write` | Project inventory (name, version, framework, dependencies) / write version documents |
 | `node project-checks.js detect \| run \| evidence` | Detect and run your project's lint / type-check / build / test and record evidence |
 | `node board-snapshot.js [--refresh] [--json]` | Read the epics and stories on your board once (cached) |

@@ -13,8 +13,8 @@
  *   .claude/skills/evyasys-modules/        the module registry with a pointer to each module's knowledge document
  *   .claude/agents/evyasys-<stage>.md      one specialist agent per digest: what it owns, never touches, and how it works
  *   .claude/agents/evyasys-reviewer.md     a reviewer that checks a change against every digest and rule
- *   .claude/hooks/evyasys-docs-guard.js    + a PostToolUse entry in .claude/settings.json — blocks a write that breaks a rule's `forbid` check,
- *                                          naming the rule to read (only installed when at least one rule declares a check)
+ *   .claude/hooks/evyasys-docs-guard.js    + a PostToolUse entry in .claude/settings.json — blocks a write that breaks a rule's `forbid` check or touches a `protect`ed path
+ *                                          (naming the rule to read) and any write containing a real-looking secret; installed whenever the layer has rules or digests
  *
  * Every generated file carries a marker; blocks sit between markers inside files you may own. Only marked content is rewritten or pruned,
  * so your own text, your own files and your own settings are never touched. `verify` backs the health check: every digest, rule and guide
@@ -152,7 +152,7 @@ function stageAgent(name, text, hasGuard) {
       `3. Open a full rule in \`${EV}/docs/rules/\` only when a check, a review or the digest names it.`,
       `4. Before editing a file you did not create, read \`${EV}/docs/architecture/project-boundaries.md\`; for shared code list every call site first.`,
       '5. Finish with the list of documents your change makes out of date (`/evyasys:Docs --retrain`, or `--modules <name>` for module behaviour).',
-      ...(hasGuard ? ['', 'A hook checks every write against the rules that declare a check. If it blocks you, it names the rule — read that rule and rework the change; do not work around the hook.'] : []),
+      ...(hasGuard ? ['', 'A hook checks every write: rules that declare a check, protected paths, and anything that looks like a real secret. If it blocks you, it names the rule — read that rule and rework the change; do not work around the hook.'] : []),
       '', '## Owns', '', ...quote(section(body, /^#{2,3}\s+OWN THESE ONLY/i)), '', '## Never touches', '', ...quote(section(body, /^#{2,3}\s+NEVER TOUCH/i))].join('\n') + '\n';
 }
 
@@ -188,8 +188,8 @@ function expected(repoRoot) {
       files.set(`${RULES_DIR}/${PREFIX}rule-${domain}-${name}.md`, ruleStub(domain, name, parseFrontmatter(read(path.join(rulesRoot, domain, f)) || '').meta));
     }
   }
-  const useGuard = guard.collectRules(repoRoot).length > 0;
   const stages = list(path.join(docs, 'digests'), '.md').map(f => f.replace(/\.md$/, ''));
+  const useGuard = stages.length > 0 || files.size > 0 || guard.collectRules(repoRoot).length > 0;
   for (const name of stages) {
     const text = read(path.join(docs, 'digests', `${name}.md`)) || '';
     files.set(`${RULES_DIR}/${PREFIX}digest-${name}.md`, digestStub(name, parseFrontmatter(text).meta));
@@ -322,7 +322,7 @@ function verify(repoRoot) {
   let hasEntry = false;
   try { hasEntry = ((JSON.parse(read(path.join(repoRoot, SETTINGS)) || '{}').hooks || {}).PostToolUse || []).some(isOurs); } catch { hasEntry = false; }
   if (want.guard && !hasEntry) problems.push({ where: SETTINGS, message: 'the rule guard hook is not registered (run /evyasys:Docs --update)' });
-  if (!want.guard && hasEntry) problems.push({ where: SETTINGS, message: 'a guard hook is registered but no rule declares a check any more' });
+  if (!want.guard && hasEntry) problems.push({ where: SETTINGS, message: 'a guard hook is registered but there are no rules or digests any more' });
 
   const claude = read(path.join(repoRoot, 'CLAUDE.md')) || '';
   if (want.files.size > 0 && !(claude.includes(BLOCK_BEGIN) && claude.includes(BLOCK_END))) problems.push({ where: 'CLAUDE.md', message: 'no Evyasys block — Claude Code is not told the documentation exists' });

@@ -10,6 +10,17 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.0.3] — 2026-10-11
+
+`/evyasys:Docs` now covers the whole repository measurably and guards it. No migration needed.
+
+- **`docs-scan.js`** — a deterministic map of the repository (languages, significant folders, module candidates, configs, existing `CLAUDE.md` / `.claude` files, tests). The Docs prompt starts from it, respects what already exists, and must cover every significant folder.
+- **Coverage in the health check** — how many significant folders sit under a folder guide; warns below 60% and names the missing ones.
+- **Guardrails** — rules can `protect:` paths (any write blocked) as well as `forbid:` patterns; the guard hook always blocks real-looking secrets (private keys, cloud/GitHub/Slack tokens, JWTs) and is installed whenever the layer has rules or digests.
+- **`PROMPT_GUIDE.md`** — a core document for people: how to ask the commands for work in *this* project, with real examples.
+
+---
+
 ## [4.0.2] — 2026-10-11
 
 Teams notifications redesigned — one clean layout, clickable board links, richer facts. No behaviour change to boards; other channels are unaffected.

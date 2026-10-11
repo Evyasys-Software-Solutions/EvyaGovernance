@@ -39,6 +39,7 @@ Anything outside these shapes is rejected and nothing from it is written.
 | `knowledge/modules/<module>/<anything>.md` | extra module material (workflows, statuses, SQL notes) | — |
 
 **Hook-checked rules.** A rule file may add `forbid:` (a raw JavaScript regex) and `message:` to its frontmatter. The guard hook then tests every newly written line of a file matched by `applies_to` and blocks the write, naming the rule.
+A rule may also add `protect:` (globs, with a `message:`): **any** write to a matching file is blocked. Independently of rules, the hook always blocks text that looks like a real credential (private keys, cloud/GitHub/Slack tokens, JWTs; a line containing `EXAMPLE` or `evyasys:allow-secret` is exempt).
 
 **Never written by you** (the hook generates them — and the whole wiring layer: `CLAUDE.md` block, `.claude/rules`, `.claude/skills`, `.claude/agents`, `.claude/hooks`, `.claude/settings.json`): `docs/INDEX.md`, `docs/rules/README.md`, `docs/digests/README.md`, `docs/versions/*`,
 `knowledge/modules/README.md`, `memory/modules-registry.md`.

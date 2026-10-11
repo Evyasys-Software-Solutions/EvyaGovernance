@@ -325,6 +325,10 @@ test('guard hook: installed only when a rule declares a check, merged into the u
 
   fs.rmSync(path.join(root, '.evyasys/docs/rules/backend/no-inline-sql.md'));
   wiring.wire(root);
+  assert.ok(fs.existsSync(path.join(root, '.claude/hooks/evyasys-docs-guard.js')), 'still guarding secrets while other rules and digests exist');
+  fs.rmSync(path.join(root, '.evyasys/docs/rules'), { recursive: true });
+  fs.rmSync(path.join(root, '.evyasys/docs/digests'), { recursive: true });
+  wiring.wire(root);
   assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-docs-guard.js')));
   const after = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
   assert.equal(after.hooks.PostToolUse.length, 1);
@@ -376,4 +380,79 @@ test('guard: the copy shipped into projects behaves exactly like the helpers in 
   }
   const sample = '---\nid: x\napplies_to: "a/**, b/*.js"\nforbid: "foo"\n---\nbody';
   assert.deepEqual(guard.parseFrontmatter(sample), model.parseFrontmatter(sample).meta);
+});
+
+// ── scan, coverage, protected paths, secrets ─────────────────────────────────
+
+test('scan: maps the whole repository — languages, significant folders, module candidates, configs, existing Claude files — without reading code', () => {
+  const scan = require('../scripts/lib/docs-scan');
+  const root = tmpRepo();
+  for (let i = 0; i < 8; i++) write(root, `src/api/Controllers/C${i}.cs`, 'class C {}');
+  for (let i = 0; i < 7; i++) write(root, `src/api/Services/S${i}.cs`, 'class S {}');
+  for (let i = 0; i < 3; i++) write(root, `src/api/Models/M${i}.cs`, 'class M {}');
+  for (let i = 0; i < 6; i++) write(root, `web/js/a${i}.js`, 'x');
+  write(root, 'tests/unit/a.test.js', 'x');
+  write(root, 'package.json', '{}');
+  write(root, 'src/api/api.csproj', '<Project/>');
+  write(root, 'CLAUDE.md', '# mine');
+  write(root, 'src/api/CLAUDE.md', '# api');
+  write(root, '.evyasys/docs/x.md', '# ignored');
+  write(root, 'node_modules/p/index.js', 'ignored');
+
+  const result = scan.scan(root);
+  assert.deepEqual(result.languages, { '.cs': 18, '.js': 7 });
+  assert.deepEqual(result.directories.map(d => d.path), ['src/api/Controllers', 'src/api/Services', 'web/js']);
+  assert.deepEqual(result.modules, [{ path: 'src/api', layers: ['controllers', 'models', 'services'] }]);
+  assert.deepEqual(result.configs.sort(), ['package.json', 'src/api/api.csproj']);
+  assert.deepEqual(result.existing.claudeMd.sort(), ['CLAUDE.md', 'src/api/CLAUDE.md']);
+  assert.equal(result.totals.sourceFiles, 25);
+  assert.deepEqual(scan.significantDirectories(root).map(d => d.path), ['src/api/Controllers', 'src/api/Services', 'web/js']);
+});
+
+test('coverage: the health check measures how much of the repository sits under a folder guide, and warns when too little does', () => {
+  const root = tmpRepo();
+  for (const dir of ['api', 'web', 'db', 'jobs']) for (let i = 0; i < 7; i++) write(root, `src/${dir}/f${i}.js`, 'x');
+  write(root, '.evyasys/docs/rules/backend/handler.md', RULE);
+  write(root, '.evyasys/docs/digests/backend.md', DIGEST);
+  write(root, '.evyasys/docs/directories/src/api.md', DIRECTORY.replace('src/handlers', 'src/api'));
+  wiring.wire(root);
+
+  const low = checker.check(root, { today: '2026-10-07' });
+  assert.deepEqual(low.stats.coverage, { covered: 1, total: 5 });
+  assert.match(low.warnings.map(w => w.message).join(), /1 of 5 significant folders \(20%\) are under a folder guide — missing: src, src\/db, src\/jobs, src\/web/);
+
+  write(root, '.evyasys/docs/directories/src.md', DIRECTORY.replace('src/handlers', 'src'));
+  wiring.wire(root);
+  const full = checker.check(root, { today: '2026-10-07' });
+  assert.deepEqual(full.stats.coverage, { covered: 5, total: 5 });
+  assert.ok(!full.warnings.some(w => /folder guide/.test(w.message)), 'a guide on a parent folder covers everything below it');
+});
+
+test('guard: protected paths block any write, and real-looking secrets are blocked everywhere unless exempted', () => {
+  const guard = require('../scripts/lib/docs-guard');
+  const root = tmpRepo();
+  write(root, '.evyasys/docs/rules/security/prod-config.md', '---\nid: security-prod-config\ndomain: security\napplies_to: "src/**"\nprotect: config/appsettings.Production.json, **/*.lock\nmessage: production settings are changed through the deployment pipeline\n---\n\n# Production config\n\n```\n```\n');
+  const rules = guard.collectRules(root);
+  assert.equal(rules.length, 1);
+  assert.deepEqual(guard.checkText(rules, 'config/appsettings.Production.json', '{}').map(v => [v.rule, v.message]), [['.evyasys/docs/rules/security/prod-config.md', 'production settings are changed through the deployment pipeline']]);
+  assert.equal(guard.checkText(rules, 'yarn.lock', 'x').length, 1);
+  assert.deepEqual(guard.checkText(rules, 'config/appsettings.Development.json', '{}'), []);
+  assert.match(model.lintDoc('docs/rules/security/p.md', '---\nid: security-p\ndomain: security\napplies_to: "a"\nprotect: a\n---\n```\n```').errors.join(), /protect needs a message/);
+
+  const secrets = [
+    '-----BEGIN RSA PRIVATE KEY-----', `const k = "AKIA${'A1B2C3D4E5F6G7H8'}";`, `token = "ghp_${'a'.repeat(36)}"`, `slack = "xoxb-1234567890-abcdef"`,
+    `Server=x;AccountKey=${'A'.repeat(44)}==;`, `jwt = "eyJ${'a'.repeat(20)}.eyJ${'b'.repeat(20)}.${'c'.repeat(12)}"`,
+  ];
+  for (const line of secrets) assert.equal(guard.checkText([], 'src/a.js', line).length, 1, line);
+  assert.deepEqual(guard.checkText([], 'src/a.js', 'const id = "AKIAIOSFODNN7EXAMPLE";'), [], 'documented example keys are exempt');
+  assert.deepEqual(guard.checkText([], 'src/a.js', `key = "AKIA${'A1B2C3D4E5F6G7H8'}" // evyasys:allow-secret (test fixture)`), []);
+  assert.deepEqual(guard.checkText([], 'src/a.js', 'const password = process.env.DB_PASSWORD;'), []);
+  assert.deepEqual(guard.checkText([], '.evyasys/docs/x.md', secrets[0]), [], 'documentation is never guarded');
+
+  const run = (content) => spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'lib', 'docs-guard.js')], { input: JSON.stringify({ tool_name: 'Write', tool_input: { file_path: path.join(root, 'src/a.js'), content } }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+  const blocked = run(secrets[2]);
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /src\/a\.js:1 — this looks like a real credential/);
+  assert.match(blocked.stderr, /evyasys:allow-secret/);
+  assert.equal(run('const x = 1;').status, 0);
 });
