@@ -10,6 +10,17 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.0.2] — 2026-10-11
+
+Teams notifications redesigned — one clean layout, clickable board links, richer facts. No behaviour change to boards; other channels are unaffected.
+
+- **One layout for every card**: a coloured header band (blue planning · amber in flight · green done · red action required), 3–6 key facts, a table with real columns (no more `a | b | c` text), a **Next:** line with the command to run, and an **Open in Azure DevOps / Jira / GitHub** button. Full-width cards.
+- **Board IDs are links** (Azure DevOps, Jira, GitHub) in the Plan, Build and Qa cards.
+- **Richer, verified content**: *Ready for QA* shows the gate's verdict, each check ✅/❌, unit tests, files changed, review findings and the commit; *Done* shows cases and acceptance criteria passed and the gates; an application-wide QA run shows the GO / CONDITIONAL / NO-GO verdict with reasons; defect cards list grouped candidates with severity; long lists are capped at ten rows.
+- Tests: `tests/teams-cards.test.js`.
+
+---
+
 ## [4.0.1] — 2026-10-11
 
 Documentation and discoverability only — no behaviour change, nothing to migrate.

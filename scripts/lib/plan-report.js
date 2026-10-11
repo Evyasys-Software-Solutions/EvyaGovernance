@@ -51,7 +51,7 @@ function notificationPayloads({ plan, items, ids, pmLabel }) {
     .map(s => {
       const taskIds = tasksOf(s.storyId).map(t => ids[t.taskId]).filter(Boolean);
       const hasFail = failed.has(s.storyId) || tasksOf(s.storyId).some(t => failed.has(t.taskId));
-      return { storyId: s.storyId, title: s.title, epicId: s.epicId, taskCount: taskIds.length, pmIds: taskIds, specCount: 0, status: hasFail ? 'sync-failed' : 'synced' };
+      return { storyId: s.storyId, title: s.title, epicId: s.epicId, points: s.points, pmId: ids[s.storyId] || null, taskCount: taskIds.length, pmIds: taskIds, specCount: 0, status: hasFail ? 'sync-failed' : 'synced' };
     });
 
   return { epics, stories };

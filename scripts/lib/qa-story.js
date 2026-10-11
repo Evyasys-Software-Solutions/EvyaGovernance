@@ -39,6 +39,17 @@ function verifiedAc(ac, rows) {
   return { ...ac, passed: ac.passed === true && ac.caseIds.length > 0 && ac.caseIds.every(id => (rows.get(id) || {}).result === 'Pass') };
 }
 
+function finishedExtras({ story, prepared, mine, map }) {
+  const rows = caseRows(prepared);
+  const ids = Array.isArray(story.caseIds) ? story.caseIds : [];
+  const acs = (story.acs || []).map(ac => verifiedAc(ac, rows));
+  return {
+    title: story.title, pmId: map.lookup(story.storyId), gates: story.gates || {}, lowDefects: mine.length,
+    cases: { passed: ids.filter(id => (rows.get(id) || {}).result === 'Pass').length, total: ids.length },
+    acs: { passed: acs.filter(a => a.passed || a.waived).length, total: acs.length },
+  };
+}
+
 function decideStories({ stories, prepared }) {
   const rows = caseRows(prepared);
   return stories.map(story => {
@@ -81,6 +92,8 @@ async function moveState({ cfg, map, storyId, state, labels, entry }) {
   if (res.error) entry.errors.push(`${labels.pmLabel}: ${res.error}`); else entry.pmId = pmId;
 }
 
+const CLUSTER_FIELDS = (c) => ({ id: c.id, title: c.title, severity: c.severity, cases: c.caseIds.length });
+
 async function sendEvent({ cfg, event, storyId, extras = {}, entry }) {
   const res = await runIntegration({
     name: `${cfg.notificationTool}:${event} [${storyId}]`, cfg, args: { storyId, ...extras },
@@ -99,7 +112,7 @@ async function finaliseStories({ cfg, entries, collected, prepared, labels }) {
       if (phase === 'start') {
         if (Object.hasOwn(collected.testPlans, storyId)) saveArtefact(cfg.repoRoot, storyId, 'TestPlan', collected.testPlans[storyId], entry);
         await moveState({ cfg, map, storyId, state: QA_STATE, labels, entry });
-        if (labels.hasNotify) await sendEvent({ cfg, event: 'qa-started', storyId, entry });
+        if (labels.hasNotify) await sendEvent({ cfg, event: 'qa-started', storyId, extras: { title: story.title, pmId: map.lookup(storyId) }, entry });
         entry.state = QA_STATE;
       } else {
         if (Object.hasOwn(collected.releaseNotes, storyId)) saveArtefact(cfg.repoRoot, storyId, 'ReleaseNotes', collected.releaseNotes[storyId], entry);
@@ -107,8 +120,8 @@ async function finaliseStories({ cfg, entries, collected, prepared, labels }) {
         if (done) await moveState({ cfg, map, storyId, state: DONE_STATE, labels, entry });
         const mine = prepared.clusters.filter(c => c.caseIds.some(id => (story.caseIds || []).includes(id)));
         if (labels.hasNotify) {
-          if (mine.length > 0) await sendEvent({ cfg, event: 'bug-found', storyId, extras: { count: mine.length, criticalCount: mine.filter(c => c.severity <= 2).length || undefined }, entry });
-          if (done) await sendEvent({ cfg, event: 'qa-finished', storyId, entry });
+          if (mine.length > 0) await sendEvent({ cfg, event: 'bug-found', storyId, extras: { count: mine.length, criticalCount: mine.filter(c => c.severity <= 2).length || undefined, clusters: mine.map(CLUSTER_FIELDS), env: prepared.runMeta.env, build: prepared.runMeta.build, draftsFile: prepared.draftsRel }, entry });
+          if (done) await sendEvent({ cfg, event: 'qa-finished', storyId, extras: finishedExtras({ story, prepared, mine, map }), entry });
         }
         entry.state = decision.state;
       }

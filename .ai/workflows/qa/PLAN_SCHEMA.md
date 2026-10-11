@@ -112,6 +112,7 @@ Saved to `.evyasys/knowledge/qa/<module>.md`.
 ```json
 {
   "phase": "start | finish",
+  "title": "Story title (shown on the Teams card)",
   "caseIds": ["VEN-001", "VEN-002"],
   "acs": [{ "id": "AC1", "passed": true, "caseIds": ["VEN-001"] }, { "id": "AC2", "passed": false, "waived": true, "followUp": "EVYA-1100" }],
   "gates": { "security": "PASS", "performance": "N/A", "accessibility": "PASS", "dataIntegrity": "N/A" },

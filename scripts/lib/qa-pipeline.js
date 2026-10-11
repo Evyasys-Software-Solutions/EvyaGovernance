@@ -223,7 +223,7 @@ async function prepare({ cfg, collected, today }) {
   });
   const clusters = defects.clusterFailures(failingCases(state, results, runMeta));
   return {
-    ok: true, problems, warnings, manifest, plan: collected.plan, known, env, runMeta, results, clusters, existing, state, ledgerPending,
+    ok: true, problems, warnings, manifest, draftsRel: clusters.length > 0 ? `.evyasys/qa/defects/${runId}.md` : null, plan: collected.plan, known, env, runMeta, results, clusters, existing, state, ledgerPending,
     file: wb.file, project: (collected.plan && collected.plan.project) || existing.project || manifest.project || 'Project',
     scope: manifest.scope || (collected.plan && collected.plan.scope && collected.plan.scope.description) || 'application', consistency: consistency && consistency.scanned,
   };
@@ -305,14 +305,14 @@ async function notifyRun({ cfg, prepared, scope }) {
   if (failures.length > 0) {
     const res = await runIntegration({
       name: `${cfg.notificationTool}:bug-found [${scope}]`, cfg, args: { storyId: scope, count: failures.length, criticalCount: blockers.length },
-      live: () => notify.send(cfg, { event: 'bug-found', storyId: scope, count: failures.length, criticalCount: blockers.length || undefined }),
+      live: () => notify.send(cfg, { event: 'bug-found', storyId: scope, count: failures.length, criticalCount: blockers.length || undefined, clusters: failures.map(c => ({ id: c.id, title: c.title, severity: c.severity, cases: c.caseIds.length })), env: prepared.runMeta.env, build: prepared.runMeta.build, draftsFile: prepared.draftsRel }),
     });
     sent.push(res.error ? `bug-found failed: ${res.error}` : 'bug-found');
   }
   if (blockers.length === 0) {
     const res = await runIntegration({
       name: `${cfg.notificationTool}:qa-finished [${scope}]`, cfg, args: { storyId: scope },
-      live: () => notify.send(cfg, { event: 'qa-finished', storyId: scope }),
+      live: () => notify.send(cfg, { event: 'qa-finished', storyId: scope, readiness: prepared.state.readiness.verdict, reasons: prepared.state.readiness.reasons, totals: { ...prepared.state.stats.totals, p0Failing: prepared.state.stats.totals.p0Failing }, env: prepared.runMeta.env, build: prepared.runMeta.build }),
     });
     sent.push(res.error ? `qa-finished failed: ${res.error}` : 'qa-finished');
   }

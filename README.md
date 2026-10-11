@@ -3,7 +3,7 @@
 **Plan, build, test and release software with AI — from idea to sign-off — directly inside [Claude Code](https://docs.anthropic.com/en/docs/claude-code).**
 Evyasys is an open-source Claude Code plugin that connects your AI coding agent to **Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email**, with a human approval step before anything leaves your machine.
 
-[![Version](https://img.shields.io/badge/version-4.0.1-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.0.2-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.anthropic.com/en/docs/claude-code)
 [![Commands](https://img.shields.io/badge/slash%20commands-8-orange)](#5-the-8-commands)
@@ -273,7 +273,17 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. Details: [docs/REFERENCE.md
 | Lower token use | `/evyasys:Setup` offers context compression (needs Python 3.8+); `EVYASYS_COMPRESS=0` bypasses it. Saved in `~/.evyasys/settings.json`, kept across updates |
 | Force a tool per run | `EVYASYS_PM_TOOL`, `EVYASYS_NOTIFY_TOOL`, `EVYASYS_REPO_ROOT` environment variables |
 
-**Notifications your channel receives** (after your approval): epics ready · stories ready · subtasks ready · dev finished · QA started · bugs found · released / release notes.
+**Notifications your channel receives** (after your approval). Teams cards share one layout — a coloured header band (blue planning · amber in flight · green done · red action required), 3–6 key facts, a table with real columns, a **Next:** line naming the command to run, and an **Open in Azure DevOps / Jira / GitHub** button. Board IDs are clickable.
+
+| After | Card | Shows |
+|---|---|---|
+| `/evyasys:Plan` | Epics ready · Plan published | Epics and stories with their board IDs (linked), task counts, the first `Build` command |
+| `/evyasys:Build` | Ready for QA | Verdict, each check ✅/❌, unit tests, files changed, review findings, commit, board link |
+| `/evyasys:Qa signoff` | QA started · Done | Cases and acceptance criteria passed, gates, open defects |
+| `/evyasys:Qa run` | GO / CONDITIONAL / NO-GO · Defect candidates | Readiness with reasons; grouped defects with severity |
+| `/evyasys:Qa release` | Release | Version, stories, gates, what changed, known issues |
+
+**What the commands change on the board:** `Plan` creates or updates the Epic → Story → Task hierarchy with parent links and dependency links (each item tagged `evya:<ID>`, so re-runs never duplicate) and records the Evyasys ID ↔ board ID map in `.evyasys/.ado-map.json`, which is written back into the story files. `Build` moves a story to *In Progress* (when you approve the approach) and *Ready for QA*. `Qa signoff` moves it to *In QA* and *Done*, and each bug you approve is created as one work item linked to its story.
 
 ## 9. Command-line tools (for CI and power users)
 

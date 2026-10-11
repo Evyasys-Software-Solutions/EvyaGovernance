@@ -99,10 +99,24 @@ async function setReadyState({ cfg, map, story, labels, r }) {
   if (res.error) r.errors.pm = res.error; else Object.assign(r, { pmUpdated: true, pmId });
 }
 
-async function notifyFinished({ cfg, story, r }) {
+const CHECK_GATES = ['format', 'lint', 'typecheck', 'build', 'test'];
+
+// What the card shows is what the gate verified — never the agent's own claim.
+function finishedPayload({ story, verdict, files, r }) {
+  const count = (severity) => verdict.issues.filter(i => i.severity === severity).length;
+  return {
+    event: 'dev-finished', storyId: story.storyId, title: story.title, epicId: story.epicId, pmId: r.pmId || null,
+    verdict: verdict.verdict, testsMode: verdict.testsMode,
+    checks: CHECK_GATES.filter(name => verdict.gates[name] !== undefined).map(name => ({ name, status: verdict.gates[name] })),
+    filesChanged: files.length, commitSha: r.commitSha || null, branch: r.featureBranch || null, critical: count('critical'), important: count('important'),
+  };
+}
+
+async function notifyFinished({ cfg, story, verdict, files, r }) {
+  const payload = finishedPayload({ story, verdict, files, r });
   const res = await runIntegration({
-    name: `notify:dev-finished [${story.storyId}]`, cfg, args: { event: 'dev-finished', storyId: story.storyId },
-    live: () => notify.send(cfg, { event: 'dev-finished', storyId: story.storyId }),
+    name: `notify:dev-finished [${story.storyId}]`, cfg, args: payload,
+    live: () => notify.send(cfg, payload),
   });
   if (res.error) r.errors.notify = res.error; else r.notified = true;
 }
@@ -142,7 +156,7 @@ async function finaliseStory({ cfg, map, entry, commitEnabled, labels }) {
   else if (!cfg.dryRun && story.featureBranch && files.length > 0) commitStory({ cfg, story, files, r });
 
   await setReadyState({ cfg, map, story, labels, r });
-  if (labels.hasNotify && !r.errors.pm) await notifyFinished({ cfg, story, r });
+  if (labels.hasNotify && !r.errors.pm) await notifyFinished({ cfg, story, verdict, files, r });
   recordTraceability({ cfg, story, verdict, files, r });
   return r;
 }

@@ -9,7 +9,7 @@
     {
       "name": "evyasys",
       "description": "AI delivery pipeline for Claude Code — /evyasys:Docs, /evyasys:Plan, /evyasys:Build, /evyasys:Qa (plus Setup, Update, Repair, Diagnose). Plans work, builds with verified checks, tests without touching production, documents your code.",
-      "version": "4.0.1",
+      "version": "4.0.2",
       "source": "./",
       "author": {
         "name": "Evyasys Software Solutions",

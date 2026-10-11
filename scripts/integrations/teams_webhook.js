@@ -1,30 +1,25 @@
 /**
- * Microsoft Teams Power Automate workflow integration.
+ * Microsoft Teams integration — Adaptive Cards (v1.2) posted to a Power Automate HTTP-trigger webhook.
+ * The flow passes the whole body to "Post adaptive card in a chat or channel".
  *
- * Posts Adaptive Cards (v1.2) to a Power Automate HTTP trigger webhook.
- * The flow passes the entire body to "Post Adaptive Card to Teams".
+ * ── ONE LAYOUT FOR EVERY CARD ────────────────────────────────────────────────
  *
- * ── CARD TEMPLATE ────────────────────────────────────────────────────────────
+ *  ┌──────────────────────────────────────────────┐
+ *  │ 🔀  STAGE LABEL                              │  coloured header band (tone = status)
+ *  │     Title — the one thing that happened      │
+ *  │     Subtitle — the story / scope in words    │
+ *  └──────────────────────────────────────────────┘
+ *   Key        Value                                   ← 3–6 facts, nothing else competes with them
+ *   ┌ Section label ───────────────────────────────┐
+ *   │ ID     Title                        Board    │   ← real columns, linked board IDs, max 10 rows
+ *   └──────────────────────────────────────────────┘
+ *   ➡️ Next: the command to run now
+ *   [ Open in Azure DevOps ]                            ← buttons (only when the board is known)
  *
- *  [BADGE]        Small all-caps stage label, coloured text       — always
- *  [TITLE]        Large bold heading, same colour as badge         — always
- *  [SUBTITLE]     Small subtle context line                        — always
- *  ─────────────────────────────────────────────────────
- *  [SUMMARY]      Key / Value FactSet (2–4 pairs)                  — always
- *  ╔══════════════════════════════════════════════════╗
- *  ║  TABLE SECTION (light grey Container)            ║  — batch events only
- *  ║  Section label                                   ║
- *  ║  ID   Detail | Column | Column | Status          ║
- *  ╚══════════════════════════════════════════════════╝
+ * Tone: blue = planning · amber = in flight / needs a look · green = done / good · red = blocked / action required.
+ * The band uses Teams' own container styles, so contrast is correct in light, dark and high-contrast themes.
  *
- * ── STAGE COLOUR MAP ─────────────────────────────────────────────────────────
- *  Accent     (blue)   → Planning   : epics, stories, subtasks
- *  Warning    (amber)  → In-flight  : dev started, dev finished, QA started
- *  Good       (green)  → Success    : review passed, QA released, release notes
- *  Attention  (red)    → Blocked    : review NO-GO, critical bugs, sync failures
- *
- * Design rule: text colour is always dark/semantic — never Light — so cards
- * are readable in all Teams themes (light, dark, high contrast).
+ * Board links: Azure DevOps, Jira and GitHub IDs become clickable when the project's settings are known.
  *
  * CLI:
  *   node teams_webhook.js <event> [--id <storyId>] [--file <path>] [--count <N>]
@@ -33,74 +28,105 @@ const fs = require('fs');
 const { loadConfig }        = require('../lib/config');
 const { postJsonWithRetry } = require('../lib/http-retry');
 
-// ── Template primitives ───────────────────────────────────────────────────────
+const MAX_ROWS      = 10;
+const MAX_CELL      = 90;
+const PREVIEW_CHARS = 500;
+const TONES         = { planning: 'accent', progress: 'warning', good: 'good', blocked: 'attention' };
 
-/** Wrap body items into a valid Adaptive Card v1.2 envelope. */
-function ac(body) {
+const clip   = (text, max = MAX_CELL) => (String(text || '').length > max ? `${String(text).slice(0, max - 1)}…` : String(text || ''));
+const plural = (n, word) => `${n} ${n === 1 ? word : (/[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : `${word}s`)}`;
+const label  = (v) => (v === undefined || v === null || v === '' ? '—' : String(v));
+
+// ── Board links ───────────────────────────────────────────────────────────────
+
+function workItemUrl(cfg, pmId) {
+  if (!pmId) return null;
+  if (cfg.pmTool === 'devops' && cfg.azure.org && cfg.azure.project) {
+    return `https://dev.azure.com/${encodeURIComponent(cfg.azure.org)}/${encodeURIComponent(cfg.azure.project)}/_workitems/edit/${encodeURIComponent(pmId)}`;
+  }
+  if (cfg.pmTool === 'jira' && cfg.jira.domain) return `https://${cfg.jira.domain}/browse/${encodeURIComponent(pmId)}`;
+  if (cfg.pmTool === 'github' && cfg.github.owner && cfg.github.repo) return `https://github.com/${cfg.github.owner}/${cfg.github.repo}/issues/${encodeURIComponent(pmId)}`;
+  return null;
+}
+
+const boardName = (cfg) => ({ devops: 'Azure DevOps', jira: 'Jira', github: 'GitHub' }[cfg.pmTool] || 'the board');
+
+/** `#123` as a link when the board is known, plain text otherwise. */
+function idLink(cfg, pmId) {
+  if (!pmId) return '—';
+  const url = workItemUrl(cfg, pmId);
+  const text = cfg.pmTool === 'jira' ? String(pmId) : `#${pmId}`;
+  return url ? `[${text}](${url})` : text;
+}
+
+function openAction(cfg, pmId, title) {
+  const url = workItemUrl(cfg, pmId);
+  return url ? { type: 'Action.OpenUrl', title: title || `Open in ${boardName(cfg)}`, url } : null;
+}
+
+// ── Building blocks ───────────────────────────────────────────────────────────
+
+function header({ tone, icon, stage, title, subtitle }) {
   return {
-    type:    'AdaptiveCard',
-    $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
-    version: '1.2',
-    body:    body.filter(Boolean),
+    type: 'Container', style: TONES[tone], bleed: true,
+    items: [{
+      type: 'ColumnSet',
+      columns: [
+        { type: 'Column', width: 'auto', verticalContentAlignment: 'Center', items: [{ type: 'TextBlock', text: icon, size: 'ExtraLarge' }] },
+        {
+          type: 'Column', width: 'stretch', items: [
+            { type: 'TextBlock', text: stage.toUpperCase(), size: 'Small', weight: 'Bolder', isSubtle: true, spacing: 'None' },
+            { type: 'TextBlock', text: title, size: 'Large', weight: 'Bolder', wrap: true, spacing: 'None' },
+            subtitle ? { type: 'TextBlock', text: subtitle, size: 'Small', isSubtle: true, wrap: true, spacing: 'None' } : null,
+          ].filter(Boolean),
+        },
+      ],
+    }],
   };
 }
 
-/**
- * Stage badge — small ALL-CAPS label, coloured text.
- * @param {string} text   e.g. 'Planning', 'In Progress', 'Passed', 'Action Required'
- * @param {string} color  'Accent' | 'Warning' | 'Good' | 'Attention'
- */
-function badge(text, color) {
-  return {
-    type: 'TextBlock', text: text.toUpperCase(),
-    color, weight: 'Bolder', size: 'Small', spacing: 'None',
-  };
+function facts(pairs) {
+  const list = pairs.filter(Boolean);
+  return list.length === 0 ? null : { type: 'FactSet', separator: true, spacing: 'Medium', facts: list.map(([title, value]) => ({ title, value: label(value) })) };
 }
 
-/**
- * Event title — large bold, same colour as badge.
- * @param {string} text
- * @param {string} color  same as badge
- */
-function cardTitle(text, color) {
-  return {
-    type: 'TextBlock', text,
-    color, weight: 'Bolder', size: 'Large', wrap: true, spacing: 'Small',
-  };
-}
-
-/** Subtitle — small subtle line below the title. */
-function cardSubtitle(text) {
-  return {
-    type: 'TextBlock', text,
-    isSubtle: true, size: 'Small', wrap: true, spacing: 'None',
-  };
-}
-
-/**
- * Summary FactSet — key / value pairs, separated from the header.
- * @param {Array<[string, string]>} pairs  e.g. [['Status', 'In Progress']]
- */
-function summaryFacts(pairs) {
-  return {
-    type: 'FactSet', spacing: 'Medium', separator: true,
-    facts: pairs.filter(Boolean).map(([t, v]) => ({ title: t, value: String(v) })),
-  };
-}
-
-/**
- * Table section — light grey container with a label and a FactSet of rows.
- * Used for batch events (epics list, stories list).
- * @param {string}  label   Section heading e.g. 'Story Details'
- * @param {Array}   rows    [{ title: id, value: detailString }]
- */
-function tableSection(label, rows) {
+/** A table of real columns. `columns`: [{ title, width }]; `rows`: arrays of cell strings. */
+function table(sectionLabel, columns, rows) {
+  if (rows.length === 0) return null;
+  const shown = rows.slice(0, MAX_ROWS);
+  const line = (cells, head) => ({
+    type: 'ColumnSet', spacing: 'Small', separator: !head,
+    columns: columns.map((c, i) => ({
+      type: 'Column', width: c.width,
+      items: [{ type: 'TextBlock', text: head ? c.title : clip(cells[i]), wrap: true, size: 'Small', weight: head ? 'Bolder' : 'Default', isSubtle: head }],
+    })),
+  });
   return {
     type: 'Container', style: 'emphasis', spacing: 'Medium',
     items: [
-      { type: 'TextBlock', text: label, weight: 'Bolder', size: 'Small', isSubtle: true, spacing: 'Small' },
-      { type: 'FactSet', facts: rows, spacing: 'Small' },
-    ],
+      { type: 'TextBlock', text: sectionLabel, weight: 'Bolder', size: 'Small', spacing: 'None' },
+      line([], true),
+      ...shown.map(cells => line(cells, false)),
+      rows.length > shown.length ? { type: 'TextBlock', text: `…and ${rows.length - shown.length} more`, size: 'Small', isSubtle: true, spacing: 'Small' } : null,
+    ].filter(Boolean),
+  };
+}
+
+function next(text) {
+  return text ? { type: 'TextBlock', text: `➡️ **Next:** ${text}`, wrap: true, size: 'Small', spacing: 'Medium' } : null;
+}
+
+function note(text, color) {
+  return text ? { type: 'TextBlock', text, wrap: true, size: 'Small', spacing: 'Medium', ...(color ? { color } : { isSubtle: true }) } : null;
+}
+
+function card(blocks, actions = []) {
+  const buttons = actions.filter(Boolean);
+  return {
+    type: 'AdaptiveCard', $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', version: '1.2',
+    msteams: { width: 'Full' },
+    body: blocks.filter(Boolean),
+    ...(buttons.length > 0 ? { actions: buttons } : {}),
   };
 }
 
@@ -109,7 +135,7 @@ function tableSection(label, rows) {
 async function post(adaptiveCard) {
   const cfg = await loadConfig();
   if (cfg.dryRun) {
-    console.log('[evyasys:dry-run] Teams Adaptive Card:\n' + JSON.stringify(adaptiveCard, null, 2));
+    console.log(`[evyasys:dry-run] Teams Adaptive Card:\n${JSON.stringify(adaptiveCard, null, 2)}`);
     return { dryRun: true };
   }
   if (!cfg.teams || !cfg.teams.webhook) {
@@ -119,375 +145,204 @@ async function post(adaptiveCard) {
     const r = await postJsonWithRetry(cfg.teams.webhook, adaptiveCard);
     return { ok: true, attempt: r.attempt };
   } catch (err) {
-    throw new Error('Teams POST failed: ' + err.message);
+    throw new Error(`Teams POST failed: ${err.message}`);
   }
 }
 
-// ── Helper ────────────────────────────────────────────────────────────────────
+const gateIcon = (value) => { const v = String(value || '').toUpperCase(); return v === 'PASS' ? '✅' : v === 'FAIL' ? '❌' : '➖'; };
 
-const snippet = (t, max) => {
-  if (!t) return null;
-  max = max || 500;
-  return t.length > max ? t.slice(0, max) + '...' : t;
-};
-
-// ── Event handlers ────────────────────────────────────────────────────────────
+// ── Planning ──────────────────────────────────────────────────────────────────
 
 async function storyCreated({ storyId, file }) {
-  const preview = file ? snippet(fs.readFileSync(file, 'utf8')) : null;
-  return post(ac([
-    badge('Planning', 'Accent'),
-    cardTitle('📋 New Story Ready', 'Accent'),
-    cardSubtitle(storyId + ' — pushed to board'),
-    summaryFacts([
-      ['Story',  storyId],
-      ['Status', 'Pushed to board — ready for subtask planning'],
-    ]),
-    preview && tableSection('Story Preview', [
-      { title: 'Preview', value: preview },
-    ]),
-  ]));
-}
-
-async function subtasksCreated({ storyId, count }) {
-  const n = count ? count + ' task' + (count !== 1 ? 's' : '') : 'tasks';
-  return post(ac([
-    badge('Planning', 'Accent'),
-    cardTitle('🗂️ Subtasks Ready', 'Accent'),
-    cardSubtitle(storyId + ' — ' + n + ' created'),
-    summaryFacts([
-      ['Story',         storyId],
-      ['Tasks created', n],
-      ['Status',        'Ready for development'],
-    ]),
-  ]));
-}
-
-async function devKickoff({ storyId }) {
-  return post(ac([
-    badge('In Progress', 'Warning'),
-    cardTitle('🚀 Development Started', 'Warning'),
-    cardSubtitle(storyId),
-    summaryFacts([
-      ['Story',     storyId],
-      ['Status',    'In Progress'],
-      ['Next step', 'Technical approach agreed — development begun'],
-    ]),
-  ]));
-}
-
-async function reviewPassed({ storyId }) {
-  return post(ac([
-    badge('Passed', 'Good'),
-    cardTitle('✅ Code Review Passed', 'Good'),
-    cardSubtitle(storyId + ' — no critical issues'),
-    summaryFacts([
-      ['Story',  storyId],
-      ['Result', 'GO — all acceptance criteria met'],
-      ['Next',   'Ready for /evyasys:Qa'],
-    ]),
-  ]));
-}
-
-async function reviewNoGo({ storyId }) {
-  return post(ac([
-    badge('Action Required', 'Attention'),
-    cardTitle('❌ Code Review NO-GO', 'Attention'),
-    cardSubtitle(storyId + ' — critical findings require fixes'),
-    summaryFacts([
-      ['Story',  storyId],
-      ['Result', 'NO-GO'],
-      ['Action', 'Fix all Critical findings then re-run /evyasys:Build'],
-    ]),
-  ]));
-}
-
-async function devFinished({ storyId }) {
-  return post(ac([
-    badge('In Progress', 'Warning'),
-    cardTitle('🔀 Ready for QA', 'Warning'),
-    cardSubtitle(storyId + ' — development complete'),
-    summaryFacts([
-      ['Story',       storyId],
-      ['Status',      'Awaiting QA'],
-      ['Dev summary', 'Committed to repo'],
-    ]),
-  ]));
-}
-
-async function qaStarted({ storyId }) {
-  return post(ac([
-    badge('In Progress', 'Warning'),
-    cardTitle('🧪 QA Started', 'Warning'),
-    cardSubtitle(storyId + ' — test plan ready'),
-    summaryFacts([
-      ['Story',     storyId],
-      ['Status',    'In QA'],
-      ['Test plan', 'Committed to repo'],
-    ]),
-  ]));
-}
-
-async function qaFinished({ storyId }) {
-  return post(ac([
-    badge('Released', 'Good'),
-    cardTitle('🚢 Story Released', 'Good'),
-    cardSubtitle(storyId + ' — QA passed'),
-    summaryFacts([
-      ['Story',         storyId],
-      ['Status',        'Done'],
-      ['Release notes', 'Committed to repo'],
-    ]),
-  ]));
-}
-
-async function bugFound({ storyId, count, criticalCount }) {
-  const hasCritical = criticalCount && criticalCount > 0;
-  const color       = hasCritical ? 'Attention' : 'Warning';
-  const badgeText   = hasCritical ? 'Action Required' : 'QA Finding';
-  const n           = count ? count + ' bug' + (count !== 1 ? 's' : '') : 'bugs';
-  const critical    = hasCritical ? criticalCount + ' critical/high' : 'none critical';
-  const outcome     = hasCritical ? 'Story remains In QA' : 'Story marked Done';
-  return post(ac([
-    badge(badgeText, color),
-    cardTitle('🐛 Bugs Found in QA', color),
-    cardSubtitle(storyId + (hasCritical ? ' — action required' : ' — minor issues only')),
-    summaryFacts([
-      ['Story',         storyId],
-      ['Bugs found',    n],
-      ['Critical/High', critical],
-      ['Status',        outcome],
-    ]),
+  const preview = file ? clip(fs.readFileSync(file, 'utf8'), PREVIEW_CHARS) : null;
+  return post(card([
+    header({ tone: 'planning', icon: '📋', stage: 'Planning', title: 'New story ready', subtitle: storyId }),
+    facts([['Story', storyId], ['Status', 'Saved — ready for tasks']]),
+    preview ? { type: 'Container', style: 'emphasis', spacing: 'Medium', items: [{ type: 'TextBlock', text: preview, wrap: true, size: 'Small' }] } : null,
   ]));
 }
 
 async function epicsCreated({ epics }) {
-  // epics: [{ epicId, title, status, pmId }]
-  const newCount = epics.filter(e => e.status === 'New').length;
-  const exCount  = epics.filter(e => e.status === 'Existing').length;
-  const parts    = [
-    newCount > 0 ? newCount + ' new'      : '',
-    exCount  > 0 ? exCount  + ' existing' : '',
-  ].filter(Boolean);
-
-  const rows = epics.map(e => ({
-    title: e.epicId || '-',
-    value: (e.title || '-') +
-           ' | ' + (e.status === 'New' ? 'New' : 'Existing') +
-           (e.pmId ? ' | PM #' + e.pmId : ' | not yet synced'),
-  }));
-
-  return post(ac([
-    badge('Planning', 'Accent'),
-    cardTitle('📂 Epics Ready', 'Accent'),
-    cardSubtitle(epics.length + ' epic' + (epics.length !== 1 ? 's' : '') + ' — ' + (parts.join(', ') || 'all existing')),
-    summaryFacts([
-      ['New epics',      newCount],
-      ['Existing epics', exCount],
-      ['Total',          epics.length],
-    ]),
-    tableSection('Epic Details', rows),
+  const cfg = await loadConfig();
+  const fresh = epics.filter(e => e.status === 'New').length;
+  return post(card([
+    header({ tone: 'planning', icon: '📂', stage: 'Planning', title: `${plural(epics.length, 'epic')} ready`, subtitle: [fresh > 0 ? `${fresh} new` : null, epics.length - fresh > 0 ? `${epics.length - fresh} existing` : null].filter(Boolean).join(' · ') }),
+    table('Epics', [{ title: 'Epic', width: 'auto' }, { title: 'Title', width: 'stretch' }, { title: 'Status', width: 'auto' }, { title: boardName(cfg), width: 'auto' }],
+      epics.map(e => [e.epicId || '—', e.title || '—', e.status === 'New' ? 'New' : 'Existing', e.pmId ? idLink(cfg, e.pmId) : 'not synced'])),
   ]));
 }
 
 async function storiesBatchCreated({ stories, projectName }) {
-  // stories: [{ storyId, title, epicId, points, pmId, status }]
-  const synced  = stories.filter(s => s.status === 'synced').length;
-  const failed  = stories.filter(s => s.status === 'sync-failed').length;
-  const saved   = stories.filter(s => s.status === 'saved').length;
-  const skipped = stories.filter(s => s.status === 'skipped').length;
-  const count   = stories.length;
+  const cfg = await loadConfig();
+  const failed = stories.filter(s => s.status === 'sync-failed' || s.status === 'skipped').length;
+  const synced = stories.filter(s => s.status === 'synced').length;
+  const tone = failed > 0 ? 'blocked' : (synced === stories.length ? 'good' : 'planning');
+  return post(card([
+    header({ tone, icon: '📋', stage: failed > 0 ? 'Action required' : 'Planning', title: `${plural(stories.length, 'story')} created`, subtitle: projectName }),
+    facts([['Synced to board', synced], failed > 0 ? ['Needs attention', failed] : null]),
+    table('Stories', [{ title: 'Story', width: 'auto' }, { title: 'Title', width: 'stretch' }, { title: 'Epic', width: 'auto' }, { title: 'Pts', width: 'auto' }, { title: boardName(cfg), width: 'auto' }],
+      stories.map(s => [s.storyId, s.title || '—', s.epicId || '—', s.points || '—', s.pmId ? idLink(cfg, s.pmId) : ({ saved: 'local', 'sync-failed': 'failed', skipped: 'skipped' }[s.status] || '—')])),
+  ]));
+}
 
-  const hasFailures = failed > 0 || skipped > 0;
-  const allSynced   = synced === count;
-  const color       = hasFailures ? 'Attention' : allSynced ? 'Good' : 'Accent';
-  const badgeText   = hasFailures ? 'Action Required' : allSynced ? 'Complete' : 'Planning';
-
-  const proj     = projectName ? projectName + ' — ' : '';
-  const subParts = [
-    synced  > 0 ? synced  + ' synced'  : '',
-    saved   > 0 ? saved   + ' local'   : '',
-    failed  > 0 ? failed  + ' failed'  : '',
-    skipped > 0 ? skipped + ' skipped' : '',
-  ].filter(Boolean);
-
-  const rows = stories.map(s => {
-    const statusLabel = s.status === 'synced'      ? 'Synced'
-                      : s.status === 'sync-failed'  ? 'PM sync failed'
-                      : s.status === 'saved'         ? 'Saved locally'
-                      : 'Skipped';
-    const pmId = s.pmId ? 'PM #' + s.pmId : statusLabel;
-    const sp   = s.points ? s.points + ' SP' : '-';
-    return {
-      title: s.storyId,
-      value: (s.title || '-') + ' | ' + (s.epicId || '-') + ' | ' + sp + ' | ' + pmId,
-    };
-  });
-
-  const summaryPairs = [
-    ['Total', count + ' stories'],
-    synced  > 0 ? ['Synced to PM',   synced]                                               : null,
-    saved   > 0 ? ['Saved locally',  saved + ' (local-only mode)']                         : null,
-    failed  > 0 ? ['PM sync failed', failed + ' — saved locally, will sync when resolved'] : null,
-    skipped > 0 ? ['Skipped',        skipped + ' — content block missing']                 : null,
-  ];
-
-  return post(ac([
-    badge(badgeText, color),
-    cardTitle('📋 ' + count + ' Stor' + (count !== 1 ? 'ies' : 'y') + ' Created', color),
-    cardSubtitle(proj + subParts.join(', ')),
-    summaryFacts(summaryPairs),
-    tableSection('Story Details', rows),
+async function subtasksCreated({ storyId, count }) {
+  return post(card([
+    header({ tone: 'planning', icon: '🗂️', stage: 'Planning', title: 'Tasks ready', subtitle: storyId }),
+    facts([['Story', storyId], ['Tasks', count ? plural(count, 'task') : '—'], ['Status', 'Ready for development']]),
+    next(`/evyasys:Build ${storyId}`),
   ]));
 }
 
 async function subtasksBatchCreated({ stories, sharedTasks, crossStoryFlags, projectName }) {
-  const totalTasks = stories.reduce((n, s) => n + (s.taskCount || 0), 0);
-  const synced     = stories.filter(s => s.status === 'synced').length;
-  const failed     = stories.filter(s => s.status === 'sync-failed').length;
-  const saved      = stories.filter(s => s.status === 'saved').length;
-  const skipped    = stories.filter(s => s.status === 'skipped').length;
-  const count      = stories.length;
+  const cfg = await loadConfig();
+  const tasks = stories.reduce((n, s) => n + (s.taskCount || 0), 0);
+  const failed = stories.filter(s => s.status === 'sync-failed' || s.status === 'skipped').length;
+  const first = stories.find(s => s.status === 'synced') || stories[0];
+  return post(card([
+    header({ tone: failed > 0 ? 'blocked' : 'planning', icon: '📝', stage: failed > 0 ? 'Action required' : 'Planning', title: `Plan published — ${plural(stories.length, 'story')}, ${plural(tasks, 'task')}`, subtitle: projectName }),
+    facts([['Stories', stories.length], ['Tasks', tasks], failed > 0 ? ['Needs attention', `${plural(failed, 'story')} — re-run /evyasys:Plan`] : null,
+      (sharedTasks || []).length > 0 ? ['Shared tasks', (sharedTasks || []).length] : null]),
+    table('Stories', [{ title: 'Story', width: 'auto' }, { title: 'Title', width: 'stretch' }, { title: 'Tasks', width: 'auto' }, { title: boardName(cfg), width: 'auto' }],
+      stories.map(s => [s.storyId, s.title || '—', s.taskCount || 0, s.pmId ? idLink(cfg, s.pmId) : (s.status === 'synced' ? 'synced' : 'failed')])),
+    (crossStoryFlags || []).length > 0 ? note(`⚠️ ${crossStoryFlags.join(' · ')}`) : null,
+    first && failed === 0 ? next(`/evyasys:Build ${first.storyId}`) : null,
+  ], [openAction(cfg, first && first.pmId)]));
+}
 
-  const hasFailures = failed > 0 || skipped > 0;
-  const color       = hasFailures ? 'Attention' : 'Accent';
-  const badgeText   = hasFailures ? 'Action Required' : 'Planning';
+// ── Development ───────────────────────────────────────────────────────────────
 
-  const proj     = projectName ? projectName + ' — ' : '';
-  const subParts = [
-    synced  > 0 ? synced  + ' synced'  : '',
-    saved   > 0 ? saved   + ' local'   : '',
-    failed  > 0 ? failed  + ' failed'  : '',
-    skipped > 0 ? skipped + ' skipped' : '',
-  ].filter(Boolean);
+async function devKickoff({ storyId }) {
+  return post(card([
+    header({ tone: 'progress', icon: '🚀', stage: 'In progress', title: 'Development started', subtitle: storyId }),
+    facts([['Story', storyId], ['Status', 'In Progress']]),
+  ]));
+}
 
-  const summaryPairs = [
-    ['Stories',      count],
-    ['Total tasks',  totalTasks],
-    synced  > 0 ? ['Synced to PM',   synced  + ' stor' + (synced  !== 1 ? 'ies' : 'y')]  : null,
-    saved   > 0 ? ['Saved locally',  saved   + ' stor' + (saved   !== 1 ? 'ies' : 'y')]  : null,
-    failed  > 0 ? ['PM sync failed', failed  + ' stor' + (failed  !== 1 ? 'ies' : 'y')]  : null,
-    (sharedTasks || []).length > 0
-      ? ['Shared tasks', (sharedTasks || []).length + ' task' + ((sharedTasks || []).length !== 1 ? 's' : '') + ' shared across stories']
-      : null,
-  ];
+async function reviewPassed({ storyId }) {
+  return post(card([
+    header({ tone: 'good', icon: '✅', stage: 'Review', title: 'Code review passed', subtitle: storyId }),
+    facts([['Story', storyId], ['Result', 'GO — no critical issues']]),
+    next(`/evyasys:Qa signoff ${storyId}`),
+  ]));
+}
 
-  const storyRows = stories.map(s => {
-    const pmStr     = s.pmIds && s.pmIds.length > 0 ? s.pmIds.map(id => '#' + id).join(', ') : '-';
-    const statusLbl = s.status === 'synced'      ? 'Synced'
-                    : s.status === 'sync-failed'  ? 'PM sync failed'
-                    : s.status === 'saved'         ? 'Saved locally'
-                    :                               'Skipped';
-    return {
-      title: s.storyId,
-      value: (s.title || '-') + ' | ' + (s.taskCount || 0) + ' task' + ((s.taskCount || 0) !== 1 ? 's' : '') +
-             (s.pmIds && s.pmIds.length > 0 ? ' | ' + pmStr : '') +
-             ' | ' + statusLbl,
-    };
-  });
+async function reviewNoGo({ storyId }) {
+  return post(card([
+    header({ tone: 'blocked', icon: '❌', stage: 'Action required', title: 'Code review: NO-GO', subtitle: storyId }),
+    facts([['Story', storyId], ['Result', 'NO-GO — critical findings']]),
+    next(`fix the critical findings, then /evyasys:Build ${storyId}`),
+  ]));
+}
 
-  const blocks = [
-    badge(badgeText, color),
-    cardTitle('📝 ' + totalTasks + ' Task' + (totalTasks !== 1 ? 's' : '') + ' Across ' + count + ' Stor' + (count !== 1 ? 'ies' : 'y'), color),
-    cardSubtitle(proj + (subParts.join(', ') || 'all saved')),
-    summaryFacts(summaryPairs),
-    tableSection('Story Breakdown', storyRows),
-  ];
+async function devFinished({ storyId, title, epicId, pmId, verdict, testsMode, checks, filesChanged, commitSha, branch, critical, important }) {
+  const cfg = await loadConfig();
+  const partial = verdict && verdict !== 'SUCCESS';
+  const checkLine = (checks || []).length > 0 ? checks.map(c => `${gateIcon(c.status)} ${c.name}`).join('  ·  ') : null;
+  const testLine = testsMode === 'write' ? 'Written and passing' : (testsMode === 'skip' ? 'Skipped by choice' : null);
+  return post(card([
+    header({ tone: partial ? 'progress' : 'good', icon: '🔀', stage: 'Build complete', title: `Ready for QA — ${storyId}`, subtitle: title }),
+    facts([
+      ['Epic', epicId], ['Verdict', verdict ? (partial ? `${verdict} — review the notes` : verdict) : null], ['Checks', checkLine], ['Unit tests', testLine],
+      filesChanged !== undefined ? ['Files changed', filesChanged] : null,
+      ['Review findings', critical !== undefined ? `${critical} critical · ${important || 0} important` : null],
+      ['Code', commitSha ? `Commit ${String(commitSha).slice(0, 7)}${branch ? ` on ${branch}` : ''}` : (filesChanged !== undefined ? 'In the working tree (not committed)' : null)],
+      pmId ? ['Board', idLink(cfg, pmId)] : null,
+    ]),
+    next(`/evyasys:Qa signoff ${storyId}`),
+  ], [openAction(cfg, pmId)]));
+}
 
-  if (crossStoryFlags && crossStoryFlags.length > 0) {
-    const flagRows = crossStoryFlags.map((f, i) => ({ title: 'Flag ' + (i + 1), value: f }));
-    blocks.push(tableSection('Cross-Story Notes', flagRows));
-  }
+// ── QA ────────────────────────────────────────────────────────────────────────
 
-  return post(ac(blocks));
+async function qaStarted({ storyId, title, pmId }) {
+  const cfg = await loadConfig();
+  return post(card([
+    header({ tone: 'progress', icon: '🧪', stage: 'QA', title: `QA started — ${storyId}`, subtitle: title }),
+    facts([['Story', storyId], ['Status', 'In QA'], ['Test plan', 'Saved in the repository'], pmId ? ['Board', idLink(cfg, pmId)] : null]),
+    next(`run the cases, then /evyasys:Qa signoff ${storyId}`),
+  ], [openAction(cfg, pmId)]));
+}
+
+function appQaCard(cfg, { storyId, readiness, totals, env, build, reasons }) {
+  const verdict = readiness || 'CONDITIONAL';
+  const tone = verdict === 'GO' ? 'good' : (verdict === 'NO-GO' ? 'blocked' : 'progress');
+  const icon = verdict === 'GO' ? '🟢' : (verdict === 'NO-GO' ? '🔴' : '🟡');
+  const t = totals || {};
+  return card([
+    header({ tone, icon, stage: 'QA run', title: `${verdict} — ${storyId}`, subtitle: [env, build ? `build ${build}` : null].filter(Boolean).join(' · ') }),
+    facts([
+      ['Readiness', verdict],
+      t.total !== undefined ? ['Executed', `${t.executedPct}% of ${plural(t.total, 'case')}`] : null,
+      t.total !== undefined ? ['Result', `${t.Pass} passed · ${t.Fail} failed · ${t.Blocked + t.Skipped} not run here`] : null,
+      t.p0Failing !== undefined ? ['P0 failing', t.p0Failing] : null,
+    ]),
+    (reasons || []).length > 0 ? note((reasons || []).map(r => `• ${r}`).join('\n')) : null,
+  ]);
+}
+
+async function qaFinished({ storyId, title, pmId, cases, acs, gates, lowDefects, readiness, totals, env, build, reasons }) {
+  const cfg = await loadConfig();
+  if (readiness) return post(appQaCard(cfg, { storyId, readiness, totals, env, build, reasons }));
+  const gateLine = gates ? Object.entries({ Security: gates.security, Performance: gates.performance, Accessibility: gates.accessibility, 'Data integrity': gates.dataIntegrity }).map(([k, v]) => `${k} ${gateIcon(v)}`).join('  ·  ') : null;
+  return post(card([
+    header({ tone: 'good', icon: '🚢', stage: 'Released', title: `Done — ${storyId}`, subtitle: title }),
+    facts([
+      ['Status', 'Done'], cases ? ['Test cases', `${cases.passed} of ${cases.total} passed`] : null, acs ? ['Acceptance criteria', `${acs.passed} of ${acs.total} covered`] : null,
+      ['Gates', gateLine], lowDefects ? ['Open defects', `${plural(lowDefects, 'low-severity defect')} for the next sprint`] : null,
+      ['Release notes', 'Saved in the repository'], pmId ? ['Board', idLink(cfg, pmId)] : null,
+    ]),
+    next(`/evyasys:Qa release ${storyId} …  to compile the release notes PDF`),
+  ], [openAction(cfg, pmId)]));
+}
+
+async function bugFound({ storyId, count, criticalCount, clusters, env, build, draftsFile }) {
+  const cfg = await loadConfig();
+  const critical = criticalCount && criticalCount > 0;
+  const list = Array.isArray(clusters) ? clusters : [];
+  return post(card([
+    header({ tone: critical ? 'blocked' : 'progress', icon: '🐛', stage: critical ? 'Action required' : 'QA finding', title: `${plural(count || list.length, 'defect candidate')} found`, subtitle: [storyId, env, build ? `build ${build}` : null].filter(Boolean).join(' · ') }),
+    facts([['Critical / High', critical ? `${criticalCount} — ${storyId} stays In QA` : 'none'], ['Grouping', 'one candidate per root cause'], ['Status', 'Drafted — nothing is filed until approved']]),
+    table('Defect candidates', [{ title: 'Draft', width: 'auto' }, { title: 'Defect', width: 'stretch' }, { title: 'Severity', width: 'auto' }, { title: 'Cases', width: 'auto' }],
+      list.map(c => [c.id, c.title, ['', '1 Critical', '2 High', '3 Medium', '4 Low'][c.severity] || c.severity, c.cases])),
+    next(draftsFile ? `review ${draftsFile} and approve what should be filed in ${boardName(cfg)}` : `approve what should be filed in ${boardName(cfg)}`),
+  ]));
 }
 
 async function releaseGenerated({ storyId, storyCount, version, pdfFile, executiveSummary, epicGroups, qualityGates, knownIssues }) {
-  const v      = version    ? 'v' + version : '—';
-  const n      = storyCount ? storyCount + ' stor' + (storyCount !== 1 ? 'ies' : 'y') : '—';
-  const gq     = qualityGates || {};
-  const gIcon  = (val) => {
-    const u = String(val || '').toUpperCase();
-    return u === 'PASS' ? '✅' : u === 'FAIL' ? '❌' : '➖';
-  };
-  const gateStr = [
-    `Security ${gIcon(gq.security)}`,
-    `Performance ${gIcon(gq.performance)}`,
-    `Accessibility ${gIcon(gq.accessibility)}`,
-    `Data Integrity ${gIcon(gq.dataIntegrity)}`,
-  ].join('  ·  ');
-
-  // Story rows per epic
-  const storyRows = (epicGroups || []).flatMap(eg =>
-    (eg.stories || []).map(s => ({
-      title: `${s.id}`,
-      value: `${s.title}${s.storyPoints ? '  ·  ' + s.storyPoints + ' SP' : ''}  —  ${s.summary || ''}`,
-    }))
-  );
-
-  const blocks = [
-    badge('Released', 'Good'),
-    cardTitle('🚀 Release Notes Ready', 'Good'),
-    cardSubtitle(`${storyId}  ·  ${n}`),
-    summaryFacts([
-      ['Version',    v],
-      ['Stories',    n],
-      ['Gates',      gateStr],
-      pdfFile ? ['PDF saved', pdfFile] : null,
-    ].filter(Boolean)),
-  ];
-
-  if (executiveSummary) {
-    blocks.push({
-      type: 'TextBlock',
-      text: executiveSummary,
-      wrap: true,
-      size: 'Small',
-      isSubtle: true,
-      spacing: 'Medium',
-    });
-  }
-
-  if (storyRows.length > 0) {
-    blocks.push(tableSection('What\'s in This Release', storyRows));
-  }
-
-  if ((knownIssues || []).length > 0) {
-    blocks.push({
-      type: 'TextBlock',
-      text: '⚠️ Known Issues: ' + knownIssues.join(' · '),
-      wrap: true,
-      size: 'Small',
-      color: 'Attention',
-      spacing: 'Medium',
-    });
-  }
-
-  return post(ac(blocks));
+  const g = qualityGates || {};
+  const gateLine = [`Security ${gateIcon(g.security)}`, `Performance ${gateIcon(g.performance)}`, `Accessibility ${gateIcon(g.accessibility)}`, `Data integrity ${gateIcon(g.dataIntegrity)}`].join('  ·  ');
+  const rows = (epicGroups || []).flatMap(eg => (eg.stories || []).map(s => [s.id, s.title || '—', s.storyPoints ? `${s.storyPoints} SP` : '—', s.summary || '']));
+  return post(card([
+    header({ tone: 'good', icon: '🚀', stage: 'Release', title: `${storyId}${version ? ` — v${version}` : ''}`, subtitle: storyCount ? plural(storyCount, 'story') : null }),
+    facts([['Version', version ? `v${version}` : null], ['Stories', storyCount], ['Gates', gateLine], pdfFile ? ['PDF', pdfFile] : null]),
+    executiveSummary ? note(executiveSummary) : null,
+    table("What's in this release", [{ title: 'Story', width: 'auto' }, { title: 'Title', width: 'stretch' }, { title: 'Size', width: 'auto' }, { title: 'What changed', width: 'stretch' }], rows),
+    (knownIssues || []).length > 0 ? note(`⚠️ Known issues: ${knownIssues.join(' · ')}`, 'Attention') : null,
+  ]));
 }
 
 // ── Event dispatch ────────────────────────────────────────────────────────────
 
 const EVENT_MAP = {
-  'story-created':         ({ storyId, file })                         => storyCreated({ storyId, file }),
-  'epics-created':         ({ epics })                                 => epicsCreated({ epics }),
-  'stories-batch-created': ({ stories, projectName })                  => storiesBatchCreated({ stories, projectName }),
-  'subtasks-created':      ({ storyId, count })                        => subtasksCreated({ storyId, count }),
-  'subtasks-batch-created': ({ stories, sharedTasks, crossStoryFlags, projectName }) => subtasksBatchCreated({ stories, sharedTasks, crossStoryFlags, projectName }),
-  'dev-kickoff':           ({ storyId })                               => devKickoff({ storyId }),
-  'review-passed':         ({ storyId })                               => reviewPassed({ storyId }),
-  'review-no-go':          ({ storyId })                               => reviewNoGo({ storyId }),
-  'dev-finished':          ({ storyId })                               => devFinished({ storyId }),
-  'qa-started':            ({ storyId })                               => qaStarted({ storyId }),
-  'qa-finished':           ({ storyId })                               => qaFinished({ storyId }),
-  'bug-found':             ({ storyId, count, criticalCount })         => bugFound({ storyId, count, criticalCount }),
-  'release-generated':     ({ storyId, storyCount, version, pdfFile, executiveSummary, epicGroups, qualityGates, knownIssues }) => releaseGenerated({ storyId, storyCount, version, pdfFile, executiveSummary, epicGroups, qualityGates, knownIssues }),
+  'story-created':          (p) => storyCreated(p),
+  'epics-created':          (p) => epicsCreated(p),
+  'stories-batch-created':  (p) => storiesBatchCreated(p),
+  'subtasks-created':       (p) => subtasksCreated(p),
+  'subtasks-batch-created': (p) => subtasksBatchCreated(p),
+  'dev-kickoff':            (p) => devKickoff(p),
+  'review-passed':          (p) => reviewPassed(p),
+  'review-no-go':           (p) => reviewNoGo(p),
+  'dev-finished':           (p) => devFinished(p),
+  'qa-started':             (p) => qaStarted(p),
+  'qa-finished':            (p) => qaFinished(p),
+  'bug-found':              (p) => bugFound(p),
+  'release-generated':      (p) => releaseGenerated(p),
 };
 
 /** Called by notify-adapter with { event, storyId, ...extras }. */
 function send({ event, storyId, ...extras }) {
   const fn = EVENT_MAP[event];
-  if (!fn) return Promise.resolve({ skipped: true, reason: 'Unknown event: ' + event });
+  if (!fn) return Promise.resolve({ skipped: true, reason: `Unknown event: ${event}` });
   return fn({ storyId, ...extras });
 }
 
@@ -496,9 +351,7 @@ function send({ event, storyId, ...extras }) {
 function parseArgs(argv) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith('--')) { out[a.slice(2)] = argv[++i]; }
-    else { out._.push(a); }
+    if (argv[i].startsWith('--')) { out[argv[i].slice(2)] = argv[++i]; } else { out._.push(argv[i]); }
   }
   return out;
 }
@@ -508,30 +361,27 @@ if (require.main === module) {
   const args = parseArgs(process.argv.slice(3));
   const fn   = EVENT_MAP[sub];
   if (!fn) {
-    console.error('Unknown subcommand: ' + sub);
-    console.error('Valid: ' + Object.keys(EVENT_MAP).join(', '));
+    console.error(`Unknown subcommand: ${sub}`);
+    console.error(`Valid: ${Object.keys(EVENT_MAP).join(', ')}`);
     process.exit(2);
   }
   fn({
-    storyId:         args.id,
-    file:            args.file,
-    count:           args.count             ? Number(args.count)             : undefined,
-    criticalCount:   args['critical-count'] ? Number(args['critical-count']) : undefined,
-    storyCount:      args['story-count']    ? Number(args['story-count'])    : undefined,
-    version:         args.version,
-    pdfFile:         args['pdf-file'],
-    stories:         args.stories         ? JSON.parse(args.stories)         : undefined,
-    sharedTasks:     args['shared-tasks'] ? JSON.parse(args['shared-tasks']) : undefined,
-    crossStoryFlags: args['cross-flags']  ? JSON.parse(args['cross-flags'])  : undefined,
-    projectName:     args['project-name'],
+    storyId: args.id, file: args.file,
+    count: args.count ? Number(args.count) : undefined,
+    criticalCount: args['critical-count'] ? Number(args['critical-count']) : undefined,
+    storyCount: args['story-count'] ? Number(args['story-count']) : undefined,
+    version: args.version, pdfFile: args['pdf-file'],
+    stories: args.stories ? JSON.parse(args.stories) : undefined,
+    sharedTasks: args['shared-tasks'] ? JSON.parse(args['shared-tasks']) : undefined,
+    crossStoryFlags: args['cross-flags'] ? JSON.parse(args['cross-flags']) : undefined,
+    projectName: args['project-name'],
   })
-    .then(r  => console.log(JSON.stringify(r, null, 2)))
+    .then(r => console.log(JSON.stringify(r, null, 2)))
     .catch(e => { console.error(e.message); process.exit(1); });
 }
 
 module.exports = {
-  send,
-  storyCreated, epicsCreated, storiesBatchCreated,
-  subtasksCreated, subtasksBatchCreated, devKickoff, reviewPassed, reviewNoGo,
+  send, card, workItemUrl,
+  storyCreated, epicsCreated, storiesBatchCreated, subtasksCreated, subtasksBatchCreated, devKickoff, reviewPassed, reviewNoGo,
   devFinished, qaStarted, qaFinished, bugFound, releaseGenerated,
 };
