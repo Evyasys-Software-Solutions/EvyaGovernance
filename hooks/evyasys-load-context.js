@@ -120,6 +120,9 @@ module.exports = async function (ctx) {
     }
   }
 
+  // The Claude Code SessionStart adapter only wants the status line above; the rest is a full read of every rule file and a repo scan.
+  if (ctx.statusOnly) return;
+
   // ── Context loading (runs regardless of config state) ────────────────────────
   // Plugin layer (defaults)
   const pluginRules        = readDir(path.join(cfg.pluginRoot, '.ai', 'rules'));

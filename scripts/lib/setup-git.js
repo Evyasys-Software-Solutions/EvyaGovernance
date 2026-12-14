@@ -23,6 +23,13 @@ function protectedList(config) {
   return String(config.git_protected_branches || '').split(',').map(s => s.trim()).filter(s => s !== '' && BRANCH_RE.test(s) && !s.includes('..'));
 }
 
+// Operations a project may switch off entirely; anything else is ignored so a typo can never block an unrelated command.
+const SWITCHABLE = ['push', 'pull', 'fetch', 'switch', 'merge', 'rebase', 'reset', 'stash', 'commit', 'clone'];
+
+function blockedOperations(config) {
+  return [...new Set(String(config.git_blocked_operations || '').split(',').map(s => s.trim().toLowerCase()).filter(s => SWITCHABLE.includes(s)))];
+}
+
 function gitSettings(config) {
   return {
     remote:             config.git_remote,
@@ -33,6 +40,7 @@ function gitSettings(config) {
     draft:              flag(config.git_draft, 'false'),
     state_after_pr:     config.git_state_after_pr,
     review:             flag(config.git_review, 'true'),
+    blocked_operations: blockedOperations(config).join(','),
   };
 }
 
@@ -65,9 +73,10 @@ async function serverProtection({ ctx, cfg, config, extra }) {
 
 async function applyGit({ ctx, cfg, config }) {
   const extra   = protectedList(config);
-  const result  = gitInstall.install(cfg.repoRoot, { extraProtected: extra });
+  const result  = gitInstall.install(cfg.repoRoot, { extraProtected: extra, blockedOperations: blockedOperations(config) });
   ctx.send([
     `🔒 Protected branches — main, master, develop, development, release*, production, prod, trunk${extra.length > 0 ? `, ${extra.join(', ')}` : ''} can only change through a pull request.`,
+    ...(blockedOperations(config).length > 0 ? [`⛔ Switched off for this project: git ${blockedOperations(config).join(', git ')} — the guard refuses them for Claude and for the git hooks (push).`] : []),
     ...(result.written.length > 0 ? [`   Installed: ${result.written.join(', ')}`] : ['   Already installed — nothing changed.']),
     ...(result.problems.length > 0 ? ['', ...result.problems.map(p => `⚠️  ${p}`)] : []),
     '',
@@ -77,4 +86,4 @@ async function applyGit({ ctx, cfg, config }) {
   await serverProtection({ ctx, cfg, config, extra });
 }
 
-module.exports = { gitSettings, applyGit };
+module.exports = { gitSettings, applyGit, SWITCHABLE };

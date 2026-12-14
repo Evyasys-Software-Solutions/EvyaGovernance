@@ -27,3 +27,7 @@ Then load these files from `<plugin-ai>/workflows/diagnose/` (fall back to `.ai/
 3. `CHECKLIST.md` — the self-review
 
 Follow `PROMPT.md` exactly. Run every check in parallel where possible. Emit the human-readable report and the structured `<!-- EVYADIAGNOSE ... -->` tail.
+
+## Final step — run the hook
+
+Nothing is saved until the hook has run. Follow `<plugin-ai>/core/run-the-hook.md` with skill `diagnose`: write the report and its `EVYADIAGNOSE` tail to `.evyasys/.cache/hook/diagnose.md` and run `node "<plugin>/hooks/run-skill-hook.js" diagnose --result .evyasys/.cache/hook/diagnose.md --delete-result -- $ARGUMENTS`. Show the user what it prints.

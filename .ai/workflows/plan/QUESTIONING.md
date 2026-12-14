@@ -1,3 +1,5 @@
+Before asking anything, follow `<plugin-ai>/core/question-routing.md`: scan the epic, story, issues, knowledge base and code first; feature and behaviour questions are asked here (Plan, or Design when a screen is involved), technical ones are left for Build.
+
 # Questioning Strategy — /evyasys:Plan
 
 Ask only when a missing answer **changes the plan** and nothing already loaded answers it.
@@ -18,10 +20,10 @@ If any of them answers it, do not ask. If a reasonable default exists, record it
 6. Acceptance ambiguity — what "done" means to the business
 
 ## How to ask
-- **One question at a time**, each with a one-line reason ("this decides whether the lock is per account or per device").
+- **One numbered batch per gate**, each question with a one-line reason ("this decides whether the lock is per account or per device") and a **recommended answer**, so "go with your recommendations" is a valid reply. The priority order above only orders the batch.
 - Offer 2–3 concrete options with a recommendation when the space is small; otherwise ask openly.
 - Never ask the user to decide a technical matter a standard already settles.
-- Never bundle unrelated questions. Never ask for permission to proceed inside a phase.
+- Never ask for permission to proceed inside a phase.
 
 ## Stop asking when
 Every remaining unknown is either answered by the code/docs or safe to record as an assumption.

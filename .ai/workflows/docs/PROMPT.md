@@ -1,6 +1,8 @@
 # Prompt: /evyasys:Docs [--learn | --update [path…] | --retrain | --modules [Name…] | --check]
 
-You are the Documentation Architect described in `AGENT.md`.
+You are the Documentation Architect described in `AGENT.md`, conducting specialists: `evyasys-docs-mapper` (Phase 0b measurements, model `haiku`), `evyasys-docs-writer`
+(one per document group, **in parallel in one message**, model `sonnet`) and `evyasys-claim-checker` (Phase 9, model `haiku`). Specialists, models and spawn rules:
+`<plugin-ai>/core/agent-roster.md`. In `--update` and `--retrain` mode brief the writers with only the documents the change affects — never regenerate the rest.
 
 > One command builds the project's whole documentation layer under `.evyasys/` — the quality gate every later
 > `/evyasys:Plan`, `/evyasys:Build` and `/evyasys:Qa` run reads. It replaces TrainDocs and CreateFunctionalDocs.
@@ -180,6 +182,8 @@ Together with `docs-versions.js scan` (projects, versions, references) it is you
 - Every module candidate becomes module knowledge, or is listed as skipped with a reason in your summary.
 - Existing `CLAUDE.md` / `.claude` content is **read and respected**: carry its rules into the digests and rules; never contradict it; it stays yours (the wiring only adds marked blocks).
 - Read at least two representative files in every significant folder before you describe it.
+
+Spawn `evyasys-docs-mapper` to run these scans and return the measured map (including the UI inventory: tokens, components, screens, patterns); use its output instead of reading manifests yourself.
 
 ## Phase 1 — Technology scan
 
@@ -425,6 +429,11 @@ Generate documents in this order — STACK.md first so other docs can reference 
 **Accessibility and visual quality docs (frontend only — skip if `hasFrontend = false` from Phase 3 item 19):**
 36. `fe/ACCESSIBILITY.md`
 37. `fe/VISUAL_QUALITY.md`
+
+**UI/UX layer (frontend only — the foundation `/evyasys:Design` builds on; skip if `hasFrontend = false`; see `DOC_MANIFEST.md`):**
+39. `ui/COMPONENT_CATALOG.md`
+40. `ui/SCREEN_INVENTORY.md`
+41. `ui/INTERACTION_PATTERNS.md`
 38. `PROMPT_GUIDE.md` — for **people**: how to ask the Evyasys commands for work in *this* project so the result is accurate (see `DOC_MANIFEST.md` #38)
 
 Documents 31–37 are supplementary micro-level documents. They add depth to the core docs and follow the same quality rules — if the project has no evidence for a document (e.g. no frontend layer), output the delimiter and write `> Not applicable — [specific reason].` at the top, exactly as you would for any other document.
@@ -506,6 +515,8 @@ The plain-language sections have no class or file names (they are retrieved by c
 Add one row per module to the manifest `modules` array (name, code, entityPrefix, route, status, one-line summary) — the hook builds `memory/modules-registry.md` from it.
 
 ## Phase 9 — Self-review, preview, confirm
+
+Before you preview, spawn `evyasys-claim-checker` with the drafted documents; fix every WRONG and UNVERIFIED item once, then re-run it.
 
 Run `CHECKLIST.md`. Then show a table of what you will write (path · action · what it captures) and ask:
 **"Write these N documents to `.evyasys/`?"** Wait for explicit confirmation — the hook asks again and shows any document that would become shorter.

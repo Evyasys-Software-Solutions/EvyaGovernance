@@ -4,6 +4,7 @@ Status: Draft / Awaiting Confirmation
 Epic: {{EPIC_ID}}
 Priority: {{PRIORITY}}
 Module: {{MODULE}}
+Design: {{DESIGN_ID_OR_NONE}}
 Owner: {{OWNER}}
 Story Points: {{POINTS}}
 

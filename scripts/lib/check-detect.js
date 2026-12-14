@@ -26,6 +26,7 @@ const CHECK_ORDER   = ['format', 'lint', 'typecheck', 'build', 'test'];
 const SAFE_FILE_RE  = /^[\w@./+-]+$/;
 const NPM_NO_TEST   = /no test specified/i;
 const OVERRIDE_FILE = 'checks.json';
+const NODE_SOURCE_EXTS = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx'];
 const SKIP_DIRS     = new Set(['node_modules', '.git', 'bin', 'obj', 'dist', 'build']);
 
 const CONFIG_FILES = [
@@ -69,12 +70,19 @@ function detectNode(repoRoot) {
   const test = check('test', pick('test') && !NPM_NO_TEST.test(scripts.test) ? 'test' : null);
   if (test && deps.jest)   test.related = 'npx jest --findRelatedTests {files} --passWithNoTests';
   if (test && deps.vitest) test.related = 'npx vitest related {files} --run';
+  if (test && !test.related && /^\s*node\s+--test(?:\s+[^-\s]\S*)*\s*$/.test(scripts.test)) Object.assign(test, { related: 'node --test {files}', relatedUses: 'tests' });
+  if (test && !test.related && /\bmocha\b/.test(scripts.test))     Object.assign(test, { related: 'npx mocha {files}', relatedUses: 'tests' });
+
+  const lint   = check('lint', pick('lint', 'lint:ci', 'eslint'));
+  const format = check('format', pick('format:check', 'prettier:check', 'format-check', 'check-format'));
+  if (lint && deps.eslint)     Object.assign(lint,   { scoped: 'npx eslint {files}',          scopedExts: NODE_SOURCE_EXTS });
+  if (format && deps.prettier) Object.assign(format, { scoped: 'npx prettier --check {files}', scopedExts: NODE_SOURCE_EXTS });
 
   return {
     stack: 'node',
     checks: [
-      check('format', pick('format:check', 'prettier:check', 'format-check', 'check-format')),
-      check('lint', pick('lint', 'lint:ci', 'eslint')),
+      format,
+      lint,
       typecheck,
       check('build', pick('build')),
       test,
@@ -125,7 +133,7 @@ function detectGo(repoRoot) {
   return exists(repoRoot, 'go.mod') ? { stack: 'go', checks: [
     { name: 'lint', command: 'go vet ./...', source: 'go' },
     { name: 'build', command: 'go build ./...', source: 'go' },
-    { name: 'test', command: 'go test ./...', source: 'go' },
+    { name: 'test', command: 'go test ./...', related: 'go test {files}', relatedUses: 'packages', source: 'go' },
   ] } : null;
 }
 
@@ -191,7 +199,9 @@ function applyOverrides(repoRoot, checks) {
 /**
  * Detect the project's checks. The first detector that finds at least one check wins
  * (a stray root package.json in a .NET repo must not hide the real stack).
- * Returns { stack, checks: [{ name, command, related?, scoped?, source }] }.
+ * Returns { stack, checks: [{ name, command, related?, relatedUses?, scoped?, scopedExts?, source }] }.
+ * `related` runs the tests an edit can affect ({files} = changed files, or the affected test files / Go packages
+ * when relatedUses is 'tests' / 'packages'); `scoped` lints or formats only the changed files with the listed extensions.
  */
 function detect(repoRoot) {
   const detectors = [detectNode, detectPython, detectDotnet, detectGo, detectJvm, detectRust, detectPhp];

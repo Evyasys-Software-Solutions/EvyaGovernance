@@ -29,6 +29,7 @@
  *   isProtectedBranch(name, extra)            → boolean
  *   analyzeGitCommand(command, state)         → { blocked, rule?, reason? }   state = { protectedList, branch(), upstream() }
  *   loadPolicy(projectDir)                    → string[] of protected patterns (built-ins + the project's)
+ *   loadBlockedOperations(projectDir)         → string[] of git operations the project switched off (e.g. push, pull, switch)
  */
 const fs   = require('fs');
 const path = require('path');
@@ -40,7 +41,7 @@ const WRITE_ON_PROTECTED = new Set(['commit', 'merge', 'rebase', 'cherry-pick', 
 const RESET_MODE_RE   = /^--(hard|soft|mixed|keep|merge)$/;
 const RESET_TARGET_RE = /^(HEAD[~^@]|@[~^{]|ORIG_HEAD|[0-9a-f]{7,40}$|origin\/|upstream\/)/i;
 const SHELLS          = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'pwsh', 'powershell', 'cmd']);
-const WRAPPERS        = new Set(['sudo', 'command', 'env', 'time', 'exec', 'nohup', 'builtin', 'nice']);
+const WRAPPERS        = new Set(['sudo', 'command', 'env', 'time', 'exec', 'nohup', 'builtin', 'nice', 'timeout', 'xargs', 'stdbuf']);
 const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
 const GLOBAL_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
 const FOOTER = 'Work on a feature branch and raise a pull request (/evyasys:Build does this); the PR is the only way into this branch.';
@@ -57,14 +58,45 @@ function isProtectedBranch(name, extra = []) {
   return [...DEFAULT_PROTECTED, ...extra].some(p => patternToRegExp(p).test(clean));
 }
 
-function loadPolicy(projectDir) {
+// A project can switch whole operations off (Setup's git step): "push" stops every push from any branch, "switch" covers git switch and git checkout.
+// Blocking an operation also blocks its other spellings: pull merges, send-pack / subtree push push, remote update fetches.
+const OPERATION_ALIASES = { switch: ['switch', 'checkout'], merge: ['merge', 'pull'], push: ['push', 'send-pack'] };
+
+function effectiveOperation(sub, args) {
+  if (sub === 'subtree' && ['push', 'pull'].includes(args[0])) return args[0];
+  if (sub === 'remote' && args[0] === 'update') return 'fetch';
+  // "git checkout -- <paths>" restores files; it does not switch branches.
+  if (sub === 'checkout' && args.includes('--')) return 'restore';
+  return sub;
+}
+
+// The policy file is read on every command, so it must never silently turn the rules off: a byte-order mark (Notepad, PowerShell 5.1) is ignored,
+// a comma-separated string is accepted, and a file that exists but cannot be parsed fails closed for push (the built-in protected branches still apply).
+function readPolicy(projectDir) {
+  const file = path.join(projectDir, ...POLICY_FILE);
+  if (!fs.existsSync(file)) return { json: {}, broken: false };
   try {
-    const json = JSON.parse(fs.readFileSync(path.join(projectDir, ...POLICY_FILE), 'utf8'));
-    const extra = Array.isArray(json.protected) ? json.protected.filter(p => typeof p === 'string' && p.trim() !== '') : [];
-    return [...new Set([...DEFAULT_PROTECTED, ...extra])];
+    return { json: JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')), broken: false };
   } catch {
-    return [...DEFAULT_PROTECTED];
+    process.stderr.write('[evyasys:git-guard] .evyasys/git-policy.json is not valid JSON — pushing is refused until it is fixed (re-run /evyasys:Setup).\n');
+    return { json: {}, broken: true };
   }
+}
+
+const asList = value => (Array.isArray(value) ? value : String(value || '').split(',')).map(v => String(v).trim()).filter(Boolean);
+
+function loadBlockedOperations(projectDir) {
+  const { json, broken } = readPolicy(projectDir);
+  return broken ? ['push'] : asList(json.blocked_operations).map(o => o.toLowerCase());
+}
+
+function isOperationBlocked(sub, blockedOps) {
+  return blockedOps.some(op => (OPERATION_ALIASES[op] || [op]).includes(sub));
+}
+
+function loadPolicy(projectDir) {
+  const { json } = readPolicy(projectDir);
+  return [...new Set([...DEFAULT_PROTECTED, ...asList(json.protected)])];
 }
 
 // ── Parsing ───────────────────────────────────────────────────────────────────
@@ -107,7 +139,8 @@ function splitSegments(command) {
   return segments;
 }
 
-function tokenize(segment) {
+// Bash treats a backslash as an escape; Windows paths ("C:\\Program Files\\Git\\git.exe") use it literally. Each segment is read both ways and refused if either reading is.
+function tokenize(segment, literalBackslash = false) {
   const tokens = [];
   let current = '';
   let has = false;
@@ -115,13 +148,13 @@ function tokenize(segment) {
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i];
     if (quote) {
-      if (ch === '\\' && quote === '"' && i + 1 < segment.length) { current += segment[++i]; continue; }
+      if (ch === '\\' && quote === '"' && i + 1 < segment.length && (!literalBackslash || segment[i + 1] === '"')) { current += segment[++i]; continue; }
       if (ch === quote) { quote = null; continue; }
       current += ch;
       continue;
     }
     if (ch === '"' || ch === '\'') { quote = ch; has = true; continue; }
-    if (ch === '\\' && i + 1 < segment.length) { current += segment[++i]; has = true; continue; }
+    if (ch === '\\' && i + 1 < segment.length && !literalBackslash) { current += segment[++i]; has = true; continue; }
     if (/\s/.test(ch)) { if (has) tokens.push(current); current = ''; has = false; continue; }
     current += ch;
     has = true;
@@ -149,7 +182,7 @@ function pushTarget(refspec, branch) {
   const dst  = spec.includes(':') ? spec.slice(spec.lastIndexOf(':') + 1) : spec;
   if (dst === '' ) return { unverifiable: true };
   if (dst.startsWith('refs/') && !dst.startsWith('refs/heads/')) return { name: null };
-  return { name: dst === 'HEAD' ? branch : dst.replace(/^refs\/heads\//, '') };
+  return { name: dst === 'HEAD' || dst === '@' ? branch : dst.replace(/^refs\/heads\//, '') };
 }
 
 function checkPush(args, state) {
@@ -193,6 +226,9 @@ function checkReset(args, extra) {
   return moves ? block('write-protected', 'resetting would move the protected branch') : null;
 }
 
+const KNOWN_SUBCOMMANDS = new Set(['push', 'pull', 'fetch', 'commit', 'merge', 'rebase', 'reset', 'checkout', 'switch', 'branch', 'status', 'log', 'diff', 'add', 'stash', 'clone',
+  'config', 'update-ref', 'symbolic-ref', 'cherry-pick', 'revert', 'am', 'remote', 'show', 'tag', 'init', 'restore', 'rm', 'mv', 'apply', 'blame', 'describe', 'grep', 'ls-files', 'rev-parse', 'subtree', 'send-pack']);
+
 function checkGit(tokens, state) {
   let i = 1;
   while (i < tokens.length && tokens[i].startsWith('-')) {
@@ -209,12 +245,19 @@ function checkGit(tokens, state) {
   if (!sub) return null;
   const extra = state.protectedList;
 
+  if (/^alias\./i.test(String(tokens[i - 1] || '')) || (sub === 'config' && args.some(a => /^alias\./i.test(a)) && !args.includes('--get') && !args.includes('--list') && args.length > 1)) {
+    return block('alias', 'defining a git alias could hide a blocked command from the guard');
+  }
+  const expansion = KNOWN_SUBCOMMANDS.has(sub) ? null : state.alias(sub);
+  if (expansion) return expansion.startsWith('!') ? analyse(expansion.slice(1), state, 1) : analyse(`git ${expansion} ${args.join(' ')}`, state, 1);
+
   if (args.includes('--no-verify') || (sub === 'commit' && args.some(a => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(a)))) {
     if (['commit', 'push', 'merge', 'cherry-pick', 'revert', 'rebase', 'am'].includes(sub)) return block('no-verify', '--no-verify / -n switches the git guard off');
   }
   if (sub === 'config' && args.some(a => /^core\.hookspath$/i.test(a)) && !args.includes('--get') && !args.includes('--list') && args.length > 1) {
     return block('hooks-path', 'changing core.hooksPath would switch the git guard off');
   }
+  if (isOperationBlocked(effectiveOperation(sub, args), state.blockedOps)) return block('operation-blocked', `"git ${sub}" is switched off for this project (Setup → Git → blocked operations)`);
   if (sub === 'push') return checkPush(args, state);
   if (sub === 'fetch' || sub === 'pull') {
     const hit = args.filter(a => !a.startsWith('-') && a.includes(':')).map(a => a.slice(a.lastIndexOf(':') + 1)).find(dst => isProtectedBranch(dst, extra));
@@ -266,16 +309,36 @@ function checkPullRequestMerge(tokens) {
   return null;
 }
 
+// Options of a wrapper that take a value ("env -u NAME", "nice -n 5", "timeout 60"); everything else starting with "-" is a flag.
+const WRAPPER_VALUE_OPTS = new Set(['-u', '-C', '-S', '-n', '-s', '-k']);
+const DURATION_RE        = /^\d+(?:\.\d+)?[smhd]?$/;
+
+function skipWrapper(tokens, at) {
+  const wrapper = baseName(tokens[at]);
+  let i = at + 1;
+  while (i < tokens.length) {
+    if (WRAPPER_VALUE_OPTS.has(tokens[i])) { i += 2; continue; }
+    if (tokens[i].startsWith('-') || /^[A-Za-z_][\w]*=/.test(tokens[i]) || (wrapper === 'timeout' && DURATION_RE.test(tokens[i]))) { i++; continue; }
+    break;
+  }
+  return i;
+}
+
 function analyseTokens(tokens, state, depth) {
   let at = 0;
-  while (at < tokens.length && (/^[A-Za-z_][\w]*=/.test(tokens[at]) || WRAPPERS.has(baseName(tokens[at])))) at++;
+  while (at < tokens.length) {
+    if (/^[A-Za-z_][\w]*=/.test(tokens[at])) { at++; continue; }
+    if (WRAPPERS.has(baseName(tokens[at]))) { at = skipWrapper(tokens, at); continue; }
+    break;
+  }
   const rest = tokens.slice(at);
   if (rest.length === 0) return null;
   const name = baseName(rest[0]);
 
-  if (SHELLS.has(name) || name === 'eval') {
-    const flag = rest.findIndex((a, i) => i > 0 && /^(-c|-lc|-ic|-Command|-c(?:ommand)?|\/c)$/i.test(a));
-    const inner = name === 'eval' ? rest.slice(1).join(' ') : (flag > 0 ? rest.slice(flag + 1).join(' ') : '');
+  if (SHELLS.has(name) || name === 'eval' || name === 'iex' || name === 'invoke-expression') {
+    const flag = rest.findIndex((a, i) => i > 0 && /^(?:-[a-z]*c[a-z]*|-command|\/c)$/i.test(a));
+    const evaluates = name === 'eval' || name === 'iex' || name === 'invoke-expression';
+    const inner = evaluates ? rest.slice(1).join(' ') : (flag > 0 ? rest.slice(flag + 1).join(' ') : '');
     return inner ? analyse(inner, state, depth + 1) : null;
   }
   if (name === 'git') return checkGit(rest, state);
@@ -290,14 +353,16 @@ function analyse(command, state, depth) {
     if (hit) return hit;
   }
   for (const segment of splitSegments(cleaned)) {
-    const hit = analyseTokens(tokenize(segment), state, depth);
-    if (hit) return hit;
+    for (const literal of [false, true]) {
+      const hit = analyseTokens(tokenize(segment, literal), state, depth);
+      if (hit) return hit;
+    }
   }
   return null;
 }
 
 /**
- * state = { protectedList, branch(), upstream() }. branch() / upstream() are only called when a rule needs them, so a command
+ * state = { protectedList, blockedOps, branch(), upstream() }. branch() / upstream() are only called when a rule needs them, so a command
  * that never touches a branch never runs git. A `checkout` / `switch` inside the same command updates the branch seen by later ones.
  */
 function analyzeGitCommand(command, state) {
@@ -305,9 +370,11 @@ function analyzeGitCommand(command, state) {
   let known = false;
   const view = {
     protectedList: state.protectedList || DEFAULT_PROTECTED,
+    blockedOps:    state.blockedOps || [],
     branch:   () => { if (!known) { current = state.branch ? state.branch() : null; known = true; } return current; },
     upstream: () => (state.upstream ? state.upstream() : null),
     set:      (name) => { current = name; known = true; },
+    alias:    name => (state.alias ? state.alias(name) : null),
   };
   return analyse(String(command || ''), view, 0) || { blocked: false };
 }
@@ -347,8 +414,10 @@ function claudeHook() {
   try {
     const verdict = analyzeGitCommand(command, {
       protectedList: loadPolicy(projectDir),
+      blockedOps:    loadBlockedOperations(projectDir),
       branch:        () => currentBranch(cwd),
       upstream:      () => upstreamBranch(cwd),
+      alias:         name => runGit(cwd, ['config', '--get', `alias.${name}`]),
     });
     if (!verdict.blocked) return 0;
     process.stderr.write(message(verdict.rule, verdict.reason));
@@ -367,6 +436,10 @@ function gitHook(name, rest) {
   const list       = loadPolicy(projectDir);
   if (name === 'pre-commit' || name === 'pre-merge-commit') {
     // The very first commit of a new repository cannot come from a pull request.
+    if (name === 'pre-commit' && isOperationBlocked('commit', loadBlockedOperations(projectDir))) {
+      process.stderr.write(message('operation-blocked', '"git commit" is switched off for this project (Setup → Git → blocked operations)'));
+      return 1;
+    }
     if (name === 'pre-commit' && runGit(process.cwd(), ['rev-parse', '-q', '--verify', 'HEAD']) === null) return 0;
     const branch = currentBranch(process.cwd());
     if (!isProtectedBranch(branch, list)) return 0;
@@ -374,6 +447,10 @@ function gitHook(name, rest) {
     return 1;
   }
   if (name === 'pre-push') {
+    if (isOperationBlocked('push', loadBlockedOperations(projectDir))) {
+      process.stderr.write(message('operation-blocked', '"git push" is switched off for this project (Setup → Git → blocked operations)'));
+      return 1;
+    }
     for (const line of readStdin().split(/\r?\n/)) {
       const parts  = line.trim().split(/\s+/);
       const remote = parts[2];
@@ -396,4 +473,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { isProtectedBranch, analyzeGitCommand, loadPolicy, DEFAULT_PROTECTED, POLICY_FILE };
+module.exports = { isProtectedBranch, analyzeGitCommand, loadPolicy, loadBlockedOperations, DEFAULT_PROTECTED, POLICY_FILE };

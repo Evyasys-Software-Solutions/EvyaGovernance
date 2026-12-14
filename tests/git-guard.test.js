@@ -120,3 +120,47 @@ test('http-timeout: a silent server cannot hang a run — the signal fires after
     if (saved === undefined) delete process.env.EVYASYS_HTTP_TIMEOUT_MS; else process.env.EVYASYS_HTTP_TIMEOUT_MS = saved;
   }
 });
+
+test('blocked operations: a project can switch push, pull and switch off completely; switch also covers checkout', () => {
+  const verdict = (command, blockedOps) => guard.analyzeGitCommand(command, { protectedList: guard.DEFAULT_PROTECTED, blockedOps, branch: () => 'feature/x', upstream: () => null });
+  assert.equal(verdict('git push origin feature/x', ['push']).rule, 'operation-blocked');
+  assert.equal(verdict('git push', ['push']).blocked, true);
+  assert.equal(verdict('git pull', ['pull']).rule, 'operation-blocked');
+  assert.equal(verdict('git switch develop-2', ['switch']).blocked, true);
+  assert.equal(verdict('git checkout -b topic', ['switch']).blocked, true);
+  assert.equal(verdict('git -C . push origin feature/x', ['push']).blocked, true);
+  assert.equal(verdict('git status', ['push', 'pull', 'switch']).blocked, false);
+  assert.equal(verdict('git push origin feature/x', []).blocked, false, 'nothing is blocked unless the project asks');
+});
+
+test('bypass attempts are refused: aliases, Windows git paths, wrappers with options, combined shell flags, iex, "@", equivalents of a blocked operation', () => {
+  const view = (ops = [], alias = () => null) => ({ protectedList: guard.DEFAULT_PROTECTED, blockedOps: ops, branch: () => 'main', upstream: () => null, alias });
+  const refused = (command, ops, alias) => guard.analyzeGitCommand(command, view(ops, alias)).blocked;
+  for (const command of [
+    "git -c alias.c='commit --no-verify' c -m x", 'git config alias.ci "commit --no-verify"',
+    '& "C:\\Program Files\\Git\\cmd\\git.exe" commit --no-verify -m x', 'C:\\PROGRA~1\\Git\\cmd\\git.exe push --no-verify origin main',
+    'env -i git push origin main', 'env -u X git push --no-verify origin main', 'timeout 60 git push origin main', 'nice -n 5 git push origin main',
+    'bash -xc "git commit -n -m x"', 'iex "git push origin main"', 'git push origin @',
+  ]) assert.ok(refused(command), command);
+  assert.ok(refused('git ci', [], n => (n === 'ci' ? 'commit --no-verify' : null)), 'an existing alias is expanded and analysed');
+  assert.ok(refused('git p', [], n => (n === 'p' ? '!git push origin main' : null)), 'a shell alias too');
+  assert.ok(refused('git subtree push --prefix=a origin x', ['push']));
+  assert.ok(refused('git send-pack origin', ['push']));
+  assert.ok(refused('git remote update', ['fetch']));
+  assert.ok(refused('git pull', ['merge']), 'pull merges');
+  assert.equal(refused('git checkout -- src/a.js', ['switch']), false, 'restoring files is not switching branches');
+  assert.equal(refused('git status', ['push', 'switch']), false);
+});
+
+test('the policy file never silently turns the rules off: BOM, string lists and a broken file', () => {
+  const fsx = require('fs'); const osx = require('os'); const pathx = require('path');
+  const repo = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'evya-policy-'));
+  const file = pathx.join(repo, '.evyasys', 'git-policy.json');
+  fsx.mkdirSync(pathx.dirname(file));
+  fsx.writeFileSync(file, '\uFEFF{"protected":["staging"],"blocked_operations":"push, Pull"}');
+  assert.deepEqual(guard.loadBlockedOperations(repo), ['push', 'pull']);
+  assert.ok(guard.loadPolicy(repo).includes('staging'));
+  fsx.writeFileSync(file, '{"blocked_operations": ["pull"],}');
+  assert.deepEqual(guard.loadBlockedOperations(repo), ['push'], 'unreadable policy fails closed for push');
+  assert.ok(guard.loadPolicy(repo).includes('main'), 'the built-in list still applies');
+});

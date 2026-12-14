@@ -27,6 +27,7 @@
  * and a story with review blockers is not moved on. Without git configured, every one of these steps is skipped.
  */
 const { loadConfig }  = require('../../scripts/lib/config');
+const { reject } = require('../../scripts/lib/hook-ctx');
 const pm              = require('../../scripts/lib/pm-adapter');
 const notify          = require('../../scripts/lib/notify-adapter');
 const contextDoc      = require('../../scripts/lib/context-doc');
@@ -51,13 +52,22 @@ module.exports = async function (ctx) {
     if (missing.length > 0) ctx.send(`⚠️  The protected-branch guard is not fully in place — run /evyasys:Setup to repair it:\n   · ${missing.join('\n   · ')}`);
   }
 
+  const withheld = buildPr.blockedFor(cfg, ['switch', 'commit', 'push']);
+  if (cfg.git.prEnabled && withheld.length > 0 && !flags.noPr) {
+    ctx.send(`ℹ️  No pull request will be raised: git ${withheld.join(', git ')} ${withheld.length > 1 ? 'are' : 'is'} switched off for this project (/evyasys:Setup → Git). The work stays in your working tree.`);
+  }
+
   const parsed = collectStories((ctx.agentResult || '').replace(/\r\n/g, '\n'));
   if (parsed.stories.length === 0) {
-    ctx.send('No usable EVYABUILD story blocks found in the agent output. Build expects one `<!-- EVYABUILD: EVYA-XXXX { ... } -->` block per story.');
+    reject(ctx, 'No usable EVYABUILD story blocks found in the agent output. Build expects one `<!-- EVYABUILD: EVYA-XXXX { ... } -->` block per story.');
+    return;
+  }
+  if (prMode && parsed.stories.length > 1) {
+    ctx.send(`The pull-request flow delivers one story per run: stories built together share one working tree, so a green test run for one would vouch for code the others add. Nothing was done. Build ${parsed.stories.map(s => s.storyId).join(', ')} one at a time (finish and raise each pull request before starting the next), or add --no-pr.`);
     return;
   }
   if (parsed.unterminated.length > 0) {
-    ctx.send(`The agent output looks truncated — unterminated artefact block(s): ${parsed.unterminated.join(', ')}. Nothing was written; ask the agent to re-emit them.`);
+    reject(ctx, `The agent output looks truncated — unterminated artefact block(s): ${parsed.unterminated.join(', ')}. Nothing was written; ask the agent to re-emit them.`);
     return;
   }
   if (parsed.warnings.length > 0) ctx.send(`⚠️  ${parsed.warnings.join('\n⚠️  ')}`);
@@ -71,7 +81,9 @@ module.exports = async function (ctx) {
   }
 
   // 3. Human confirmation gate — MUST come before any PM or notification action
-  const commitEnabled = prMode || (flags.known ? flags.commit : !!parsed.batch.commitEnabled);
+  const wantsCommit   = prMode || (flags.known ? flags.commit : !!parsed.batch.commitEnabled);
+  const commitEnabled = wantsCommit && buildPr.blockedFor(cfg, ['switch', 'commit']).length === 0;
+  if (wantsCommit && !commitEnabled) ctx.send('ℹ️  No commit will be made: git commit / switch is switched off for this project (/evyasys:Setup → Git).');
   if (prMode) assessAll(cfg, deliver, parsed.reviews);
   if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, labels })))) {
     ctx.send('Cancelled — nothing was delivered or notified. Your working-tree changes are intact.');

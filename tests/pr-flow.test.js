@@ -391,3 +391,19 @@ test('build → with git not configured every PR-dependent step is ignored: no r
   assert.deepEqual(log.events.map(e => e.event), ['dev-finished']);
   assert.doesNotMatch(log.confirms[0], /pull request|reviewer/i);
 });
+
+test('build → the pull-request flow takes one story per run, and a switched-off git operation turns the flow off with a clear message', async () => {
+  const two = project();
+  const second = agentOutput().replace(/S-1/g, 'S-2');
+  const multi = await runBuild(two.root, `${agentOutput()}\n${second}`);
+  assert.match(multi.out.join('\n'), /one story per run/);
+  assert.equal(multi.prs.length, 0);
+  assert.equal(multi.confirms.length, 0, 'nothing is asked or done');
+
+  const off = project();
+  write(off.root, '.evyasys/git-policy.json', JSON.stringify({ version: 1, protected: [], blocked_operations: ['push'] }));
+  write(off.root, '.evyasys/project.yaml', `${fs.readFileSync(path.join(off.root, '.evyasys/project.yaml'), 'utf8')}  blocked_operations: "push"\n`);
+  const log = await runBuild(off.root, agentOutput());
+  assert.match(log.out.join('\n'), /No pull request will be raised: git push is switched off/);
+  assert.equal(log.prs.length, 0);
+});

@@ -35,3 +35,14 @@ The templates (`DEVSUMMARY_TEMPLATE.md` here; brainstorm, review and test-plan t
 
 Then follow `PROMPT.md` exactly. **Never claim a check passed unless `project-checks.js` reported it for the code as it is now** —
 the hook compares a fingerprint of the changed files and will downgrade any claim the evidence does not support.
+
+## Progress — show the whole picture
+
+Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0, update it at every phase and around every specialist, and end every message with the footer it prints
+(agents working, time taken, estimate, what is next).
+
+## Final step — run the hook
+
+When the workflow ends, persist the result by following `<plugin-ai>/core/run-the-hook.md` with skill `build`: write the complete output
+to `.evyasys/.cache/hook/build.md`, run `node "<plugin>/hooks/run-skill-hook.js" build --result .evyasys/.cache/hook/build.md -- $ARGUMENTS`,
+and ask the user each confirmation it prints, re-running with `--answers` until it exits 0. Nothing is saved, confirmed or sent until the hook has run.

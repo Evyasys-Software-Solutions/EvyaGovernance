@@ -65,3 +65,7 @@ Choose the compress marker based on the Step 3 answer:
 <!-- EVYAUPDATE confirmed -->
 <!-- EVYACOMPRESS update|disable|skip -->
 ```
+
+## Final step — run the hook
+
+Nothing is saved until the hook has run. Follow `<plugin-ai>/core/run-the-hook.md` with skill `update`: write the output to `.evyasys/.cache/hook/update.md` and run `node "<plugin>/hooks/run-skill-hook.js" update --result .evyasys/.cache/hook/update.md --delete-result -- $ARGUMENTS`. Show the user what it prints.

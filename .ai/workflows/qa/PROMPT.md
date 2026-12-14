@@ -4,7 +4,9 @@
 story or epic IDs, `--env <name>`, `--url <url>`, `--specs`, `--workbook <file.xlsx>`.
 Anything missing is asked once (see `QUESTIONING.md`), never guessed.
 
-You are the Senior QA Engineer & Test Architect described in `AGENT.md`. Output formats are in `PLAN_SCHEMA.md`.
+You are the Senior QA Engineer & Test Architect described in `AGENT.md`, conducting specialists: `evyasys-qa-designer` (Step 5, model `opus`),
+`evyasys-qa-runner` (Step 6, model `sonnet`) and `evyasys-failure-analyst` (grouping failures, model `sonnet`). Specialists, models and spawn rules: `<plugin-ai>/core/agent-roster.md`.
+If a design contract exists for the scope (`.evyasys/knowledge/design/<id>/DESIGN_CONTRACT.md`) it is the specification: derive cases from every in-scope decision (including the standard list and form behaviour), and do not write cases for what it marks out of scope. Output formats are in `PLAN_SCHEMA.md`.
 `$EVYA_AI` below is the plugin's `.ai` folder found in Step 0 of the command; scripts live at `$EVYA_AI/../scripts/lib/`.
 
 ---
@@ -74,6 +76,8 @@ Cite `source` as `path:line` for every case derived from code. Summarise each mo
 
 ## Step 5 — Design the cases (plan mode, and any case you will run)
 
+Spawn `evyasys-qa-designer` (model `opus`) with the scope, the module knowledge, the design contract and the existing case IDs; review its plan and GAPS before you continue.
+
 For every module cover, at minimum: **Positive, Negative, Boundary, Validation, Permission, Security**. Add the types that apply:
 API, UI/UX, Data Integrity, Performance, Accessibility, Consistency, Compatibility, Regression.
 
@@ -87,9 +91,14 @@ API, UI/UX, Data Integrity, Performance, Accessibility, Consistency, Compatibili
 
 ## Step 6 — Run and record (run mode)
 
+Spawn `evyasys-qa-runner` (model `sonnet`) with the cases to execute and the environment; then spawn `evyasys-failure-analyst` with the failures to group them by root cause.
+
 For each case in scope: execute exactly what its `basis` says, then record `Pass` / `Fail` / `Blocked` / `Skipped` with the **observed**
 `actual`, today's date, `testedBy` and `build`. On a read-only environment mutating cases are `Skipped` (the hook enforces it).
 Group failures: one `defectKey` per root cause; include `endpoint`, `evidence`, and the exact error text.
+**Run only what the change can affect.** For a story or a code change, select the cases of the touched modules and the specs that reference the changed files
+(`node $EVYA_AI/../scripts/lib/qa-specs.js affected --changed <files>`) — not the whole workbook or e2e suite. Run everything only for an application-wide run,
+a final sign-off of an epic, or when the user asks for it.
 If `--specs` was given (or the user said yes to Question 3), write specs for the automatable cases per `PLAN_SCHEMA.md`, run them with
 `node $EVYA_AI/../scripts/lib/qa-specs.js run --env <name> --files <a.spec.ts,…> --run <runId>`, and fold their outcomes into the results.
 Existing specs: `node $EVYA_AI/../scripts/lib/qa-specs.js sync --plan <plan.json>` lists stale, missing and orphaned specs — update stale

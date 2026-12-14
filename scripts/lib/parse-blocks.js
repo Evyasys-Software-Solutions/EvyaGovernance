@@ -27,23 +27,34 @@ function parseManifest(text, tag) {
   return { value: null, error: `${tag} manifest is not valid JSON: ${last ? last.message : 'comment not closed with -->'}` };
 }
 
+// Block ids are names or paths; a module such as "Tenant Database" contains a space.
+const BLOCK_ID = '[\\w./ -]+?';
+
 function parseDelimitedBlocks(text, kind) {
   const source      = String(text || '');
-  const startRe     = new RegExp(`=== EVYA_${kind}: ([\\w./-]+) ===`, 'g');
+  const startRe     = new RegExp(`=== EVYA_${kind}: (${BLOCK_ID}) ===`, 'g');
+  const anyStartRe  = new RegExp(`^=== EVYA_${kind}: (.+?) ===[ \\t]*$`, 'gm');
   const blocks      = {};
   const unterminated = [];
   let   sm;
 
   while ((sm = startRe.exec(source)) !== null) {
-    const id     = sm[1];
+    const id     = sm[1].trim();
     const from   = sm.index + sm[0].length;
-    const endTag = `=== END_EVYA_${kind}: ${id} ===`;
+    const endTag = `=== END_EVYA_${kind}: ${sm[1]} ===`;
     const endIdx = source.indexOf(endTag, from);
     if (endIdx === -1) { unterminated.push(id); continue; }
     blocks[id] = source.slice(from, endIdx).replace(/^\r?\n/, '').replace(/\s+$/, '');
   }
 
-  return { blocks, unterminated };
+  // A marker whose id uses other characters is not parsed; report it rather than drop it silently.
+  const malformed = [];
+  const idRe      = new RegExp(`^${BLOCK_ID}$`);
+  while ((sm = anyStartRe.exec(source)) !== null) {
+    if (!idRe.test(sm[1])) malformed.push(sm[1]);
+  }
+
+  return { blocks, unterminated, malformed };
 }
 
 /**

@@ -10,6 +10,43 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.2.0] — 2026-12-14
+
+Hooks now run (fixes [#1](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/issues/1)), plus `/evyasys:Design`, 19 specialist agents, affected-only testing, a progress footer with time estimates, and per-project git operations. Backward compatible — one behaviour change for multi-story Build with pull requests (see Changed).
+
+### Added
+- **Hook runner** (`hooks/run-skill-hook.js`) — Claude Code has no per-skill hook, so nothing ever ran `skills/*/hooks.js`. The runner supplies the hook's context, replays it safely after each confirmation (answers are bound to their question) and exits 0 done · 1 failed · 2 usage · 3 waiting for an answer · 4 output rejected. Every command's prompt now ends with this step; Setup passes credentials on standard input, never through a file.
+- **`/evyasys:Design`** (9th command) — maps the existing app, asks every feature question in one batch (38-item baseline: sorting, search, paging, roles, empty/error states, scope …), writes a design contract and a self-contained clickable mockup, iterates with one person, computes "ready". Stored in `.evyasys/knowledge/design/<id>/` beside the rest of the knowledge base. Plan records `Design: <id>` on stories; Build and Qa read it.
+- **19 specialist agents** (`agents/`) with pinned model, tool allowlist and output format, run in a fixed sequence per command (roster: `.ai/core/agent-roster.md`). Only the test author and UI designer may write.
+- **Ask once** — `decision-brief.js` scans the story, epic, Design contract and dependent stories; what is decided or assumed is never re-asked. Feature questions belong to Design/Plan, technical ones to Build, and a feature gap never blocks a build (`.ai/core/question-routing.md`). Plan has a `--quick` mode for one small change.
+- **Progress footer** — every delivery command shows its phases up front and ends messages with the agents working, time taken, a near-by estimate of time left and what is next (`run-status.js`; rough until a command has run on the project).
+- **Affected-only testing** — the fast loop lints/formats changed files and runs only the tests an edit can affect; the full suite runs once per story at the final step (the pull-request gate). Nothing found → the full suite, never nothing.
+- **Light path** — a change of at most 3 files / 60 lines touching nothing about data, access, money, secrets, dependencies or delivery skips the spec reviewer; checks and the quality reviewer still run.
+- **Git operations per project** — Setup asks which operations to switch off (`push`, `pull`, `fetch`, `switch`, `merge`, `rebase`, `reset`, `stash`, `commit`, `clone`); enforced by the Claude guard, the git hooks and Build.
+- **UI/UX layer in `/evyasys:Docs`** (component catalogue, screen inventory, interaction patterns), the **`evyasys-router`** skill (plain words or a story ID pick the command), a lean **SessionStart** hook, and **model advice** that never blocks.
+
+### Changed
+- With a pull request, **Build takes one story per run** (stories built together share one working tree, so one story's green run would vouch for another's code). Use `--no-pr` for several at once.
+- **Azure DevOps ids are strict:** `setState` refuses an Evyasys id instead of turning it into a stranger's work item number. States are read from the work item's type ("In Progress" → Active / Committed / Doing; "Ready for QA" → Resolved or In Progress when the process has no such state).
+- The **git guard** also blocks aliases, Windows `git.exe` paths, wrapper commands (`env`, `timeout`, `nice`), `bash -xc`, `iex`, `push origin @` and the other spellings of a blocked operation; a broken policy file refuses push instead of switching rules off.
+- The README is now short; detail lives in `docs/` (getting started, commands, configuration, troubleshooting).
+
+### Fixed
+- Build, Qa, Docs and Plan output is persisted (#1). Qa bug approvals are asked with the gate, before any state change, and a replay never duplicates run history, remarks or defect files.
+- `EVYA_QAKB` and other block ids may contain spaces; malformed ids now produce a warning (Plan and Docs fail) instead of vanishing. `pm-state.js` accepts the numeric id the map stores.
+- `CI=true` is set only for the test check (Create React App no longer fails builds on existing lint warnings). The final full run uses the project's own lint/format scripts with their flags.
+- Design saves are idempotent and never overwrite an archived contract; mockups get a Content-Security-Policy and a strict self-contained check.
+- Parallel agents are all recorded in the run status; `qa-specs affected` falls back to every spec instead of none; the session-start hook no longer scans the repository.
+
+### Upgrade notes
+- Run `/evyasys:Update`, then **re-run the Setup Git step** (existing projects keep the old guard and `git-policy.json` until you do) and `/evyasys:Docs --update` (generates the UI documents).
+- `/evyasys:Diagnose` now expects 9 commands.
+
+### Known gaps
+- The Python Azure DevOps mirror has the same strict-id and state logic but has not been run (no Python on the build machine); the Python Teams mirror still lacks some events and there is no Python mirror of the PR client.
+- Agents, the router and the new hook flow have been tested in code but not yet observed across many live Claude sessions. The runner depends on the conductor following `.ai/core/run-the-hook.md`; plugin-agent `model:` lines may be ignored, so the spawn-time model is the rule.
+- Time estimates are rough until a command has run on the project; up to 19 specialists raise token use.
+
 ## [4.1.0] — 2026-10-11
 
 Git is part of Setup and Build ends in a pull request. **Backward compatible** — a project that does not choose the Git step behaves exactly as before.

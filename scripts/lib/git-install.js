@@ -81,12 +81,13 @@ function writeIfChanged(file, content, mode) {
   return true;
 }
 
-function installPolicy(repoRoot, extraProtected) {
+function installPolicy(repoRoot, extraProtected, blockedOperations) {
   const file = path.join(repoRoot, ...POLICY_FILE);
   let existing = [];
   try { existing = JSON.parse(read(file) || '{}').protected || []; } catch { existing = []; }
   const extras = [...new Set([...existing, ...extraProtected].map(s => String(s).trim()).filter(Boolean))].sort();
-  return writeIfChanged(file, `${JSON.stringify({ version: 1, protected: extras }, null, 2)}\n`);
+  const blocked = [...new Set(blockedOperations.map(o => String(o).trim().toLowerCase()).filter(Boolean))].sort();
+  return writeIfChanged(file, `${JSON.stringify({ version: 1, protected: extras, blocked_operations: blocked }, null, 2)}\n`);
 }
 
 function installGitHooks(repoRoot, written, problems) {
@@ -116,12 +117,12 @@ function activateHooksPath(repoRoot, problems) {
   return set.ok;
 }
 
-function install(repoRoot, { extraProtected = [] } = {}) {
+function install(repoRoot, { extraProtected = [], blockedOperations = [] } = {}) {
   const written  = [];
   const problems = [];
 
   if (writeIfChanged(path.join(repoRoot, GUARD_REL), fs.readFileSync(GUARD_SOURCE, 'utf8'))) written.push(GUARD_REL);
-  if (installPolicy(repoRoot, extraProtected)) written.push(POLICY_FILE.join('/'));
+  if (installPolicy(repoRoot, extraProtected, blockedOperations)) written.push(POLICY_FILE.join('/'));
 
   const settingsFile = path.join(repoRoot, SETTINGS);
   const merged = mergeHookEntry(read(settingsFile), {

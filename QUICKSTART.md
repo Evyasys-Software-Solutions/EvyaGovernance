@@ -44,7 +44,7 @@ When prompted, choose **Install for you (user scope)** so it works in every proj
 
 Then **fully quit Claude Code and reopen it** — commands appear after a fresh start.
 
-Type `/evya` — you should see 8 commands in autocomplete.
+Type `/evya` — you should see 9 commands in autocomplete.
 
 ---
 
@@ -106,7 +106,7 @@ re-computes its verdict from the checks it actually ran.
 > `StartDev` + `ReviewDev` + `FinishDev` (and `Deliver`) are now `/evyasys:Build`, and `StartQa` + `FinishQa` are now `/evyasys:Qa`;
 > nothing in `.evyasys/` needs migrating.
 
-## The 8 commands — full delivery pipeline
+## The 9 commands — full delivery pipeline
 
 Open Claude Code from **inside your project folder**, then:
 

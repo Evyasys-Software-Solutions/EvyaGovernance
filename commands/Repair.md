@@ -18,3 +18,7 @@ You are running **/evyasys:Repair**.
 3. On confirmation, output **exactly** this block and nothing else after it:
 
 <!-- EVYAREPAIR confirmed -->
+
+## Final step — run the hook
+
+Nothing is saved until the hook has run. Follow `<plugin-ai>/core/run-the-hook.md` with skill `repair`: write the output to `.evyasys/.cache/hook/repair.md` and run `node "<plugin>/hooks/run-skill-hook.js" repair --result .evyasys/.cache/hook/repair.md --delete-result -- $ARGUMENTS`. Show the user what it prints.

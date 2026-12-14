@@ -18,3 +18,11 @@ docs/epics/
 
 # OS
 Thumbs.db
+
+# Evyasys runtime
+.evyasys/.cache/
+.claude/settings.local.json
+coverage/
+test-results/
+playwright-report/
+*.log

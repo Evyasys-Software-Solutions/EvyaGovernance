@@ -16,7 +16,7 @@ const DEFAULT_MAX_FILES = 20_000;
 const DEFAULT_MAX_DEPTH = 10;
 const DEFAULT_MAX_BYTES = 512 * 1024;
 
-function walk(root, { maxFiles = DEFAULT_MAX_FILES, maxDepth = DEFAULT_MAX_DEPTH } = {}) {
+function walk(root, { maxFiles = DEFAULT_MAX_FILES, maxDepth = DEFAULT_MAX_DEPTH, skipDirs = SKIP_DIRS } = {}) {
   const out = [];
   const visit = (dir, depth) => {
     if (depth > maxDepth || out.length >= maxFiles) return;
@@ -26,7 +26,7 @@ function walk(root, { maxFiles = DEFAULT_MAX_FILES, maxDepth = DEFAULT_MAX_DEPTH
       if (out.length >= maxFiles) return;
       if (entry.isSymbolicLink()) continue;
       const abs = path.join(dir, entry.name);
-      if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) visit(abs, depth + 1); continue; }
+      if (entry.isDirectory()) { if (!skipDirs.has(entry.name)) visit(abs, depth + 1); continue; }
       if (entry.isFile()) out.push({ rel: path.relative(root, abs).split(path.sep).join('/'), abs });
     }
   };

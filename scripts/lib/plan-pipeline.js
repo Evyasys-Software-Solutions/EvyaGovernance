@@ -8,7 +8,7 @@
  * the PM board runs after the confirmation, inside runIntegration, and fails closed.
  *
  * API:
- *   collectPlan(output)                          → { manifest, manifestError, blocks, cutOff }
+ *   collectPlan(output)                          → { manifest, manifestError, blocks, cutOff }   (a marker with an unusable id is listed in cutOff as "malformed:<KIND>:<id>")
  *   checkPlan({ cfg, collected, map })           → { lint, known }   (pure + local board)
  *   savePlan({ cfg, collected, map })            → { plan, savedFiles, unchangedFiles, knowledgeChanged }
  *   verifyRemoteIds({ cfg, manifest, known })    → { ok, dryRun?, message? }
@@ -37,7 +37,7 @@ function collectPlan(output) {
   return {
     manifest, manifestError: error,
     blocks: Object.fromEntries(Object.entries(parsed).map(([kind, v]) => [kind, v.blocks])),
-    cutOff: Object.entries(parsed).flatMap(([kind, v]) => v.unterminated.map(id => `${kind}:${id}`)),
+    cutOff: Object.entries(parsed).flatMap(([kind, v]) => [...v.unterminated.map(id => `${kind}:${id}`), ...v.malformed.map(id => `malformed:${kind}:${id}`)]),
   };
 }
 

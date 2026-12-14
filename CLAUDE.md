@@ -27,6 +27,9 @@ scripts/integrations/               external service clients — azure_devops, t
 Azure DevOps API  /  Teams webhook  external systems
 ```
 
+The hook runner `hooks/run-skill-hook.js` sits above the skills: it is the only code that loads a `hooks.js`, and nothing imports it.
+Specialist agents live in `agents/` (one `evyasys-<role>.md` each) and are described in `.ai/core/agent-roster.md`.
+
 **Never cross layers upward.** A lib utility must not import a hook. An integration
 must not import another integration. State flows downward only.
 
@@ -45,6 +48,8 @@ must not import another integration. State flows downward only.
 │   ├── board/                  Artefacts: epics/{id}/stories/{id}/ or stories/{id}/
 │   ├── .ado-map.json           Evyasys ID → ADO numeric ID + directory mapping
 │   └── project.yaml            Project config: org, ADO project, Teams webhook
+├── agents/                     Specialist agents (evyasys-<role>.md: pinned model, tool allowlist, output format)
+├── hooks/                      Session hook + run-skill-hook.js (runs a skill's hooks.js from the CLI)
 ├── commands/                   User-facing command definitions (PascalCase.md)
 ├── scripts/
 │   ├── lib/                    Reusable utilities (kebab-case.js / snake_case.py)
@@ -491,6 +496,8 @@ decision, not drift. Anything not listed below is a defect.
   `scripts/lib/plan-*.js`, `scripts/lib/build-*.js` and `scripts/lib/qa-*.js`; the hooks sequence them.
 - **`evyasys-qa` asks more than once.** One gate covers story state and notification (§4 step 4); bug filing is a separate
   `ctx.confirm` per defect cluster, because the user approves each work item individually (at most ten are offered per run).
+  The cluster questions are asked right after the gate and **before** any story or notification action, so the hook can be re-run with the answers
+  (see "Hook runner") without repeating a state change.
   Local artefacts (workbook, defect drafts, specs, knowledge notes) are saved before the gate, as in §4 step 3.
 - **`evyasys-build` writes artefacts after the confirmation, not before (§4 step 3).** The Phase 0
   idempotency guard treats an existing `_DevSummary.md` as "already built", so a declined run must leave none.
@@ -498,6 +505,30 @@ decision, not drift. Anything not listed below is a defect.
   `_CodeReview.md` and `_BuildReport.md`.
 - **Tool-specific field names stay in the integration.** `plan-sync` passes process-neutral `semantic` values
   (story points, acceptance criteria, estimate, activity); `azure_devops.js` maps them to fields.
+
+### Hook runner (all commands that emit blocks)
+- **Nothing calls `skills/*/hooks.js` by itself** — Claude Code has no per-skill hook mechanism. `hooks/run-skill-hook.js` supplies `ctx` (`agentResult` from a file, `args`, `send` to stdout,
+  `confirm` from `--answers`) and runs the hook. A confirmation without an answer exits 3 after printing the question; the conductor asks the user and re-runs with the answers so far (`.ai/core/run-the-hook.md`).
+- **Replay-safe by contract.** Before its first confirmation a hook does only local, repeatable work; every confirmation is asked before the action it guards. A hook must keep this property.
+- It writes `.evyasys/.cache/.gitignore` (`*`) when the agent's output file lives there. It never answers a confirmation itself.
+- **Secrets never touch a file.** Setup's output holds credentials, so it is piped on standard input (`--result -`); the other utility commands use `--delete-result`.
+- **Session start.** `hooks/hooks.json` registers `hooks/session-start-cli.js`, which shows the onboarding / readiness line only. It does not inject the workflow or rule files (commands load those on demand, which keeps sessions lean) and always exits 0.
+- **Run status** (`scripts/lib/run-status.js`, `.ai/core/progress-footer.md`): every delivery command ends its messages with a footer (phase, agents working, elapsed, estimate, next). Numbers come from recorded timestamps and the median of earlier runs; gates are never counted. The estimate is labelled rough until a command has run before.
+- **Git operations** — `git-policy.json` may list `blocked_operations` (chosen in Setup); the guard refuses them for Claude and, for `push`, in the pre-push hook. Defaults block nothing.
+- **Design storage** — `.evyasys/knowledge/design/<id>/`, indexed with the rest of the knowledge base (`history/` archives are not index entries).
+- **Light path** (`scripts/lib/light-path.js`): at most 3 files / 60 changed lines and no data, access, money, secret, dependency or delivery file → Build skips the spec reviewer only. Unknown is never light.
+
+### Specialist agents (`agents/`)
+- One conductor (the main agent) per command, plus a fixed sequence of specialists with their own model and tools; the hooks and libraries still compute every verdict. The spawn-time `model` is the rule — a `model:` line in a plugin agent file is not reliably honoured.
+- Only `evyasys-test-author` (test files) and `evyasys-ui-designer` (`.evyasys/knowledge/design/<id>/draft-mockup.html`) may write; every other agent is read-only. `tests/agents.test.js` enforces this.
+- **Affected-only checks.** `project-checks.js --scope related`, `qa-specs.js affected` and `affected-tests.js` run only what an edit can affect; the full suite runs once per story at the final step (the pull-request gate). If nothing related is found the full suite runs, never nothing.
+
+### Design (/evyasys:Design)
+- **Local files only, no confirmation gate.** Writes under `.evyasys/knowledge/design/<id>/` only; mockups are versioned and earlier contracts archived, so no round overwrites anything. No PM tool, no notification.
+- **"Ready" is computed** in `design-pipeline.js` (reviewer `READY`, every applicable baseline question decided, nothing open, contract and mockup present), never declared by the agent.
+- **Self-contained mockups.** A mockup with an external link, font, image, script or network call is rejected.
+- The question list is data (`.ai/workflows/design/baseline.json`, extended by `.evyasys/knowledge/design/baseline.json`). Plan records `Design: <id>` on stories; Build and Qa read the contract.
+- **Router skill** (`evyasys-router`) has no hook: it only chooses a command and runs it, so every guarantee of the command applies to plain-text requests.
 
 ### Git guard and pull requests (/evyasys:Setup Git step, /evyasys:Build)
 - **Writes outside `.evyasys/`, by design.** `git-install.js` writes `.claude/hooks/evyasys-git-guard.js` (a copy of `scripts/lib/git-guard.js`, standard library only), a PreToolUse entry **merged** into `.claude/settings.json` (`settings-merge.js`; an unparseable file is never overwritten), `.githooks/{pre-commit,pre-merge-commit,pre-push}`, a `.gitattributes` line and `core.hooksPath`. A foreign hook file or a different `core.hooksPath` is reported, never replaced.
@@ -572,4 +603,4 @@ The code uses the label of the configured PM tool, as earlier releases did: `> *
 
 ### Notifications (§12 step 5)
 Plan, Build and Qa reuse existing events (`epics-created`, `subtasks-batch-created`, `dev-finished`, `qa-started`,
-`qa-finished`, `bug-found`) instead of adding new ones. An application-level Qa run (no story) passes its scope label as the `storyId`. The Python Teams mirror still lacks `epics-created` and `subtasks-batch-created` (pre-existing gap).
+`qa-finished`, `bug-found`) instead of adding new ones. An application-level Qa run (no story) passes its scope label as the `storyId`. The Python Azure DevOps mirror (`azure_devops.py`) now has the same state resolution and strict numeric-ID check as `setState`, but it could not be run on the machine it was written on — verify it with Python before relying on it. The Python Teams mirror still lacks `epics-created` and `subtasks-batch-created` (pre-existing gap).

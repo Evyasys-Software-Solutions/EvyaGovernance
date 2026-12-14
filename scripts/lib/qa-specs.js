@@ -16,6 +16,7 @@
  *
  * CLI:
  *   node qa-specs.js sync --plan plan.json      → { covered, stale, missing, orphans }
+ *   node qa-specs.js affected --changed a.ts,b.ts → the specs that can be affected by those edits (run these, not all)
  *   node qa-specs.js run --env dev --files a.spec.ts,b.spec.ts [--run R1]   → results JSON (also saved with the run)
  *
  * API:
@@ -31,6 +32,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { readJson } = require('./fs-utils');
 const { inspectText } = require('./test-quality');
+const { findTests }   = require('./affected-tests');
 const { caseHash } = require('./qa-model');
 
 const SPEC_ROOT   = ['tests', 'e2e', 'qa'];
@@ -308,6 +310,25 @@ function parseArgs(argv) {
   return out;
 }
 
+function allSpecs(repoRoot) {
+  const root = path.join(repoRoot, ...SPEC_ROOT);
+  const visit = dir => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []).flatMap(e => {
+    const full = path.join(dir, e.name);
+    return e.isDirectory() ? visit(full) : [path.relative(repoRoot, full).split(path.sep).join('/')];
+  });
+  return visit(root).filter(inSpecRoot);
+}
+
+/**
+ * The QA specs that can be affected by an edit — run these instead of the whole e2e suite until the final run.
+ * Playwright specs reach the app by URL, not by import, so a match is often impossible to prove: then every spec runs (never none).
+ * @returns { specs: string[], fallback: boolean }
+ */
+function affectedSpecs(repoRoot, changedFiles) {
+  const related = findTests(repoRoot, changedFiles).filter(inSpecRoot);
+  return related.length > 0 ? { specs: related, fallback: false } : { specs: allSpecs(repoRoot), fallback: true };
+}
+
 async function main() {
   const [sub, ...rest] = process.argv.slice(2);
   const args = parseArgs(rest);
@@ -315,13 +336,14 @@ async function main() {
   const print = (v) => process.stdout.write(`${JSON.stringify(v, null, 2)}\n`);
 
   if (sub === 'sync' && args.plan) return print(syncStatus(repoRoot, JSON.parse(fs.readFileSync(args.plan, 'utf8'))));
+  if (sub === 'affected' && args.changed) return print(affectedSpecs(repoRoot, args.changed.split(',').map(f => f.trim()).filter(Boolean)));
   if (sub === 'run' && args.env && args.files) {
     const { resolveEnvironment } = require('./qa-env');
     const out = await runSpecs({ repoRoot, env: resolveEnvironment(repoRoot, args.env), files: args.files.split(',').map(f => f.trim()), runId: args.run || 'adhoc' });
     print(out);
     process.exit(out.exitCode === 0 ? 0 : 1);
   }
-  process.stderr.write('Usage: qa-specs.js sync --plan plan.json | run --env NAME --files a.spec.ts,b.spec.ts [--run ID]\n');
+  process.stderr.write('Usage: qa-specs.js sync --plan plan.json | affected --changed a.ts,b.ts | run --env NAME --files a.spec.ts,b.spec.ts [--run ID]\n');
   process.exit(2);
 }
 
@@ -329,4 +351,4 @@ if (require.main === module) {
   main().catch(err => { process.stderr.write(`[evyasys:error] ${err.message}\n`); process.exit(1); });
 }
 
-module.exports = { SPEC_ROOT, fixtureSource, consistencyProbeSource, specPath, lintSpec, writeSpecs, syncStatus, parsePlaywrightJson, runSpecs };
+module.exports = { affectedSpecs, SPEC_ROOT, fixtureSource, consistencyProbeSource, specPath, lintSpec, writeSpecs, syncStatus, parsePlaywrightJson, runSpecs };

@@ -234,8 +234,9 @@ If **Y** (read-only git only — `git remote get-url origin`, `git symbolic-ref 
 2. **Base branch** — the branch pull requests target. Default: the detected default branch (`git_base_branch`).
 3. **More protected branches** — "The built-in list is always protected. Any other branch to protect (comma-separated, e.g. `staging`, `hotfix/*`)? Enter to skip." (`git_protected_branches`)
 4. **Branch prefix** — feature branches are `<prefix><StoryID>`; default `feature/` (`git_branch_prefix`).
-5. **Pull requests from Build** — "Should `/evyasys:Build` raise the pull request when a story is ready? (Y default)" → `git_pr_enabled`; "As a draft?" (N default) → `git_draft`; "After the PR, set the story to which state?" default `Ready for QA` (`git_state_after_pr`); "Run a reviewer pass with `/evyasys:Build review`?" (Y default) → `git_review`.
-6. **Server-side protection** — explain: "The local guards stop mistakes. Only the git host can stop a determined push. I can apply branch protection on GitHub for you (needs admin rights and `gh auth login`), or show you the steps for Azure Repos." Ask: **(A) apply it now** (GitHub only) · **(M) show me the steps** · **(S) skip** → `git_server_protection` = `apply` / `manual` / `skip`; and "How many approvals must a pull request have? (1 by default; 0 if you work alone)" → `git_required_reviews`. The hook asks for a final confirmation before touching the server.
+5. **Pull requests from Build** — "Should `/evyasys:Build` raise the pull request when a story is ready? (Y default)" → `git_pr_enabled`; "As a draft?" (N default) → `git_draft`; "After the PR, set the story to which state?" default `Ready for QA` (`git_state_after_pr`); "Should Build run an independent reviewer on the pull request?" (Y default) → `git_review`.
+6. **Blocked operations** — "Is any git operation to be switched off completely for this project? Choose from `push`, `pull`, `fetch`, `switch` (also covers `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone` — comma-separated, Enter for none." (`git_blocked_operations`). **What is enforced where:** Claude's own git commands are refused for every blocked operation; the git hooks also refuse `push` and `commit` for anyone; Evyasys itself (Build's branch, commit and pull request) refuses `switch`, `commit` and `push`, and Build then raises no pull request and says so. Other operations are not blocked in your own terminal — say so when you confirm. This is per project and can be changed by re-running Setup.
+7. **Server-side protection** — explain: "The local guards stop mistakes. Only the git host can stop a determined push. I can apply branch protection on GitHub for you (needs admin rights and `gh auth login`), or show you the steps for Azure Repos." Ask: **(A) apply it now** (GitHub only) · **(M) show me the steps** · **(S) skip** → `git_server_protection` = `apply` / `manual` / `skip`; and "How many approvals must a pull request have? (1 by default; 0 if you work alone)" → `git_required_reviews`. The hook asks for a final confirmation before touching the server.
 
 Never run any state-changing git command yourself. Set `git_enabled = "yes"`.
 
@@ -253,7 +254,7 @@ Show a summary table before saving anything:
 | Notification Tool | [tool name] | `project.yaml` |
 | [Notification URL / numbers] | [values] | `project.yaml` |
 | [Notification auth token if applicable] | ••••••• | `~/.evyasys/credentials` (encrypted) |
-| Git | [remote → provider], base [branch], protected: built-in list + [extras], prefix [feature/], PRs [on/off], after PR → [state], server protection [apply/manual/skip] | `project.yaml` (`git:`) + `.claude/` · `.githooks/` · `.evyasys/git-policy.json` |
+| Git | [remote → provider], base [branch], protected: built-in list + [extras], blocked operations [list or none], prefix [feature/], PRs [on/off], after PR → [state], server protection [apply/manual/skip] | `project.yaml` (`git:`) + `.claude/` · `.githooks/` · `.evyasys/git-policy.json` |
 | Context Compression | [only include this row if compress_preference is "enable" or "disable"] Enable / Disable | `~/.evyasys/settings.json` (this machine only) |
 
 Omit the Git row when the user answered **N** to Step 3b.
@@ -316,7 +317,8 @@ Output **exactly one** block in this format. All fields are required even if emp
   "git_review": "",
   "git_state_after_pr": "",
   "git_server_protection": "skip",
-  "git_required_reviews": ""
+  "git_required_reviews": "",
+  "git_blocked_operations": ""
 }
 -->
 ```

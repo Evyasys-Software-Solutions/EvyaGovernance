@@ -39,7 +39,8 @@ function collect(output) {
   const { value: manifest, error } = parseManifest(source, 'EVYADOCS');
   if (error) problems.push(error);
   else if (!MODES.includes(manifest.mode)) problems.push(`manifest mode must be one of ${MODES.join(', ')}`);
-  const { blocks, unterminated } = parseDelimitedBlocks(source, 'DOC');
+  const { blocks, unterminated, malformed } = parseDelimitedBlocks(source, 'DOC');
+  for (const id of malformed) problems.push(`EVYA_DOC marker with an unusable id "${id}" — ids may use letters, digits, space, dot, dash, slash and underscore`);
   if (Object.keys(blocks).length === 0 && problems.length === 0) problems.push('no EVYA_DOC blocks found in the agent output');
   return { manifest: manifest || {}, docs: blocks, problems, unterminated };
 }

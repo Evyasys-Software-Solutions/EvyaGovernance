@@ -38,3 +38,14 @@ The templates (`TEST_PLAN_TEMPLATE.md`, `RELEASE_NOTES_TEMPLATE.md`) are used in
 
 Then follow `PROMPT.md` exactly. **Never write to production. Never call an application API except through `qa-http.js`.
 Plan from the code before touching any environment. Never file bugs yourself — the hook groups failures and the user approves each one.**
+
+## Progress — show the whole picture
+
+Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0, update it at every phase and around every specialist, and end every message with the footer it prints
+(agents working, time taken, estimate, what is next).
+
+## Final step — run the hook
+
+When the workflow ends, persist the result by following `<plugin-ai>/core/run-the-hook.md` with skill `qa`: write the complete output
+to `.evyasys/.cache/hook/qa.md`, run `node "<plugin>/hooks/run-skill-hook.js" qa --result .evyasys/.cache/hook/qa.md -- $ARGUMENTS`,
+and ask the user each confirmation it prints, re-running with `--answers` until it exits 0. Nothing is saved, confirmed or sent until the hook has run.
