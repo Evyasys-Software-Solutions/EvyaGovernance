@@ -1,16 +1,20 @@
 # Evyasys
 
-> Open-source Claude Code plugin that adds an AI delivery pipeline to software teams: generate project documentation, plan epics/stories/tasks, build with verified lint/test checks, and run production-safe QA with an Excel test plan. Integrates with Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email. Every board or chat action waits for human approval. MIT licensed.
+> Open-source Claude Code plugin that adds an AI delivery pipeline to software teams: generate project documentation, design features, plan epics/stories/tasks, build with verified lint/test checks, and run production-safe QA with an Excel test plan. Integrates with Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email. Every board or chat action waits for human approval. MIT licensed.
 
 ## Docs
-- [README](https://github.com/Evyasys-Software-Solutions/EvyaGovernance#readme): install, setup, the 8 commands, Git protection and pull requests, safety guarantees, troubleshooting
+- [README](https://github.com/Evyasys-Software-Solutions/EvyaGovernance#readme): install, setup, the 9 commands, Git protection and pull requests, safety guarantees, troubleshooting
 - [Quick start](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/QUICKSTART.md): guided walk-through
-- [Full reference](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/docs/REFERENCE.md): every command in depth
+- [Commands in detail](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/docs/COMMANDS.md): every command, Git and pull requests
+- [Configuration](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/docs/CONFIGURATION.md): files, settings, notifications, CLI tools
+- [Troubleshooting and FAQ](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/docs/TROUBLESHOOTING.md)
+- [Documentation index](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/docs/REFERENCE.md): where each topic lives
 - [Changelog](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/blob/main/CHANGELOG.md)
 
 ## Commands
 - /evyasys:Setup: choose board and notification tools, enter credentials
 - /evyasys:Docs: generate documentation, rules, digests, folder guides, module knowledge; wire them into Claude Code
+- /evyasys:Design: ask every feature question up front, produce a contract and a clickable mockup
 - /evyasys:Plan: requirement to epic, stories and expert tasks published to the board
 - /evyasys:Build: implement a story, review it, run the project's real checks, mark Ready for QA
 - /evyasys:Qa: plan, run, sign off, audit and release (Excel workbook, grouped bug drafts, GO/NO-GO verdict)

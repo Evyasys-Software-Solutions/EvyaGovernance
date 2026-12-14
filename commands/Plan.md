@@ -1,7 +1,7 @@
 ---
 description: End-to-end planning in one command — decides whether to attach to an existing epic or create a new one (reading the live board once), plans and drafts multiple stories, then writes expert-level tasks per story (architecture, DB schema, API contract, FE design, security, performance, failure modes) grounded in the real code. Five gates — epic decision, story plan, story drafts, task drafts, publish. A deterministic quality gate rejects incomplete plans; publishing to the PM tool is idempotent (re-runs update, never duplicate). Builds a project knowledge base in .evyasys/knowledge/.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
-argument-hint: "[path to reference document]"
+argument-hint: "[path to reference document | requirement text] [--quick]"
 skill: evyasys-plan
 ---
 
@@ -35,3 +35,14 @@ The templates (`EPIC_TEMPLATE.md`, `STORY_TEMPLATE.md`, `TASK_TEMPLATE.md`, `KB_
 
 Then follow `PROMPT.md` exactly. **Run the board snapshot once, read each source file once, and never skip a gate** —
 that discipline is what keeps the run fast and the plan correct.
+
+## Progress — show the whole picture
+
+Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0, update it at every phase and around every specialist, and end every message with the footer it prints
+(agents working, time taken, estimate, what is next).
+
+## Final step — run the hook
+
+When the workflow ends, persist the result by following `<plugin-ai>/core/run-the-hook.md` with skill `plan`: write the complete output
+to `.evyasys/.cache/hook/plan.md`, run `node "<plugin>/hooks/run-skill-hook.js" plan --result .evyasys/.cache/hook/plan.md -- $ARGUMENTS`,
+and ask the user each confirmation it prints, re-running with `--answers` until it exits 0. Nothing is saved, confirmed or sent until the hook has run.

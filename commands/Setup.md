@@ -29,3 +29,8 @@ Use the printed path in place of `.ai` for every workflow file read below. If a 
 ---
 
 Once you have read both files, follow the PROMPT.md wizard exactly — one question at a time — and at the end output the `<!-- EVYACONFIG { ... } -->` block exactly as the PROMPT.md instructs.
+
+## Final step — run the hook
+
+Nothing is saved until the hook has run. Follow `<plugin-ai>/core/run-the-hook.md` with skill `setup`: **the output holds credentials, so never write it to a file** — pipe the `EVYACONFIG` block to the runner on standard input:
+`node "<plugin>/hooks/run-skill-hook.js" setup --result -` (Bash: a `<<'EVYA_EOF'` here-document; PowerShell: an `@'…'@` here-string piped to `node`). It asks no confirmation, except one: applying GitHub branch protection (Git step) exits 3 with the question. Ask the user, then run the **same command again, piping the same block again**, with `--answers yes` (or `no`) — standard input is empty on a re-run unless you pipe it. In PowerShell 5.1 set `$OutputEncoding = [Text.UTF8Encoding]::new($false)` first so non-ASCII characters survive. Show the user what it prints.

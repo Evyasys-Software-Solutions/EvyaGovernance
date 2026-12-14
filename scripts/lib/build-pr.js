@@ -29,8 +29,16 @@ const prReport = require('./pr-report');
 const BASELINE_FILE = ['.evyasys', '.cache', 'build', 'baseline.json'];
 const TASK_KEY_RE   = (storyId) => new RegExp(`^${storyId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-T\\d+$`);
 
+// The pull-request flow switches branch, commits and pushes, so it needs all three.
+const PR_OPERATIONS = ['switch', 'commit', 'push'];
+
+function blockedFor(cfg, operations) {
+  const blocked = (cfg.git && cfg.git.blockedOperations) || [];
+  return operations.filter(op => blocked.includes(op));
+}
+
 function isPrMode(cfg, flags) {
-  return !!(cfg.git && cfg.git.prEnabled) && !(flags && flags.noPr);
+  return !!(cfg.git && cfg.git.prEnabled) && blockedFor(cfg, PR_OPERATIONS).length === 0 && !(flags && flags.noPr);
 }
 
 function readBaseline(repoRoot) {
@@ -180,4 +188,4 @@ async function raise({ cfg, map, entry, files, labels, r, commit, setState }) {
   writeBaseline(cfg.repoRoot, readiness.tests.summary, story.storyId);
 }
 
-module.exports = { isPrMode, assess, raise };
+module.exports = { isPrMode, blockedFor, assess, raise };

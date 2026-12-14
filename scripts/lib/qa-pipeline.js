@@ -24,6 +24,7 @@
  *   fileApproved({ cfg, prepared, drafts, labels }) → files ONE bug per approved cluster
  *   notifyRun({ cfg, prepared, scope })      → qa-finished / bug-found
  */
+const crypto = require('crypto');
 const fs   = require('fs');
 const path = require('path');
 const { runIntegration } = require('./dryrun');
@@ -66,6 +67,7 @@ function collect(output) {
   const testPlan = parseDelimitedBlocks(source, 'TESTPLAN');
   const notes    = parseDelimitedBlocks(source, 'RELEASENOTES');
   const unterminated = [plans, results, specBlk, kbBlk, testPlan, notes].flatMap(b => b.unterminated);
+  [plans, results, specBlk, kbBlk, testPlan, notes].flatMap(b => b.malformed).forEach(id => warnings.push(`Block id "${id}" has characters the output contract does not allow — the block was ignored.`));
 
   const planText = Object.values(plans.blocks)[0];
   const plan     = planText ? parseJson(planText, 'The QA plan', problems) : null;
@@ -88,6 +90,12 @@ function collect(output) {
     kb: kbBlk.blocks, stories: stories.filter(s => !s._parseError), testPlans: testPlan.blocks, releaseNotes: notes.blocks,
     problems, warnings, unterminated,
   };
+}
+
+// Derived from the output, not the clock: a hook replayed with the same output must get the same run id.
+function defaultRunId(today, collected) {
+  const digest = crypto.createHash('sha1').update(JSON.stringify([collected.manifest, collected.plan, collected.results, collected.stories])).digest('hex').slice(0, 8);
+  return `R${today.replace(/-/g, '')}-${digest}`;
 }
 
 function resolveWorkbook(repoRoot, manifest) {
@@ -185,7 +193,7 @@ async function prepare({ cfg, collected, today }) {
 
   const wb = resolveWorkbook(cfg.repoRoot, manifest);
   if (wb.error) problems.push(wb.error);
-  const runId = manifest.runId || `R${today.replace(/-/g, '')}-${new Date().toISOString().slice(11, 16).replace(':', '')}`;
+  const runId = manifest.runId || defaultRunId(today, collected);
   if (!RUN_ID_RE.test(runId)) problems.push(`runId "${runId}" may only contain letters, digits, dot, dash and underscore`);
   if (problems.length > 0) return { ok: false, problems, warnings };
 

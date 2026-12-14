@@ -2598,6 +2598,50 @@ Quality bar: an ops engineer knows exactly what is running on the server at any 
 
 ---
 
+## ui/COMPONENT_CATALOG.md
+**Purpose:** The list of real, reusable UI components — what a designer or developer may compose a screen from. `/evyasys:Design` builds mockups only from this catalog, so a mockup matches the live application.
+Write "Not applicable" at top if no frontend layer exists. Tokens live in `DESIGN_SYSTEM.md`; do not repeat them here — link to them.
+
+Required sections:
+- **How components are organised** — folders, naming, where shared versus page-specific components live (real paths).
+- **Catalog** — one row per reusable component: name, path, purpose, props that change its look or behaviour (with allowed values), states it supports (hover, disabled, loading, error, empty), variants, and the one real usage that best shows it (`path:line`).
+- **Composition rules** — which components must be used for which job (tables, forms, dialogs, toasts, navigation); what is forbidden (raw elements, one-off styles).
+- **Gaps** — jobs the UI does with one-off markup because no component exists (`path:line`).
+
+Quality bar: a designer can pick every component for a new screen from this file without opening the code. Counts are measured; add them to `CLAIMS.tsv`.
+
+---
+
+## ui/SCREEN_INVENTORY.md
+**Purpose:** Every screen the application has — what it is for, who can open it and how it is built — so new work extends the existing workflow rather than duplicating it.
+Write "Not applicable" at top if no frontend layer exists.
+
+Required sections:
+- **Navigation map** — menu structure and routes (real paths), grouped by module.
+- **Screens** — one row per screen: route, module, purpose, roles allowed, page type (list, detail, form, wizard, dashboard, report), components used, data it loads (endpoint) and writes, entry points to it.
+- **Per page type** — the standard layout of each type with a real example screen: header, filters, table, actions, footer, side panels.
+- **Workflows across screens** — the multi-screen journeys (create → review → approve) with the states and who moves them.
+
+Quality bar: for any requirement, the reader can name the screens it extends and the workflow it joins.
+
+---
+
+## ui/INTERACTION_PATTERNS.md
+**Purpose:** How the application behaves in the situations every feature meets — the defaults a new feature must match, and the ones a design must ask about.
+Write "Not applicable" at top if no frontend layer exists.
+
+Required sections (each with the project's real behaviour, rule and a `path:line`):
+- **Lists** — sorting (which columns, default order, multi-column), search (fields, matching, debounce), filters, paging (size, server or client, total shown), column visibility, export, bulk actions and selection.
+- **Forms** — required and validation display, inline versus submit errors, unsaved-changes warning, save / draft / submit, disabled and loading buttons, duplicate-submit protection.
+- **Feedback** — empty, loading (skeleton or spinner), error, success, permission-denied and not-found states; toast versus inline messages; confirmation dialogs for destructive actions.
+- **Data display** — date, time, number and currency formats, null display, truncation, long text, localisation.
+- **Access** — how permissions hide or disable controls; how session expiry behaves.
+- **Responsive and accessibility** — breakpoints in use, what collapses, keyboard and focus behaviour.
+
+Quality bar: it answers, for this project, the standard list/form questions that `/evyasys:Design` would otherwise ask the user.
+
+---
+
 ## Document update triggers
 
 | Trigger event | Documents to regenerate |

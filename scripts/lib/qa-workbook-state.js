@@ -44,13 +44,21 @@ function carryOver(fresh, prior, today) {
   return { ...fresh, lastPassedOn: prior.lastPassedOn, passedIn: prior.passedIn, remarks: prior.remarks ? `${prior.remarks} | ${note}` : note };
 }
 
+// A replayed run (hooks/run-skill-hook.js re-runs a hook after each confirmation) must not repeat a remark it already recorded.
+function appendRemark(existing, remark) {
+  if (!remark) return existing;
+  if (!existing) return remark;
+  const joined = ` | ${existing} | `;
+  return joined.includes(` | ${remark} | `) || existing === remark ? existing : `${existing} | ${remark}`;
+}
+
 function applyResult(target, r, run) {
   const date = r.date || run.date;
   const env  = r.env || run.env;
   const next = {
     ...target, result: r.result, actual: r.actual || target.actual, defect: r.defectKey || r.defect || '',
     testedBy: r.testedBy || run.testedBy || '', date, envBuild: [env, r.build || run.build].filter(Boolean).join(' / '),
-    remarks: r.remarks ? (target.remarks ? `${target.remarks} | ${r.remarks}` : r.remarks) : target.remarks,
+    remarks: appendRemark(target.remarks, r.remarks),
   };
   if (r.result === 'Pass') {
     next.lastPassedOn = date;
@@ -144,7 +152,9 @@ function mergeState({ existing, plan, results = [], run = {}, findings, roleMatr
   const byId = mergeCases(existing, plan, today);
   for (const r of results) if (byId.has(r.id)) byId.set(r.id, applyResult(byId.get(r.id), r, run));
 
-  const history = [...existing.runHistory, ...results.filter(r => byId.has(r.id)).map(r => ({
+  // The same run id replaces its earlier rows, so replaying a run never duplicates its history.
+  const priorHistory = run.runId ? existing.runHistory.filter(h => h.runId !== run.runId) : existing.runHistory;
+  const history = [...priorHistory, ...results.filter(r => byId.has(r.id)).map(r => ({
     runId: run.runId, date: r.date || run.date, env: r.env || run.env, build: r.build || run.build, testedBy: r.testedBy || run.testedBy || '',
     id: r.id, module: byId.get(r.id).module, result: r.result, actual: String(r.actual || '').replace(/\s+/g, ' ').slice(0, SHORT_ACTUAL), defect: r.defectKey || r.defect || '',
   }))];

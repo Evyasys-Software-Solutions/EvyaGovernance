@@ -286,17 +286,66 @@ def create_subtasks(*, story_id: str, file: str, story_ado_id: int | None = None
     return results
 
 
-def set_state(*, story_id: str, state: str) -> Any:
+# Standard Evyasys state -> ADO state categories to try, in order. State names differ per process
+# (Agile "Active", Scrum "Committed", Basic "Doing"); the categories do not.
+_STATE_CATEGORIES: dict[str, list[str]] = {
+    "in progress": ["InProgress"],
+    "ready for qa": ["Resolved", "InProgress"],
+    "in qa": ["Resolved", "InProgress"],
+    "done": ["Completed"],
+}
+_TYPE_STATES: dict[str, list[dict]] = {}
+_WORK_ITEM_NUMBER_RE = re.compile(r"^#?(\d+)$")
+
+
+def _to_numeric_id(story_id: str | int) -> str:
+    """An Evyasys id (EVYA-1042, EVYA-1042-T3) is never turned into a number: it would address an unrelated work item."""
+    text = str(story_id).strip()
+    match = _WORK_ITEM_NUMBER_RE.match(text)
+    if not match:
+        raise ValueError(f'"{text}" is not an Azure DevOps work item number - resolve it through the map first (run /evyasys:Plan).')
+    return match.group(1)
+
+
+def _valid_states(cfg: dict, work_item_type: str) -> list[dict]:
+    key = f"{cfg['azure']['org']}/{cfg['azure']['project']}/{work_item_type}"
+    if key not in _TYPE_STATES:
+        res = _request(cfg, f"workitemtypes/{urllib.parse.quote(work_item_type)}/states?api-version=7.1", method="GET")
+        _TYPE_STATES[key] = [{"name": s["name"], "category": s.get("category")} for s in (res or {}).get("value", [])]
+    return _TYPE_STATES[key]
+
+
+def _resolve_state(cfg: dict, numeric_id: str, requested: str) -> str:
+    """Map a requested state to one the work item's type accepts; raise, naming the valid states, when none fits."""
+    item = _request(cfg, f"workitems/{numeric_id}?fields=System.WorkItemType&api-version=7.1", method="GET")
+    work_item_type = item["fields"]["System.WorkItemType"]
+    states = _valid_states(cfg, work_item_type)
+    wanted = str(requested).lower()
+
+    for candidate in states:
+        if candidate["name"].lower() == wanted:
+            return candidate["name"]
+    for category in _STATE_CATEGORIES.get(wanted, []):
+        for candidate in states:
+            if candidate["category"] == category:
+                print(f'[evyasys] ADO #{numeric_id} ({work_item_type}) has no state "{requested}" - using "{candidate["name"]}".')
+                return candidate["name"]
+    valid = ", ".join(c["name"] for c in states)
+    raise ValueError(f'State "{requested}" is not valid for {work_item_type} #{numeric_id}. Valid states: {valid}.')
+
+
+def set_state(*, story_id: str | int, state: str) -> Any:
     cfg = load_config()
-    numeric = "".join(ch for ch in story_id if ch.isdigit()) or story_id
-    patch = [{"op": "add", "path": "/fields/System.State", "value": state}]
+    # A dry run only previews, so an id that is not mapped yet still shows what would happen.
+    numeric = str(story_id).lstrip("#") if cfg["dry_run"] else _to_numeric_id(story_id)
+    target = state if cfg["dry_run"] else _resolve_state(cfg, numeric, state)
+    patch = [{"op": "add", "path": "/fields/System.State", "value": target}]
     return _request(cfg, f"workitems/{numeric}?api-version=7.1", method="PATCH", body=patch)
 
 
-def get_work_item(*, story_id: str) -> Any:
+def get_work_item(*, story_id: str | int) -> Any:
     cfg = load_config()
-    numeric = "".join(ch for ch in story_id if ch.isdigit()) or story_id
-    return _request(cfg, f"workitems/{numeric}?api-version=7.1", method="GET")
+    return _request(cfg, f"workitems/{_to_numeric_id(story_id)}?api-version=7.1", method="GET")
 
 
 # ── Plan-oriented API ─────────────────────────────────────────────────────────

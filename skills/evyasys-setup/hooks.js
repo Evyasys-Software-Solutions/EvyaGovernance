@@ -24,7 +24,8 @@
  *   "git_enabled": "yes|no",            "yes" installs the protected-branch guard and saves the git: section
  *   "git_remote": "", "git_base_branch": "", "git_protected_branches": "",   (extra branches, comma-separated — the built-in list always applies)
  *   "git_branch_prefix": "", "git_pr_enabled": "", "git_draft": "", "git_review": "", "git_state_after_pr": "",
- *   "git_server_protection": "apply|manual|skip", "git_required_reviews": ""
+ *   "git_server_protection": "apply|manual|skip", "git_required_reviews": "",
+ *   "git_blocked_operations": ""        git operations switched off for this project, comma-separated from push, pull, fetch, switch, merge, rebase, reset, stash, commit, clone
  * }
  * -->
  *
@@ -34,6 +35,7 @@
  *   "keep"    — preference already saved on this machine: do nothing (default)
  */
 const fs   = require('fs');
+const { reject } = require('../../scripts/lib/hook-ctx');
 const path = require('path');
 const os   = require('os');
 const { loadConfig, writeUserCreds }                   = require('../../scripts/lib/config');
@@ -105,7 +107,7 @@ module.exports = async function (ctx) {
 
   const config = parseConfigBlock(output);
   if (!config) {
-    ctx.send(
+    reject(ctx, 
       'No EVYACONFIG block found in agent output — nothing was saved.\n' +
       'Ask the agent to complete the setup wizard and output the configuration block.'
     );

@@ -22,7 +22,7 @@ The authoritative rules are in [CLAUDE.md](CLAUDE.md): CommonJS, `const` by defa
 ## Pull request checklist
 - [ ] `npm test` passes and new behaviour has a test
 - [ ] No secrets, tokens or personal data in code, tests or docs
-- [ ] Docs updated (README / `docs/REFERENCE.md` / the command's `SKILL.md` / `CHANGELOG.md`)
+- [ ] Docs updated (README / `docs/COMMANDS.md` · `docs/CONFIGURATION.md` / the command's `SKILL.md` / `CHANGELOG.md`)
 - [ ] Breaking changes called out first in the changelog entry
 
 By contributing you agree your work is released under the [MIT license](LICENSE).

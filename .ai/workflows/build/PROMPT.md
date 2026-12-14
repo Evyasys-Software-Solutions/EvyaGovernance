@@ -29,6 +29,8 @@ Stories run **sequentially** (parallel code changes are unsafe). Run all phases 
 0. **`.evyasys/CONTEXT.md`** — read first; treat as primary ground truth.
 1. **Story** `.evyasys/board/**/<id>/<id>_UserStory.md` (Glob to locate). Hard stop if missing: "No user story for `<id>` — run `/evyasys:Plan` first." Note the **Impacted Areas** flags and the **AC1…** labels.
 2. **Subtasks** `…/subtasks/<id>_Subtasks.md` — the specification (design decisions, data model, API contract, files). Warn but continue if missing.
+2b. **Design contract** — if the story header has `Design: <id>` (not `none`), load `.evyasys/knowledge/design/<id>/DESIGN_CONTRACT.md` and open the latest mockup (`design.json` → `mockup`) for the visual reference. It is the specification for behaviour the AC leave implicit (sorting, paging, validation, states, roles); the spec reviewer checks the diff against it and the UI must match the mockup and the catalog.
+2c. **Decision brief** — run `node "<plugin>/scripts/lib/decision-brief.js" --story <id>`. It already scanned the story, its epic, the Design contract and every story it depends on. Everything under `decided` and `assumed` is **settled: do not ask it again** (cite the source if it matters). Only genuine **technical** ambiguities reach Gate 1. An `open` item about behaviour or UX (a feature question) is **not asked**: take the Design's recommended default (or the most conservative reading of the story), record it under Assumptions in the DevSummary for the product owner, and carry on.
 3. **Knowledge base** `.evyasys/knowledge/index.md`, then only the epic note and data-model/api/decision entries the story touches.
 4. **Existing artefacts** `<id>_TechBrainstorm.md`, `_DevSummary.md`, `_CodeReview*.md`, `_TestPlan.md` — detect resume vs fresh start.
 5. **Rules** `<plugin-ai>/rules/*.md` and `.evyasys/rules/*.md` (project wins).
@@ -38,7 +40,7 @@ Stories run **sequentially** (parallel code changes are unsafe). Run all phases 
 9. **Templates** this pack's `BRAINSTORM_TEMPLATE.md`, `REVIEW_TEMPLATE.md` and `DEVSUMMARY_TEMPLATE.md`, and `<plugin-ai>/workflows/qa/TEST_PLAN_TEMPLATE.md`. (No release-notes template — `/evyasys:Qa` sign-off owns that.)
 10. **Project checks — run once:** `node "$EVYA_AI/../scripts/lib/project-checks.js" detect` (Windows: `$EVYA_AI\..\scripts\lib\project-checks.js`). It prints the real format/lint/type-check/build/test commands this project has. Remember them; do not re-detect.
 
-11. **Git flow — decide once.** `prFlow` is true when `.evyasys/project.yaml` has a `git:` section whose `pr_enabled` is not `"false"` **and** the arguments do not contain `--no-pr`. Read `git.review` too (anything but `"false"` → the reviewer pass is on). **When `prFlow` is false, skip Phase 4b and Phase 7b entirely, omit `prReport` and `featureBranch` from the output, drop every pull-request line from the gates, and emit no `EVYAPRREVIEW` block — the older flow applies unchanged.**
+11. **Git flow — decide once.** `prFlow` is true when `.evyasys/project.yaml` has a `git:` section whose `pr_enabled` is not `"false"` **and** `git.blocked_operations` contains none of `push`, `commit`, `switch` **and** the arguments do not contain `--no-pr`. **In `prFlow` build exactly one story per run** — with several stories or an epic, build them one at a time (the hook refuses a PR run with more than one story). Read `git.review` too (anything but `"false"` → the reviewer pass is on). **When `prFlow` is false, skip Phase 4b and Phase 7b entirely, omit `prReport` and `featureBranch` from the output, drop every pull-request line from the gates, and emit no `EVYAPRREVIEW` block — the older flow applies unchanged.**
 
 Stop conditions: no `.evyasys/docs/` → "Run `/evyasys:Docs` first." Not a git repo → "Build needs a git repository." 
 
@@ -54,7 +56,7 @@ Announce per story: `📋 EVYA-XXXX — <title>. Impacted: Security · DB · API
 ## Phase 1 — Probe + Gate 1 (one message)
 
 Probe in parallel with the ambiguity analysis:
-- `git status --porcelain`. **Unrelated** dirty files → stop and ask the user to commit/stash first (they would be mixed into the change). Files you will change that are already dirty → note and continue.
+- `git status --porcelain`. **Unrelated** dirty files (anything outside `.evyasys/` — the board, knowledge, design and cache folders are Evyasys's own and never count) → stop and ask the user to commit/stash first (they would be mixed into the change). Files you will change that are already dirty → note and continue.
 - Default branch (`origin/HEAD` → `main` → `master`); existing feature branch for the story.
 - Targeted codebase probe for the layers the story touches (do not rescan the repo).
 
@@ -66,7 +68,7 @@ If the test runner is missing and tests were chosen, resolve it here (add one pe
 
 ## Phase 2 — Architecture reference scan + Gate 2
 
-**2a. Reference scan.** Find 2–3 existing implementations of the same kind of feature (and the closest existing **test file** if tests are on). Prefer a read-only helper subagent (`Task`) so file reading stays out of your context; otherwise Grep/Glob inline. Extract parent class/structure, error style, return/response shape, naming, test structure, and (frontend) component composition and styling conventions. Record the reference files.
+**2a. Reference scan.** Find 2–3 existing implementations of the same kind of feature (and the closest existing **test file** if tests are on). Spawn `evyasys-reference-scout` (model `haiku`) so file reading stays out of your context; without the `Agent` tool, Grep/Glob inline. Extract parent class/structure, error style, return/response shape, naming, test structure, and (frontend) component composition and styling conventions. Record the reference files.
 
 **2b. Brainstorm — concise, 2–3 options**, grounded in the subtasks' design. If the subtasks already fix the design, present that as the recommendation and only list a genuine alternative.
 
@@ -111,7 +113,7 @@ Total X files, ~Y LoC.
 
 Announce once per file: `[3/8] src/services/X.js — 45 lines, extends BaseService`. Compress implementation files after editing if `headroom_compress` exists; otherwise do not re-read them.
 
-**3c. Tests (only when `testsMode` is `"write"`)** — follow `AGENT.md → Test-writing standard`. Create them alongside the code. Collect `acCoverage`: for every `AC#` at least one `path::exact test name`.
+**3c. Tests (only when `testsMode` is `"write"`)** — follow `AGENT.md → Test-writing standard`. `evyasys-test-author` (model `sonnet`) writes them here, after the code and **before** both reviewers, so the spec reviewer sees real tests. Collect `acCoverage`: for every `AC#` at least one `path::exact test name`.
 
 **3d. Working tree only.** No state-changing git commands. `--commit` → just note it for the manifest.
 
@@ -119,7 +121,11 @@ Announce once per file: `[3/8] src/services/X.js — 45 lines, extends BaseServi
 
 ## Phase 4 — Independent review (autonomous)
 
-Prefer a read-only reviewer subagent (`Task`): give it the changed-file list, the story ACs, the loaded standards and the table below; it returns findings only. Otherwise review inline as a hostile reviewer.
+**Light path.** First run `node "$EVYA_AI/../scripts/lib/light-path.js" --files <files>`. If `light` is true (at most 3 files and 60 changed lines, nothing touching data shape, access, money, secrets, dependencies or delivery) skip stage 1 and run only stage 2 below — the checks, the final full run and the hook's verification are unchanged. If it is false, say why in one line and run both stages.
+Review in **two stages**, each by an independent read-only specialist that has not seen your reasoning (give each the changed-file list, the diff, the story ACs and the design contract when it exists):
+1. `evyasys-spec-reviewer` (model `opus`) — does the diff do what the story requires, nothing missing, nothing extra? Fix its NOT MET / MISSING / EXTRA findings first.
+2. `evyasys-quality-reviewer` (model `opus`) — code quality against the standards and the table below.
+Without the `Agent` tool, review inline as a hostile reviewer, in the same two stages. Specialists, models and spawn rules: `<plugin-ai>/core/agent-roster.md`.
 
 | Check | Source | If failed |
 |---|---|---|
@@ -143,7 +149,7 @@ Prefer a read-only reviewer subagent (`Task`): give it the changed-file list, th
 
 ## Phase 4b — Reviewer pass for the pull request (autonomous; only when `prFlow` and `git.review` are on)
 
-The pull request is reviewed **automatically as part of this run** — there is no separate command. After your last edit (and therefore after the Phase 5 fixes, so run it right after Phase 5's final full run, before Phase 6) start a **fresh reviewer subagent** that has not seen your reasoning. Give it only: the story and its AC labels, the changed file list, the diff against the base branch (read-only: `git diff <base>` for tracked changes plus the contents of new files), the digest and the rules that apply to the touched files, and the module's "Critical Business Rules — MUST NOT BREAK". It changes nothing, runs no state-changing git and cannot approve or merge. It reviews **only what the diff shows** — every finding cites `file:line`:
+The pull request is reviewed **automatically as part of this run** — there is no separate command. After your last edit (and therefore after the Phase 5 fixes, so run it right after Phase 5's final full run, before Phase 6) spawn a **fresh `evyasys-pr-reviewer` (model `opus`)** that has not seen your reasoning. Give it only: the story and its AC labels, the changed file list, the diff against the base branch (read-only: `git diff <base>` for tracked changes plus the contents of new files), the digest and the rules that apply to the touched files, and the module's "Critical Business Rules — MUST NOT BREAK". It changes nothing, runs no state-changing git and cannot approve or merge. It reviews **only what the diff shows** — every finding cites `file:line`:
 
 - **Blocking** — must not merge: a broken acceptance criterion, a security hole (injection, missing authorisation, secrets, unsafe deserialisation), data loss or a non-reversible migration without a rollback, a breaking change to an existing contract or "Critical Business Rule", an unhandled error path on a money/identity/permission flow, a test that cannot fail, a removed or weakened check.
 - **Quality / standards** — deviations from the loaded rules and patterns, naming, layering, duplication, missing logging/validation, accessibility, localisation, performance traps. Not taste.
@@ -156,9 +162,12 @@ Blocking findings you can fix: fix them, re-run the affected checks (and the fin
 
 Run from the repo root. `<files>` is the comma-separated `filesChanged` list. File names must not contain commas; names with shell characters are rejected by the tool (rename the file). Run the tool from the repo root so its evidence lands in `.evyasys/.cache/build/`.
 
-1. **Fast loop (cheap → expensive, stops at the first failure):**
+1. **Fast loop (cheap → expensive, stops at the first failure) — affected code only.** Time and tokens go to what the edit can break, not the whole project:
    `node "$EVYA_AI/../scripts/lib/project-checks.js" run --story <id> --files <files> --checks format,lint,typecheck,build`
-   then, with tests on: `… --checks test --scope related`.
+   then, with tests on: `… --checks test --scope related`. With `--files` the tool lints / formats only the changed files and runs only the unit and
+   integration tests that can be affected (the runner's own "related" mode, or the tests that import or are named after the changed files; Go: the changed packages).
+   If nothing related is found it runs the full suite rather than none. **Every fix iteration repeats only this fast loop — never the full suite.**
+   The same rule applies to e2e: run only the specs that touch the changed code (`qa-specs.js affected --changed <files>`), not the whole e2e suite. The command prints `{ specs, fallback }`; `fallback: true` means no spec could be tied to the change, so every spec is listed and run (never none).
 2. A failure prints its output tail. **Fix the cause in the code or the test** and re-run. Do not weaken a check (see `AGENT.md`).
    **Cap: 3 fix iterations in total.** Still red → stop fixing; the verdict is BLOCKED and Gate 3 explains why.
 3. **Re-review the delta.** If Phase 5 fixes changed any code after the Phase 4 review, re-review exactly those files (reviewer subagent or inline) for the same table — fix-iterations must not smuggle in unreviewed code. Then:
@@ -166,6 +175,7 @@ Run from the repo root. `<files>` is the comma-separated `filesChanged` list. Fi
    **Final full run — once, after your last edit:**
    `… --checks format,lint,typecheck,build,test --scope full` (omit `test` when tests are off).
    Any edit after this run invalidates it: re-run the affected checks (the hook compares a fingerprint of the changed files).
+   The full suite runs **once per story, at this final step** (and, for an epic, nowhere earlier) — never inside the fix loop.
    **A pull request needs the FULL test suite, green, on the final code** — a `--scope related` run is never enough, and the totals (`N of M passed`) come from the runner's own output, so use the project's real test command through the tool, never your own summary.
 4. A check that fails on code you did not touch (already red before you started): do not "fix" unrelated code. Report it at Gate 3 and let the user choose; only if they accept it explicitly record it in `acceptedFailures` with their reason. A check that cannot run in this environment (service not available): record it in `checksSkipped` with a concrete reason — never silently omit it.
 5. **Anti-hallucination fact-check — once, last.** Batch every claim in the CodeReview in one call:

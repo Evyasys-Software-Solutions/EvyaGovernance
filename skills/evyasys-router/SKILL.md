@@ -1,0 +1,45 @@
+---
+name: evyasys-router
+description: Use this skill when the user describes work in plain words, or gives a story ID, instead of naming an /evyasys command — for example "design the vendor onboarding screen", "plan this requirement", "build EVYA-1042", "test the invoice module", "document the billing module", "here is the story, take it forward". Picks the right Evyasys command (Design, Plan, Build, Qa, Docs), turns free text into that command's arguments, tells the user which model suits the step (advice only, never blocks), and then runs that command's workflow exactly — same gates, hooks, rules, memory, agents and output contract as if the user had typed the slash command. Does nothing when the user typed an /evyasys command themselves.
+trigger: natural-language delivery request (no slash command)
+---
+
+# Skill: evyasys-router
+
+Typing a command and describing the work in plain words must give the **same result**. This skill is the bridge, and it adds no behaviour of its own: it chooses, then hands over.
+
+## 1. Choose the command
+
+| The user wants … | Command | Typical signals |
+|---|---|---|
+| to shape a feature before it is planned: screens, workflow, mockup, wireframe, "how should it look / work" | **Design** | "design", "wireframe", "mockup", "UI for", a feature idea with no story yet |
+| epics, stories and tasks from a requirement or document | **Plan** | "plan", "break down", "write stories", "estimate", a requirement or a reference document |
+| code written for planned stories | **Build** | a story or epic ID with "build", "implement", "develop", "fix", "continue" |
+| testing, a QA workbook, bug filing, sign-off, release notes | **Qa** | "test", "QA", "sign off", "regression", "release notes" |
+| project documentation, rules, module knowledge | **Docs** | "document", "learn the codebase", "update the docs", "what does module X do" |
+| install, configure, update, repair, health check | **Setup / Update / Repair / Diagnose** | "set up", "connect Azure DevOps", "something is broken" |
+
+- A **story ID** (`EVYA-1042`) with no verb: if `_UserStory.md` exists and has no `_DevSummary.md` → Build; if it has a DevSummary and no sign-off → Qa; if it does not exist → Plan. Say which you chose and why in one line.
+- A **new feature idea with UI or workflow impact** and no design yet → suggest **Design** first (one line, with the reason: the contract removes guessing for Plan, Build and Qa). Do not force it — if the user declines or the change is small (a one-line fix), skip Design. Build still needs a story, so a small change with no story goes to **Plan in quick mode** (`--quick`: one story, attached to the epic you name or the best match, one batch of questions with defaults, one review instead of four gates, the usual publish confirmation), then Build.
+- **More than one command fits** (for example "plan and build this"): run them in order, one at a time, each through its own gates. Never merge their gates.
+- **Ambiguous** — ask **one** question with the options, recommended first. Do not guess between Plan and Build when a story may or may not exist.
+
+## 2. Turn the words into arguments
+
+Map the request to the command's `argument-hint`: IDs, module names, flags (`--tests`, `--no-pr`, `--types list,form`, `--env <name>`). A free-form requirement for Plan or Design is passed as the requirement text. Do not invent IDs or flags; if a required argument is missing, the command's own questioning asks for it.
+
+## 3. Advise on the model (never block)
+
+Follow `<plugin-ai>/core/model-advice.md`: one line naming the session model that suits this step, then **continue in the same message**.
+
+## 4. Hand over — run the command exactly
+
+1. Find the plugin root (the folder that contains `.ai/`, `commands/`, `hooks/`) as Step 0 of the command files does.
+2. Read `commands/<Command>.md` and follow it **exactly**, with the arguments from step 2 as `$ARGUMENTS`: its Step 0 (workflow files, project overrides), its workflow prompt, its specialist agents (`<plugin-ai>/core/agent-roster.md`), its gates, and its **Final step — run the hook** (`<plugin-ai>/core/run-the-hook.md`).
+3. Nothing a command guarantees may be skipped because it was reached by plain text: no confirmation gate, no hook run, no board or notification action without the hook's confirmation, no write outside what the command is allowed to write.
+
+## Limits
+
+- Typed `/evyasys:*` commands are handled by the command itself; do nothing extra.
+- Never answer a hook's confirmation on the user's behalf; ask the user.
+- If the project has no Evyasys setup (`.evyasys/project.yaml` missing), route to **Setup** first and say why.

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "note": "The questions every design must answer. Extend per project in .evyasys/knowledge/design/baseline.json (same shape; an entry with the same id replaces this one). An item that does not apply is answered 'out' with a reason — it is never skipped.",
+  "items": [
+    { "id": "PURPOSE-USERS",     "group": "Purpose and users",   "appliesTo": ["any"],      "question": "Who uses this, what job does it do for them, and how will we know it works?", "default": "Primary role stated with one measurable outcome" },
+    { "id": "ACCESS-ROLES",      "group": "Purpose and users",   "appliesTo": ["any"],      "question": "Which roles can view, create, edit, delete and approve? What do roles without access see?", "default": "Follow the existing role matrix; hide what a role cannot use" },
+    { "id": "ACCESS-FIELDS",     "group": "Purpose and users",   "appliesTo": ["form", "detail"], "question": "Are any fields visible or editable only for some roles?", "default": "All fields follow the screen's role" },
+
+    { "id": "LIST-SORT",         "group": "Lists",               "appliesTo": ["list", "report"], "question": "Which columns sort, what is the default order, and is multi-column sorting needed?", "default": "Every data column sorts; default newest first; single column" },
+    { "id": "LIST-SEARCH",       "group": "Lists",               "appliesTo": ["list", "report"], "question": "Which fields does search cover, is matching partial or exact, and is it server-side?", "default": "Partial, case-insensitive, on the main text columns, server-side, debounced" },
+    { "id": "LIST-FILTER",       "group": "Lists",               "appliesTo": ["list", "report"], "question": "Which filters exist (status, date range, owner, …), what are their defaults, and can they be saved or cleared?", "default": "Status and date range; cleared with one action" },
+    { "id": "LIST-PAGING",       "group": "Lists",               "appliesTo": ["list", "report"], "question": "Page size options, server or client paging, is the total count shown?", "default": "Server paging, 25 per page with 10/25/50/100, total shown" },
+    { "id": "LIST-COLUMNS",      "group": "Lists",               "appliesTo": ["list", "report"], "question": "Can users show/hide or reorder columns? Which are always visible?", "default": "Fixed columns, no personalisation" },
+    { "id": "LIST-EXPORT",       "group": "Lists",               "appliesTo": ["list", "report"], "question": "Is export needed (CSV / Excel / PDF), of the filtered rows or all, with what limit?", "default": "No export" },
+    { "id": "LIST-BULK",         "group": "Lists",               "appliesTo": ["list"],     "question": "Are there bulk actions and row selection? Which actions, with what confirmation?", "default": "No bulk actions" },
+    { "id": "LIST-ROWACTIONS",   "group": "Lists",               "appliesTo": ["list"],     "question": "What can be done from a row (open, edit, delete, status change) and for which roles?", "default": "Open and edit; delete only where the contract allows" },
+
+    { "id": "FORM-FIELDS",       "group": "Forms",               "appliesTo": ["form"],     "question": "Every field: label, type, required, format, length/range, default, help text.", "default": "Stated field by field in the contract" },
+    { "id": "FORM-VALIDATION",   "group": "Forms",               "appliesTo": ["form"],     "question": "Where and when is validation shown (inline, on blur, on submit) and what are the messages?", "default": "Inline on blur, summary on submit, messages from the localisation file" },
+    { "id": "FORM-DUPLICATE",    "group": "Forms",               "appliesTo": ["form"],     "question": "What counts as a duplicate and what happens when one is entered?", "default": "Block with a message naming the existing record" },
+    { "id": "FORM-UNSAVED",      "group": "Forms",               "appliesTo": ["form"],     "question": "Is there an unsaved-changes warning when leaving?", "default": "Warn when the form is dirty" },
+    { "id": "FORM-SAVE",         "group": "Forms",               "appliesTo": ["form"],     "question": "Save, save as draft, submit — which exist, and what state does each produce?", "default": "Single save" },
+    { "id": "FORM-DOUBLE",       "group": "Forms",               "appliesTo": ["form"],     "question": "Is double-submit prevented, and what happens on a network failure mid-save?", "default": "Button disabled while saving; error shown, input kept" },
+
+    { "id": "STATE-EMPTY",       "group": "Screen states",       "appliesTo": ["any"],      "question": "What does the screen show when there is no data (first use versus no search results)?", "default": "Message plus the primary action, as on existing screens" },
+    { "id": "STATE-LOADING",     "group": "Screen states",       "appliesTo": ["any"],      "question": "How is loading shown (skeleton, spinner) and is partial data allowed?", "default": "Same as existing screens" },
+    { "id": "STATE-ERROR",       "group": "Screen states",       "appliesTo": ["any"],      "question": "What happens on a server error, timeout or offline — message, retry, preserved input?", "default": "Inline message with retry; never lose input" },
+    { "id": "STATE-DENIED",      "group": "Screen states",       "appliesTo": ["any"],      "question": "What does a user without permission, or a missing record (404), see?", "default": "Existing access-denied and not-found pages" },
+
+    { "id": "DATA-LIFECYCLE",    "group": "Data and rules",      "appliesTo": ["any"],      "question": "The statuses a record moves through, who may move it and what each move triggers.", "default": "Stated as a state table in the contract" },
+    { "id": "DATA-RULES",        "group": "Data and rules",      "appliesTo": ["any"],      "question": "Calculations, uniqueness, limits and cross-field rules — each with an example.", "default": "Stated rule by rule in the contract" },
+    { "id": "DATA-DELETE",       "group": "Data and rules",      "appliesTo": ["any"],      "question": "Soft or hard delete, what happens to related records, can it be undone?", "default": "Soft delete with confirmation" },
+    { "id": "DATA-AUDIT",        "group": "Data and rules",      "appliesTo": ["any"],      "question": "Is a change history / audit trail needed, who sees it?", "default": "Created/modified by and when" },
+    { "id": "DATA-CONCURRENCY",  "group": "Data and rules",      "appliesTo": ["form", "workflow"], "question": "What if two people edit the same record?", "default": "Last save wins with a stale-data warning" },
+    { "id": "DATA-MIGRATION",    "group": "Data and rules",      "appliesTo": ["any"],      "question": "Does existing data need converting, backfilling or default values?", "default": "No migration" },
+
+    { "id": "FLOW-APPROVAL",     "group": "Workflow",            "appliesTo": ["workflow"], "question": "Approval steps, approvers, rejection and resubmission, delegation and timeouts.", "default": "No approval" },
+    { "id": "FLOW-NOTIFY",       "group": "Workflow",            "appliesTo": ["workflow"], "question": "Who is notified, about what, through which channel?", "default": "No new notifications" },
+    { "id": "FLOW-FAILURE",      "group": "Workflow",            "appliesTo": ["workflow"], "question": "What happens when a step fails or a dependent system is down?", "default": "Fail visibly, keep state, allow retry" },
+
+    { "id": "NFR-VOLUME",        "group": "Non-functional",      "appliesTo": ["any"],      "question": "Expected data volume and concurrent users; any response-time target?", "default": "Same as the module today" },
+    { "id": "NFR-RESPONSIVE",    "group": "Non-functional",      "appliesTo": ["any"],      "question": "Which screen sizes must work, and what collapses on small screens?", "default": "Follow the existing breakpoints" },
+    { "id": "NFR-A11Y",          "group": "Non-functional",      "appliesTo": ["any"],      "question": "Accessibility level required (keyboard, screen reader, contrast)?", "default": "Same standard as the rest of the app" },
+    { "id": "NFR-I18N",          "group": "Non-functional",      "appliesTo": ["any"],      "question": "Languages, date/number/currency formats, text that must be translatable?", "default": "Existing localisation approach" },
+
+    { "id": "INT-DATA",          "group": "Integration and impact", "appliesTo": ["any"],   "question": "APIs, tables and external systems this reads or writes.", "default": "Listed in the contract from the app map" },
+    { "id": "INT-IMPACT",        "group": "Integration and impact", "appliesTo": ["any"],   "question": "Which other screens, reports or modules change behaviour because of this?", "default": "None beyond those listed in the app map" },
+
+    { "id": "QA-ROLES",          "group": "Quality",             "appliesTo": ["any"],      "question": "Which roles must be tested and with what test accounts?", "default": "Every role in ACCESS-ROLES" },
+    { "id": "QA-DATA",           "group": "Quality",             "appliesTo": ["any"],      "question": "What test data is needed, and may tests create or delete records (never on production)?", "default": "Non-production only, QA_AUTO_ prefix, cleaned up" },
+    { "id": "QA-ACCEPT",         "group": "Quality",             "appliesTo": ["any"],      "question": "What must be true for this to be accepted — the three to five checks that matter most?", "default": "Derived from the in-scope decisions" },
+
+    { "id": "BOUND-OUT",         "group": "Boundaries",          "appliesTo": ["any"],      "question": "What is explicitly out of scope or deferred to later?", "default": "Everything not in the contract" },
+    { "id": "BOUND-ASSUME",      "group": "Boundaries",          "appliesTo": ["any"],      "question": "Assumptions made that someone should confirm.", "default": "Listed in the contract" }
+  ]
+}

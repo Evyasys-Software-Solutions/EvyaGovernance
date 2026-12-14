@@ -211,6 +211,7 @@ async function loadConfig({ ctx } = {}) {
     stateAfterPr:      g.state_after_pr || 'Ready for QA',
     taskState:         g.task_state || 'Done',
     reviewEnabled:     g.review !== 'false',
+    blockedOperations: String(g.blocked_operations || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
   };
 
   const wit = project.work_item_types || {};

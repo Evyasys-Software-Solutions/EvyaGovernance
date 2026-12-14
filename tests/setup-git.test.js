@@ -45,7 +45,7 @@ test('setup: the git step saves flat git: keys, installs every guard layer and r
 
   assert.deepEqual(cfg.git, {
     configured: true, remote: 'origin', baseBranch: 'main', protectedBranches: ['staging', 'hotfix/*'], branchPrefix: 'feature/',
-    prEnabled: true, draft: false, stateAfterPr: 'Ready for QA', taskState: 'Done', reviewEnabled: true,
+    prEnabled: true, draft: false, stateAfterPr: 'Ready for QA', taskState: 'Done', reviewEnabled: true, blockedOperations: [],
   });
   assert.deepEqual(gitInstall.verify(root), []);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.evyasys/git-policy.json'), 'utf8')).protected, ['hotfix/*', 'staging']);
@@ -106,4 +106,33 @@ test('git-protect: request body forbids force pushes and deletion, includes admi
   const result = gitProtect.applyGithub({ repoRoot: os.tmpdir(), remoteUrl: 'https://gitlab.com/o/r', branches: ['main'], requiredReviews: 1 });
   assert.match(result[0].error, /not a GitHub repository/);
   assert.match(gitProtect.manualSteps('https://github.com/o/r', ['main', 'release/*'], 2).join('\n'), /main, release\/\*[\s\S]*approvals: 2/);
+});
+
+test('blocked operations: only known operations are saved, written to the policy and read back by the guard and Build', () => {
+  const fsx = require('fs'); const osx = require('os'); const pathx = require('path');
+  const settings = require('../scripts/lib/setup-git').gitSettings({ git_blocked_operations: 'Push, pull, rm -rf, switch' });
+  assert.equal(settings.blocked_operations, 'push,pull,switch');
+  const repo = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'evya-blocked-'));
+  require('../scripts/lib/git-install').install(repo, { blockedOperations: ['push', 'Pull'] });
+  assert.deepEqual(require('../scripts/lib/git-guard').loadBlockedOperations(repo), ['pull', 'push']);
+  const { isPrMode } = require('../scripts/lib/build-pr');
+  assert.equal(isPrMode({ git: { prEnabled: true, blockedOperations: ['push'] } }, {}), false);
+  assert.equal(isPrMode({ git: { prEnabled: true, blockedOperations: [] } }, {}), true);
+});
+
+test('blocked commit or switch also turns the pull-request flow off, and the pre-commit hook refuses a blocked commit', () => {
+  const { isPrMode, blockedFor } = require('../scripts/lib/build-pr');
+  for (const op of ['switch', 'commit', 'push']) assert.equal(isPrMode({ git: { prEnabled: true, blockedOperations: [op] } }, {}), false, op);
+  assert.deepEqual(blockedFor({ git: { blockedOperations: ['pull', 'commit'] } }, ['switch', 'commit', 'push']), ['commit']);
+  const { spawnSync } = require('child_process');
+  const fsx = require('fs'); const osx = require('os'); const pathx = require('path');
+  const repo = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'evya-precommit-'));
+  const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 'a@b.c'); git('config', 'user.name', 'T'); git('config', 'commit.gpgsign', 'false');
+  fsx.mkdirSync(pathx.join(repo, '.evyasys'));
+  fsx.writeFileSync(pathx.join(repo, '.evyasys', 'git-policy.json'), JSON.stringify({ blocked_operations: ['commit'] }));
+  const guard = pathx.join(__dirname, '..', 'scripts', 'lib', 'git-guard.js');
+  const res = spawnSync(process.execPath, [guard, '--git-hook', 'pre-commit'], { cwd: repo, encoding: 'utf8' });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /"git commit" is switched off/);
 });

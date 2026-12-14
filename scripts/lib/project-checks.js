@@ -5,8 +5,9 @@
  * CLI, which executes the commands found by check-detect.js and writes the evidence that
  * check-evidence.js binds to the working tree; the hook re-reads and re-validates it.
  *
- * Execution is async and tree-safe: output is capped, `CI=true` is set so watch-mode runners
- * terminate, and a timeout kills the whole process group, not just the shell.
+ * Execution is async and tree-safe: output is capped, `CI=true` is set for the test check so watch-mode
+ * runners terminate (never for the others — Create React App turns lint warnings into build errors under
+ * CI), and a timeout kills the whole process group, not just the shell.
  *
  * CLI (exit 0 when every requested check that exists passed):
  *   node project-checks.js detect
@@ -15,6 +16,7 @@
  */
 const { spawn, spawnSync } = require('child_process');
 const { CHECK_ORDER, SAFE_FILE_RE, detect } = require('./check-detect');
+const affected = require('./affected-tests');
 const { fingerprint, loadEvidence, saveEvidence } = require('./check-evidence');
 
 const DEFAULT_TIMEOUT = 600;
@@ -31,16 +33,27 @@ function tail(text) {
   return text.replace(ANSI_RE, '').split(/\r?\n/).filter(l => l.trim() !== '').slice(-TAIL_LINES).join('\n');
 }
 
-function commandFor(spec, scope, files) {
+// What `{files}` stands for in a related-test command: the changed files, the tests that can be affected, or Go packages.
+function relatedTargets(spec, repoRoot, safe) {
+  const targets = spec.relatedUses === 'tests' ? affected.findTests(repoRoot, safe)
+    : spec.relatedUses === 'packages' ? affected.goPackages(safe) : safe;
+  // A test whose name cannot be passed safely to a shell must not be dropped silently: the related run would pass without it, so run everything.
+  return targets.every(f => SAFE_FILE_RE.test(f)) ? targets : [];
+}
+
+function commandFor(spec, scope, files, repoRoot) {
   const safe = files.filter(f => SAFE_FILE_RE.test(f));
   const all  = safe.length === files.length && safe.length > 0;
   if (spec.name === 'test') {
-    return scope === 'related' && spec.related && all
-      ? { command: spec.related.replace('{files}', safe.join(' ')), scope: 'related' }
+    const targets = scope === 'related' && spec.related && all ? relatedTargets(spec, repoRoot, safe) : [];
+    return targets.length > 0
+      ? { command: spec.related.replace('{files}', targets.join(' ')), scope: 'related' }
       : { command: spec.command, scope: 'full' };
   }
-  const py = safe.filter(f => f.endsWith('.py'));
-  return spec.scoped && py.length > 0 ? { command: spec.scoped.replace('{files}', py.join(' ')), scope: 'changed' } : { command: spec.command, scope: 'full' };
+  const exts    = spec.scopedExts || ['.py'];
+  const matched = safe.filter(f => exts.some(e => f.endsWith(e)));
+  // The final run (scope full) uses the project's own script, with its flags — only the fast loop is narrowed to the changed files.
+  return scope === 'related' && spec.scoped && matched.length > 0 ? { command: spec.scoped.replace('{files}', matched.join(' ')), scope: 'changed' } : { command: spec.command, scope: 'full' };
 }
 
 // Grandchildren (jest workers, dotnet, gradle) must die with the shell, or a timeout would hang.
@@ -51,10 +64,10 @@ function killTree(child) {
   } catch { /* already exited */ }
 }
 
-function execute(repoRoot, command, timeoutSeconds) {
+function execute(repoRoot, command, timeoutSeconds, env) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const child   = spawn(command, { cwd: repoRoot, shell: true, detached: process.platform !== 'win32', env: { ...process.env, CI: 'true' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child   = spawn(command, { cwd: repoRoot, shell: true, detached: process.platform !== 'win32', env, stdio: ['ignore', 'pipe', 'pipe'] });
     let output   = '';
     let timedOut = false;
     const collect = (data) => { output = (output + data).slice(-MAX_OUTPUT); };
@@ -95,8 +108,8 @@ async function run(repoRoot, { storyId, files = [], checks = CHECK_ORDER, scope 
     const spec = detected.checks.find(c => c.name === name);
     if (!spec) { evidence.checks[name] = { name, status: 'not-detected' }; continue; }
 
-    const { command, scope: usedScope } = commandFor(spec, scope, files);
-    const result = await execute(repoRoot, command, timeout);
+    const { command, scope: usedScope } = commandFor(spec, scope, files, repoRoot);
+    const result = await execute(repoRoot, command, timeout, name === 'test' ? { ...process.env, CI: 'true' } : process.env);
     const status = outcome(name, result);
     evidence.checks[name] = {
       name, command, scope: usedScope, source: spec.source,

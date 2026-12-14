@@ -10,9 +10,11 @@
  *  2. Prepare — validate, enforce the environment policy, merge into the workbook in memory, group failures
  *  3. Save local artefacts — workbook, defect drafts, Playwright specs, knowledge notes — and print the CLI tables
  *  4. Single confirmation gate — before any PM or notification action
- *  5. Story sign-off / app-level notification
- *  6. Bug filing: one approval per defect cluster, one bug per approved cluster; nothing is filed otherwise
- *  7. Status report
+ *  5. Bug approvals: one per defect cluster, asked together with the gate so a re-run after the answers
+ *     (hooks/run-skill-hook.js) has not yet changed anything
+ *  6. Story sign-off / app-level notification
+ *  7. Bug filing: one work item per approved cluster; nothing is filed otherwise
+ *  8. Status report
  *
  * Release mode (an EVYARELEASE block instead of an EVYAQA manifest) is handled first: confirm, write Markdown + PDF, update the
  * release history, notify — see scripts/lib/qa-release.js.
@@ -21,6 +23,7 @@
  * become work items.
  */
 const { loadConfig }  = require('../../scripts/lib/config');
+const { reject } = require('../../scripts/lib/hook-ctx');
 const pm              = require('../../scripts/lib/pm-adapter');
 const notify          = require('../../scripts/lib/notify-adapter');
 const report          = require('../../scripts/lib/qa-report');
@@ -75,7 +78,7 @@ module.exports = async function (ctx) {
 
   const collected = pipeline.collect(ctx.agentResult);
   if (collected.problems.length > 0 || collected.unterminated.length > 0) {
-    ctx.send(`${report.renderIssues('QA output could not be used — nothing was written', [...collected.problems, ...collected.unterminated.map(u => `unterminated block: ${u}`)].map(message => ({ message })))}\nAsk the agent to re-emit its output.`);
+    reject(ctx, `${report.renderIssues('QA output could not be used — nothing was written', [...collected.problems, ...collected.unterminated.map(u => `unterminated block: ${u}`)].map(message => ({ message })))}\nAsk the agent to re-emit its output.`);
     return;
   }
 
@@ -107,7 +110,16 @@ module.exports = async function (ctx) {
     return;
   }
 
-  // 5. Story sign-off or app-level notification
+  // 5. Bug approvals — asked before any state change, so every answer is known before the first write
+  const filing   = prepared.clusters.length > 0 && cfg.pmTool !== 'local';
+  const approved = [];
+  if (filing) {
+    for (const cluster of prepared.clusters.slice(0, MAX_BUG_PROMPTS)) {
+      if (await ctx.confirm(`File ${cluster.id} in ${labels.pmLabel}? "${cluster.title}" — severity ${cluster.severity}, ${cluster.caseIds.length} linked case(s)`)) approved.push(cluster.id);
+    }
+  }
+
+  // 6. Story sign-off or app-level notification
   if (gated && cfg.pmTool !== 'local') await pm.ensureCredentials(cfg);
   if (gated && hasNotify) await notify.ensureCredentials(cfg);
   if (entries.length > 0) {
@@ -119,12 +131,8 @@ module.exports = async function (ctx) {
     finalInfo.notified = sent.length > 0;
   }
 
-  // 6. Bugs — grouped, one approval and one work item per cluster
-  if (prepared.clusters.length > 0 && cfg.pmTool !== 'local') {
-    const approved = [];
-    for (const cluster of prepared.clusters.slice(0, MAX_BUG_PROMPTS)) {
-      if (await ctx.confirm(`File ${cluster.id} in ${labels.pmLabel}? "${cluster.title}" — severity ${cluster.severity}, ${cluster.caseIds.length} linked case(s)`)) approved.push(cluster.id);
-    }
+  // 7. Bugs — grouped, one work item per approved cluster
+  if (filing) {
     if (approved.length > 0) {
       await pm.ensureCredentials(cfg);
       const result = await pipeline.fileApproved({ cfg, prepared, approved, labels, storyId: entries.length === 1 ? entries[0].story.storyId : null });
@@ -134,6 +142,6 @@ module.exports = async function (ctx) {
     if (prepared.clusters.length > MAX_BUG_PROMPTS) ctx.send(`${prepared.clusters.length - MAX_BUG_PROMPTS} more defect draft(s) were not offered — see ${saved.draftsFile}.`);
   }
 
-  // 7. Status report
+  // 8. Status report
   ctx.send(report.renderFinal(finalInfo));
 };

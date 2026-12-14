@@ -15,6 +15,7 @@
  * conversation; this hook is the publish gate. If it is declined, the local files stay.
  */
 const { runIntegration } = require('../../scripts/lib/dryrun');
+const { reject } = require('../../scripts/lib/hook-ctx');
 const { loadConfig }     = require('../../scripts/lib/config');
 const adoMap             = require('../../scripts/lib/ado-map');
 const pm                 = require('../../scripts/lib/pm-adapter');
@@ -33,11 +34,11 @@ module.exports = async function (ctx) {
   const pmLabel   = pm.toolLabel(cfg);
   const collected = collectPlan((ctx.agentResult || '').replace(/\r\n/g, '\n'));
   if (!collected.manifest) {
-    ctx.send(`${collected.manifestError}\nNothing was saved. Ask the agent to finish the plan and emit the EVYAPLAN manifest.`);
+    reject(ctx, `${collected.manifestError}\nNothing was saved. Ask the agent to finish the plan and emit the EVYAPLAN manifest.`);
     return;
   }
   if (collected.cutOff.length > 0) {
-    ctx.send(`The agent output looks truncated — unterminated block(s): ${collected.cutOff.join(', ')}. Nothing was saved; ask the agent to re-emit them.`);
+    reject(ctx, `The agent output looks truncated — unterminated block(s): ${collected.cutOff.join(', ')}. Nothing was saved; ask the agent to re-emit them.`);
     return;
   }
 

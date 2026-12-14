@@ -16,6 +16,7 @@
  * This command writes local files only — it never touches the PM tool or the notification channel.
  */
 const { loadConfig } = require('../../scripts/lib/config');
+const { reject } = require('../../scripts/lib/hook-ctx');
 const contextDoc     = require('../../scripts/lib/context-doc');
 const pipeline       = require('../../scripts/lib/docs-pipeline');
 const report         = require('../../scripts/lib/docs-report');
@@ -28,7 +29,7 @@ module.exports = async function (ctx) {
   const collected = pipeline.collect(ctx.agentResult);
 
   if (collected.problems.length > 0 || collected.unterminated.length > 0) {
-    ctx.send(`Documentation output could not be used — nothing was written:\n${[...collected.problems, ...collected.unterminated.map(u => `unterminated block: ${u}`)].map(p => `  - ${p}`).join('\n')}\nAsk the agent to re-emit its output.`);
+    reject(ctx, `Documentation output could not be used — nothing was written:\n${[...collected.problems, ...collected.unterminated.map(u => `unterminated block: ${u}`)].map(p => `  - ${p}`).join('\n')}\nAsk the agent to re-emit its output.`);
     return;
   }
 

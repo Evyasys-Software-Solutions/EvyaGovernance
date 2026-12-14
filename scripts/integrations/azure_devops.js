@@ -289,17 +289,65 @@ async function createBug({ storyId, title, description, severity = 3, tcId, stor
   return created;
 }
 
+// The numeric work item id arrives as a number (.ado-map.json) or a string ("#5679", "5679").
+// An Evyasys id (EVYA-1042, EVYA-1042-T3) is never turned into a number: it would silently address an unrelated work item.
+function toNumericId(id) {
+  const text = String(id ?? '').trim();
+  const m    = /^#?(\d+)$/.exec(text);
+  if (!m) throw new Error(`"${text}" is not an Azure DevOps work item number — resolve it through the map first (run /evyasys:Plan).`);
+  return m[1];
+}
+
+// Standard Evyasys state → ADO state categories to try, in order. Names differ per process
+// (Agile "Active", Scrum "Committed", Basic "Doing"); the categories do not.
+const STATE_CATEGORIES = {
+  'in progress':  ['InProgress'],
+  'ready for qa': ['Resolved', 'InProgress'],
+  'in qa':        ['Resolved', 'InProgress'],
+  'done':         ['Completed'],
+};
+const typeStatesCache = new Map();
+
+async function validStates(cfg, workItemType) {
+  const key = `${cfg.azure.org}/${cfg.azure.project}/${workItemType}`;
+  if (!typeStatesCache.has(key)) {
+    const res = await adoFetch(cfg, `workitemtypes/${encodeURIComponent(workItemType)}/states?api-version=7.1`);
+    typeStatesCache.set(key, (res.value || []).map(s => ({ name: s.name, category: s.category })));
+  }
+  return typeStatesCache.get(key);
+}
+
+/** Map a requested state to one the work item's type accepts. Throws, naming the valid states, when none fits. */
+async function resolveState(cfg, numericId, requested) {
+  const item   = await adoFetch(cfg, `workitems/${numericId}?fields=System.WorkItemType&api-version=7.1`);
+  const type   = item.fields['System.WorkItemType'];
+  const states = await validStates(cfg, type);
+
+  const exact = states.find(s => s.name.toLowerCase() === String(requested).toLowerCase());
+  if (exact) return exact.name;
+
+  for (const category of STATE_CATEGORIES[String(requested).toLowerCase()] || []) {
+    const match = states.find(s => s.category === category);
+    if (match) {
+      console.warn(`[evyasys] ADO #${numericId} (${type}) has no state "${requested}" — using "${match.name}".`);
+      return match.name;
+    }
+  }
+  throw new Error(`State "${requested}" is not valid for ${type} #${numericId}. Valid states: ${states.map(s => s.name).join(', ')}.`);
+}
+
 async function setState({ storyId, state }) {
-  const cfg = await loadConfig();
-  const numericId = (storyId || '').replace(/[^0-9]/g, '') || storyId;
-  const patch = [{ op: 'add', path: '/fields/System.State', value: state }];
+  const cfg       = await loadConfig();
+  // A dry run only previews, so an id that is not mapped yet still shows what would happen.
+  const numericId = cfg.dryRun ? String(storyId).replace(/^#/, '') : toNumericId(storyId);
+  const target    = cfg.dryRun ? state : await resolveState(cfg, numericId, state);
+  const patch     = [{ op: 'add', path: '/fields/System.State', value: target }];
   return adoFetch(cfg, `workitems/${numericId}?api-version=7.1`, { method: 'PATCH', body: patch });
 }
 
 async function getWorkItem({ storyId }) {
   const cfg = await loadConfig();
-  const numericId = (storyId || '').replace(/[^0-9]/g, '') || storyId;
-  return adoFetch(cfg, `workitems/${numericId}?api-version=7.1`, { method: 'GET' });
+  return adoFetch(cfg, `workitems/${toNumericId(storyId)}?api-version=7.1`, { method: 'GET' });
 }
 
 // ── Plan-oriented API ─────────────────────────────────────────────────────────

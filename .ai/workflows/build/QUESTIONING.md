@@ -1,5 +1,7 @@
 # Questioning Strategy — /evyasys:Build
 
+Follow `<plugin-ai>/core/question-routing.md`: only **technical** questions belong here, and only after the story, contract, knowledge base and code have been scanned. A feature or UX gap is never a blocker — record it as an assumption in the DevSummary and carry on.
+
 Ask once, in one message (Gate 1). Never one question at a time, never mid-run — except the
 working-tree hygiene stop (unrelated uncommitted files, Phase 1) and a genuine blocker you could not foresee.
 

@@ -1,6 +1,6 @@
 ---
 description: Build and maintain the project's whole documentation layer in one command (replaces TrainDocs and CreateFunctionalDocs) — core quality-gate documents, one-concern rule files with ✅/❌ examples, per-stage digests with machine-checked claims, architecture and project boundaries, module knowledge with the rules that must not break, a module registry and per-project version documents — all under .evyasys/. It then wires everything into Claude Code (a managed block in CLAUDE.md, path-scoped .claude/rules, .claude/skills) so no document is skipped, and a health check proves the documents are well-formed, linked, still true and loaded. Modes: --learn, --update, --retrain, --modules, --check.
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
 argument-hint: "[--learn | --update [path…] | --retrain | --modules [Name…] | --check]"
 skill: evyasys-docs
 ---
@@ -37,3 +37,14 @@ Templates, loaded when you reach the phase that needs them: `DOC_MANIFEST.md` (c
 
 Then follow `PROMPT.md` exactly. **Run `docs-versions.js scan` for the project inventory instead of hand-reading manifests; measure every number you state and
 record it in `CLAIMS.tsv`; never write the generated files (INDEX, README indexes, versions, registry); only ever add detail to an existing document.**
+
+## Progress — show the whole picture
+
+Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0, update it at every phase and around every specialist, and end every message with the footer it prints
+(agents working, time taken, estimate, what is next).
+
+## Final step — run the hook
+
+When the workflow ends, persist the result by following `<plugin-ai>/core/run-the-hook.md` with skill `docs`: write the complete output
+to `.evyasys/.cache/hook/docs.md`, run `node "<plugin>/hooks/run-skill-hook.js" docs --result .evyasys/.cache/hook/docs.md -- $ARGUMENTS`,
+and ask the user each confirmation it prints, re-running with `--answers` until it exits 0. Nothing is saved, confirmed or sent until the hook has run.

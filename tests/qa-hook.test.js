@@ -263,3 +263,21 @@ test('release mode: the EVYARELEASE block is confirmed, written as Markdown, rec
     assert.match(t.out.join('\n'), /Stories: 2 · Epics: 1 · Story points: 8/);
   } finally { pdfGen.generate = originalGenerate; t.restore(); }
 });
+
+test('replay safety: running the same QA output again (as the hook runner does after each answer) adds no history rows, remarks or files', async () => {
+  const t = setup();
+  try {
+    const text = output({ manifest: { runId: undefined }, results: [pass('VEN-001', { remarks: 'checked twice' }), fail('VEN-002')] });
+    const read = async () => workbook.readWorkbook(path.join(t.repoRoot, QA_FILE));
+    await t.run(text, async () => false);
+    const first = await read();
+    await t.run(text, async () => false);
+    await t.run(text, async () => false);
+    const again = await read();
+
+    assert.equal(again.runHistory.length, first.runHistory.length, 'run history must not grow on replay');
+    assert.equal(again.cases.find(c => c.id === 'VEN-001').remarks, 'checked twice');
+    assert.equal(fs.readdirSync(path.join(t.repoRoot, '.evyasys/qa/defects')).length, 1, 'one drafts file, however many replays');
+    assert.equal(again.findings.length, first.findings.length);
+  } finally { t.restore(); }
+});

@@ -5,6 +5,8 @@
  * Build runs read instead of re-deriving it from the code: per-epic design
  * notes, the data model, API contracts, decisions (ADRs) and the glossary.
  *
+ * Design contracts live here too (`design/<id>/`), so planning, design and decisions share one roof and one index.
+ *
  * Separate from `.evyasys/docs/`, which /evyasys:Docs regenerates wholesale.
  * `index.md` is generated here (never hand-edited) so the agent can read one
  * small file at Phase 0 and open only the entries it needs.
@@ -23,6 +25,8 @@ const { firstHeading } = require('./md-sections');
 
 const KB_DIR     = 'knowledge';
 const INDEX_FILE = 'index.md';
+// Superseded copies (Design's earlier contracts) are kept for history but are not index entries.
+const ARCHIVE_DIR = 'history';
 
 function kbRoot(repoRoot) {
   return path.join(repoRoot, '.evyasys', KB_DIR);
@@ -49,7 +53,7 @@ function listMarkdown(dir, base = dir) {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return listMarkdown(full, base);
+    if (entry.isDirectory()) return entry.name === ARCHIVE_DIR ? [] : listMarkdown(full, base);
     return entry.name.endsWith('.md') && entry.name !== INDEX_FILE ? [path.relative(base, full).split(path.sep).join('/')] : [];
   });
 }
