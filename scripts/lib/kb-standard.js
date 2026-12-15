@@ -121,7 +121,7 @@ function registryRows(repoRoot) {
   });
 }
 
-const NOT_DOCUMENTED = /(^|\/)(tests?|__tests__|spec|e2e)\/|\.(test|spec)\.[a-z]+$|^\.evyasys\/|^node_modules\/|^\.claude\/|\.(md|lock|snap)$/i;
+const NOT_DOCUMENTED = /(^|\/)(tests?|__tests__|spec|e2e)\/|\.(test|spec)\.[a-z]+$|^\.evyasys\/|^node_modules\/|^\.claude\/|\.(md|lock|snap|json|ya?ml|toml|ini|xml|csproj|sln|props|targets|gradle|txt|env|config|properties|gitignore|gitattributes)$|^[^/]+$/i;
 
 function sourcesOf(dir, name) {
   const file = path.join(dir, `${name}.md`);

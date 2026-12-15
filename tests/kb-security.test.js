@@ -332,3 +332,11 @@ test('review fixes: documents of a module only a blocked story touched are not w
   assert.deepEqual(Object.keys(scoped.docs), ['knowledge/modules/login/fields.md']);
   assert.deepEqual(kbUpdate.paths(root, { written: ['knowledge/modules/ghost/x.md'], generated: [] }), [], 'a path that is not on disk is never staged');
 });
+
+test('affected: configuration, manifests and root-level files never ask for module documentation', () => {
+  const root = tmp();
+  seedModule(root, 'billing');
+  const { modules, unmatched } = standard.affected(root, ['package.json', 'config/app.yaml', 'src/web/appsettings.json', 'Dockerfile', 'yarn.lock', 'src/util/dates.js']);
+  assert.deepEqual(modules, []);
+  assert.deepEqual(unmatched, ['src/util/dates.js']);
+});
