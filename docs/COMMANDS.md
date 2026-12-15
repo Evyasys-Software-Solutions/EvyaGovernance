@@ -57,6 +57,10 @@ The step before Plan, for a feature with a screen or a workflow. Usually one per
 4. **Iterates with you** — change what you want, only that changes; every mockup version and contract is kept in `.evyasys/knowledge/design/<id>/`. An independent reviewer checks it against the existing UI and rules.
 5. **Ready is computed**: the reviewer says READY, every question has a decision (in scope / out of scope with a reason / default) and nothing is open. Then `/evyasys:Plan` derives the acceptance criteria from the contract, Build checks the diff against it and Qa derives test cases from it.
 
+### Memory
+
+Project memory is one short fact per file in `.evyasys/memory/`, with a generated `MEMORY.md` index. Manage it in words — *"remember …"*, *"forget …"*, *"what do you remember about …"* — or directly: `node scripts/lib/memory.js add|list|search|remove|reindex`. Types: `decision`, `preference`, `gotcha`, `reference`; an entry may name a `module`. Credentials are refused, text is capped at 1500 characters and memory at 200 entries.
+
 ### Seeing where it is
 
 Every Design, Plan, Build, Qa and Docs message ends with a small status board, computed from recorded times (never guessed):

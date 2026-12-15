@@ -22,6 +22,7 @@ const { findStoryDir } = require('./board-paths');
 const { readJson } = require('./fs-utils');
 const standard = require('./kb-standard');
 const inputs   = require('./inputs');
+const memory   = require('./memory');
 
 const BYTES_PER_TOKEN = 4;
 const MAX_MODULES     = 3;
@@ -58,6 +59,12 @@ function overviewSummary(file) {
   try { return String(require('./docs-model').parseFrontmatter(fs.readFileSync(file, 'utf8')).meta.summary || ''); } catch { return ''; }
 }
 
+/** The epic a story folder sits under (`…/epics/<epic>/stories/<story>`), or null for a stand-alone story. */
+function epicOf(repoRoot, storyDir) {
+  const parts = path.relative(path.join(repoRoot, '.evyasys', 'board', 'epics'), storyDir).split(path.sep);
+  return parts[0] && parts[0] !== '..' && parts[1] === 'stories' ? parts[0] : null;
+}
+
 function firstHeading(file) {
   try { const m = fs.readFileSync(file, 'utf8').match(/^#\s+(.+)$/m); return m ? m[1].trim() : ''; } catch { return ''; }
 }
@@ -80,8 +87,7 @@ function build(repoRoot, { command, story, design, epic, requirement, files = []
   // ── Project ground truth ──
   if (!add(path.join(evya, 'CONTEXT.md'), 'project ground truth — read first')) notes.push('No .evyasys/CONTEXT.md yet — /evyasys:Docs creates it; continue on the code and the knowledge index.');
   add(path.join(evya, 'knowledge', 'index.md'), 'knowledge index — open only the entries the work touches');
-  const memoryDir = path.join(evya, 'memory');
-  if (fs.existsSync(memoryDir)) for (const name of fs.readdirSync(memoryDir).filter(n => n.endsWith('.md')).sort()) add(path.join(memoryDir, name), 'project memory');
+  add(path.join(evya, 'memory', 'MEMORY.md'), 'project memory index — one line per remembered fact');
 
   // ── The work itself ──
   let storyDir = null;
@@ -104,7 +110,8 @@ function build(repoRoot, { command, story, design, epic, requirement, files = []
   const scope = story && storyDir ? `story:${story}` : designId ? `design:${designId}` : epic ? `epic:${epic}` : requirement ? `requirement:${requirement}` : null;
   const given = scope ? inputs.info(repoRoot, scope, { create: false }) : null;
   // A story reads its design's and epic's inputs too: they were given for the same work.
-  const extra = [designId && story ? `design:${designId}` : null].filter(Boolean).map(s => inputs.info(repoRoot, s, { create: false }));
+  const epicId = story && storyDir ? epicOf(repoRoot, storyDir) : null;
+  const extra  = [designId && story ? `design:${designId}` : null, epicId ? `epic:${epicId}` : null].filter(Boolean).map(s => inputs.info(repoRoot, s, { create: false })).filter(i => !i.error);
   const allInputs = [given, ...extra].filter(i => i && i.files && i.files.length > 0);
   for (const group of allInputs) for (const f of group.files) add(path.join(repoRoot, group.folder, f.file), 'your document — names and sizes only until needed');
 
@@ -127,6 +134,9 @@ function build(repoRoot, { command, story, design, epic, requirement, files = []
     }
     if (resolved.next === 'ask') notes.push('Module is unsure — ask once with the recommended answer first; if the user is unsure, run kb-standard.js survey (never a whole scan).');
   }
+
+  // The entries that matter here: standing preferences and the touched modules' own facts — never the whole memory.
+  if (key !== 'docs') for (const e of memory.relevant(repoRoot, modules.decided.map(m => m.name))) add(path.join(repoRoot, e.file), `remembered ${e.type}${e.module ? ` (${e.module})` : ''}: ${e.description}`);
 
   // ── What is already decided ──
   let decisions = null;

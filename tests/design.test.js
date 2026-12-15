@@ -252,3 +252,11 @@ test('a saved round writes design/README.md grouped by module, and keeps the inp
   assert.equal(fs.readFileSync(path.join(repo, '.evyasys/knowledge/design/vendor-onboarding/inputs/brief.txt'), 'utf8'), 'brief');
   assert.deepEqual(pipeline.list(repo).map(d => d.module), ['Vendor']);
 });
+
+test('index: a title with table or link characters cannot break its row', async () => {
+  const repo = tmpRepo();
+  await run(repo, output({ mockup: MOCKUP, manifest: { title: 'Fees | rules [v2]', module: 'Billing' } }));
+  const row = fs.readFileSync(path.join(repo, '.evyasys/knowledge/design/README.md'), 'utf8').split('\n').find(l => l.includes('DESIGN_CONTRACT.md'));
+  assert.match(row, /^\| \[Fees +rules +v2 *\]\(\.\/vendor-onboarding\/DESIGN_CONTRACT\.md\) \| draft \| 1 \|/);
+  assert.equal(row.split('|').length, 6, 'five cells, no stray pipe');
+});

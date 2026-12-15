@@ -24,7 +24,7 @@
  */
 
 const AGENT_WRITABLE   = ['docs', 'knowledge/modules'];
-const GENERATED_NAMES  = new Set(['docs/INDEX.md', 'docs/rules/README.md', 'docs/digests/README.md', 'docs/versions/README.md', 'knowledge/modules/README.md', 'knowledge/design/README.md', 'memory/modules-registry.md']);
+const GENERATED_NAMES  = new Set(['docs/INDEX.md', 'docs/rules/README.md', 'docs/digests/README.md', 'docs/versions/README.md', 'knowledge/modules/README.md', 'knowledge/design/README.md', 'memory/MEMORY.md', 'memory/modules-registry.md']);
 const PATH_RE          = /^[A-Za-z0-9][A-Za-z0-9._\- /]*\.(md|tsv)$/;
 const SEGMENT_RE       = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const MAX_PATH         = 160;

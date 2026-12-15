@@ -58,6 +58,11 @@ test('every delivery command starts from the context pack and ends with the stat
   }
 });
 
+test('the status board rules cover the whole run: start, outlook, phase, agents, end', () => {
+  const rules = read('.ai/core/progress-footer.md');
+  for (const call of ['run-status.js" start', 'outlook --command', 'phase --name', 'agent-start --name', 'agent-end --name', 'run-status.js` when the hook has finished|… run-status.js end']) assert.match(rules, new RegExp(call.replace(/[.*+?^${}()|[\]\\]/g, m => m === '|' ? '|' : '\\' + m)), call);
+});
+
 test('the phases a command lists are the ones its prompt and the board example use', () => {
   const table = read('.ai/core/progress-footer.md');
   const design = table.match(/\| Design \| `([^`]+)`/)[1].split(',');
@@ -95,4 +100,13 @@ test('the README, the docs and llms.txt all tell the same story about inputs, th
   assert.match(read('llms.txt'), /context-pack\.js/);
   assert.match(read('docs/CONFIGURATION.md'), /inputs/);
   assert.match(read('CHANGELOG.md'), /Design inputs/);
+});
+
+test('memory is reachable in plain words, loaded narrowly, disclosed and documented', () => {
+  assert.match(read('.ai/core/intake.md'), /memory\.js" add/);
+  assert.match(read('skills/evyasys-router/SKILL.md'), /remember \/ forget/);
+  assert.match(read('CLAUDE.md'), /scripts\/lib\/memory\.js/);
+  assert.match(read('README.md'), /Memory you control/);
+  assert.match(read('docs/COMMANDS.md'), /memory\.js add\|list\|search\|remove/);
+  assert.match(read('llms.txt'), /remember/);
 });

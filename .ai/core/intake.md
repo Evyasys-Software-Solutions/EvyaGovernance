@@ -39,3 +39,16 @@ Plan then divides it into epics, stories and tasks, and **asks before anything r
 ## 5. Close the loop
 
 After a path that wrote something, finish with: what was done (files, story IDs, PR), what was not (anything declined), and **"Is this what you wanted? (done · or tell me what to change)"** — on a change request, re-enter the same path at the step it affects, not from the start. Offer the next step in the chain (Design → Plan → Build → Qa) with its effect in one line; never start it unasked.
+
+## 6. Project memory — managed in any client, whenever it is needed
+
+Memory is not a request kind; it is a side action available at any moment, in any command or in plain words (`scripts/lib/memory.js`, `.evyasys/memory/`, committed and shared with the team):
+
+- **"Remember …", "from now on …", "always / never …"** → save it: `node "$EVYA_AI/../scripts/lib/memory.js" add --name <kebab-name> --type decision|preference|gotcha|reference --text "<the fact, short>" [--description "<one line>"] [--module <m>]`, then say in one line: *"Saved to project memory: <name>."* A fact about one module carries `--module`; a standing rule for the whole project does not.
+- **"Forget …"** → `memory.js list` (or `search --text`), confirm which entry in one line when more than one fits, then `remove --name`. Only the named entry is removed.
+- **"What do you remember about …"** → `memory.js search --text "<words>"` and answer from the hits; nothing is written.
+- **Stated at a gate** — when the person answers a question with a lasting rule ("we always paginate server-side", "never show amounts without currency"), save it the same way without asking again; it is what stops the question being asked next time.
+- **Never save:** anything specific to one story (it is in that story's artefacts), anything the code or module knowledge already says, or a secret — `memory.js` refuses text that looks like a credential, and you do not paraphrase it either.
+- **Keep it small:** one fact per entry, a line or two. Before adding, `search` for the same fact and update that entry (same `--name`) instead of adding a near-duplicate. Update an entry that turned out to be wrong; remove one that no longer matters.
+
+The context pack loads `MEMORY.md` (one line per fact) and only the entries that matter for the modules at hand, so memory costs a few lines, not the whole store.

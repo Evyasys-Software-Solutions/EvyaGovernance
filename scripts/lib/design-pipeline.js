@@ -91,7 +91,7 @@ function writeIndex(repoRoot, today) {
   }
   const body = ['# Designs and discoveries', '', `> Generated on ${today} — do not edit. Each design has its own folder: \`<id>/\` holds the contract, the mockups, the change log and an \`inputs/\` folder for your documents and wireframes.`, ''];
   for (const [module, items] of [...byModule].sort(([a], [b]) => a.localeCompare(b))) {
-    body.push(`## ${module}`, '', '| Design | Status | Round | Updated |', '|---|---|---|---|', ...items.sort((a, b) => a.id.localeCompare(b.id)).map(d => `| [${d.title || d.id}](./${d.id}/DESIGN_CONTRACT.md) | ${d.status} | ${d.round} | ${d.updatedAt || ''} |`), '');
+    body.push(`## ${module}`, '', '| Design | Status | Round | Updated |', '|---|---|---|---|', ...items.sort((a, b) => a.id.localeCompare(b.id)).map(d => `| [${String(d.title || d.id).replace(/[|[\]]/g, ' ')}](./${d.id}/DESIGN_CONTRACT.md) | ${d.status} | ${d.round} | ${d.updatedAt || ''} |`), '');
   }
   const file = path.join(designRoot(repoRoot), INDEX_FILE);
   const text = `${body.join('\n')}`;

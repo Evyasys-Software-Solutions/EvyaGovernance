@@ -267,7 +267,11 @@ function survey(repoRoot, files) {
     const abs = path.join(repoRoot, file);
     let text = '';
     try { if (fs.statSync(abs).size <= SURVEY_MAX_BYTES) text = fs.readFileSync(abs, 'utf8'); } catch { continue; }
-    for (const m of text.matchAll(IMPORT_RE)) note(path.posix.dirname(path.posix.join(path.posix.dirname(file), m[1])), `imported by ${file}`);
+    for (const m of text.matchAll(IMPORT_RE)) {
+      const imported = path.posix.dirname(path.posix.join(path.posix.dirname(file), m[1]));
+      // An import that climbs out of the repository names a folder that is not ours to list.
+      if (!imported.startsWith('..') && !path.posix.isAbsolute(imported)) note(imported, `imported by ${file}`);
+    }
   }
   return [...dirs].map(([dir, why]) => {
     let names = [];
@@ -298,18 +302,16 @@ function syncSources(repoRoot, moduleName, files) {
 
 if (require.main === module) {
   const repoRoot = require('./config').resolveRepoRoot();
-  const [command, flag, value] = process.argv.slice(2);
-  if (command === 'audit') {
-    process.stdout.write(`${JSON.stringify(audit(repoRoot), null, 2)}\n`);
-  } else if (command === 'resolve' && flag === '--files') {
-    const args = process.argv.slice(3);
-    const get = name => { const i = args.indexOf(name); return i === -1 ? '' : (args[i + 1] || ''); };
-    process.stdout.write(`${JSON.stringify(resolve(repoRoot, { files: get('--files').split(',').map(s => s.trim()).filter(Boolean), text: get('--text') }), null, 2)}\n`);
-  } else if (command === 'survey' && flag === '--files' && value) {
-    process.stdout.write(`${JSON.stringify(survey(repoRoot, value.split(',').map(s => s.trim()).filter(Boolean)), null, 2)}\n`);
-  } else if (command === 'affected' && flag === '--files' && value) {
-    process.stdout.write(`${JSON.stringify(affected(repoRoot, value.split(',').map(s => s.trim()).filter(Boolean)), null, 2)}\n`);
-  } else {
+  const [command, ...args] = process.argv.slice(2);
+  // Flags in any order; --files may be absent or empty (a new feature has no files yet).
+  const get   = name => { const i = args.indexOf(name); return i === -1 ? '' : (args[i + 1] || ''); };
+  const files = get('--files').split(',').map(s => s.trim()).filter(Boolean);
+  const print = value => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+  if (command === 'audit')        print(audit(repoRoot));
+  else if (command === 'resolve') print(resolve(repoRoot, { files, text: get('--text') }));
+  else if (command === 'survey')  print(survey(repoRoot, files));
+  else if (command === 'affected' && files.length > 0) print(affected(repoRoot, files));
+  else {
     process.stderr.write('Usage: node kb-standard.js audit | affected --files a,b | resolve --files a,b [--text "…"] | survey --files a,b\n');
     process.exit(1);
   }

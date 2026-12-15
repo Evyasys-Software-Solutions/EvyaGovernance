@@ -7,6 +7,7 @@ const { spawnSync } = require('child_process');
 
 const inputs = require('../scripts/lib/inputs');
 const pack   = require('../scripts/lib/context-pack');
+const memory = require('../scripts/lib/memory');
 const root0  = path.join(__dirname, '..');
 
 function repo() {
@@ -61,7 +62,9 @@ test('pack: a story gets its documents in order, only the module documents Build
   const root = repo();
   put(root, '.evyasys/CONTEXT.md', '# Context\n');
   put(root, '.evyasys/knowledge/index.md', '# Index\n');
-  put(root, '.evyasys/memory/team-notes.md', '# Notes\n');
+  memory.add(root, { name: 'use-shared-money', type: 'preference', text: 'Always use the shared Money component.' });
+  memory.add(root, { name: 'fee-rounding', type: 'gotcha', module: 'billing', text: 'Fees round half up to 2 places.' });
+  memory.add(root, { name: 'payroll-cutoff', type: 'gotcha', module: 'payroll', text: 'Cut-off is the 25th.' });
   put(root, '.evyasys/board/stories/EVYA-9/EVYA-9_UserStory.md', '# EVYA-9 — Billing fee\n\nDesign: fee-rules\n');
   put(root, '.evyasys/board/stories/EVYA-9/subtasks/EVYA-9_Subtasks.md', '# Subtasks\n');
   put(root, '.evyasys/knowledge/design/fee-rules/DESIGN_CONTRACT.md', '# Contract\n');
@@ -74,7 +77,9 @@ test('pack: a story gets its documents in order, only the module documents Build
 
   const out   = pack.build(root, { command: 'Build', story: 'EVYA-9', files: ['src/billing/fee.js'] });
   const paths = out.read.map(r => r.path);
-  assert.deepEqual(paths.slice(0, 3), ['.evyasys/CONTEXT.md', '.evyasys/knowledge/index.md', '.evyasys/memory/team-notes.md']);
+  assert.deepEqual(paths.slice(0, 3), ['.evyasys/CONTEXT.md', '.evyasys/knowledge/index.md', '.evyasys/memory/MEMORY.md']);
+  assert.ok(paths.includes('.evyasys/memory/use-shared-money.md') && paths.includes('.evyasys/memory/fee-rounding.md'), 'the standing preference and this module\'s own facts are loaded');
+  assert.ok(!paths.includes('.evyasys/memory/payroll-cutoff.md'), 'another module\'s memory stays closed');
   for (const wanted of ['.evyasys/board/stories/EVYA-9/EVYA-9_UserStory.md', '.evyasys/board/stories/EVYA-9/subtasks/EVYA-9_Subtasks.md', '.evyasys/knowledge/design/fee-rules/DESIGN_CONTRACT.md', '.evyasys/knowledge/design/fee-rules/mockup-v1.html', '.evyasys/knowledge/design/fee-rules/inputs/brief.pdf',
     '.evyasys/knowledge/modules/billing/billing.md', '.evyasys/knowledge/modules/billing/reuse.md', '.evyasys/knowledge/modules/billing/business-rules.md', '.evyasys/knowledge/modules/billing/validations.md']) assert.ok(paths.includes(wanted), wanted);
   assert.ok(!paths.some(p => /history\.md$|fields\.md$/.test(p)), 'documents Build does not need stay closed');
@@ -130,4 +135,92 @@ test('the design index is a generated file an agent can never write, and inputs 
   const model = require('../scripts/lib/docs-model');
   assert.ok(model.GENERATED_NAMES.has('knowledge/design/README.md'));
   assert.match(String(model.validatePath('knowledge/design/README.md')), /generated/);
+});
+
+test('memory: add, update, search, list, remove — one fact per file, a generated index, and only the named entry is ever touched', () => {
+  const root = repo();
+  assert.equal(memory.add(root, { name: 'use-shared-money', type: 'preference', text: 'Always use the shared Money component.', today: '2026-01-01' }).status, 'created');
+  assert.equal(memory.add(root, { name: 'use-shared-money', type: 'preference', text: 'Always use the shared Money component.', today: '2026-02-02' }).status, 'unchanged', 'the same fact on another day changes nothing');
+  assert.equal(memory.add(root, { name: 'use-shared-money', type: 'preference', text: 'Use the shared Money component, never raw decimals.' }).status, 'updated');
+  memory.add(root, { name: 'fee-rounding', type: 'gotcha', module: 'billing', description: 'Fee rounding', text: 'Fees round half up to 2 places; tax rounds per line.' });
+
+  const index = fs.readFileSync(path.join(root, '.evyasys/memory/MEMORY.md'), 'utf8');
+  assert.match(index, /\[fee-rounding\]\(fee-rounding\.md\) — gotcha · billing — Fee rounding/);
+  assert.match(index, /\[use-shared-money\].*preference/);
+  assert.deepEqual(memory.list(root, { module: 'billing' }).map(e => e.name), ['fee-rounding']);
+  assert.deepEqual(memory.list(root, { type: 'preference' }).map(e => e.name), ['use-shared-money']);
+  assert.equal(memory.search(root, 'how does tax rounding work')[0].name, 'fee-rounding');
+  assert.deepEqual(memory.search(root, 'zzz qqq'), []);
+  assert.deepEqual(memory.relevant(root, []).map(e => e.name), ['use-shared-money']);
+  assert.deepEqual(memory.relevant(root, ['Billing']).map(e => e.name), ['use-shared-money', 'fee-rounding']);
+
+  fs.writeFileSync(path.join(root, '.evyasys/memory/modules-registry.md'), '# registry\n');
+  assert.equal(memory.remove(root, 'fee-rounding').status, 'removed');
+  assert.equal(fs.existsSync(path.join(root, '.evyasys/memory/modules-registry.md')), true, 'generated files are never touched');
+  assert.equal(memory.remove(root, 'fee-rounding').ok, false);
+  assert.equal(memory.remove(root, 'modules-registry').ok, false);
+  memory.remove(root, 'use-shared-money');
+  assert.equal(fs.existsSync(path.join(root, '.evyasys/memory/MEMORY.md')), false, 'an empty memory leaves no index');
+});
+
+test('memory: secrets, long text, bad names, bad types, bad modules and a full memory are refused with a reason', () => {
+  const root = repo();
+  const ok = { name: 'a-fact', type: 'decision', text: 'Fine.' };
+  assert.equal(memory.add(root, ok).ok, true);
+  assert.match(memory.add(root, { ...ok, name: 'a-key', text: 'token ghp_' + 'a'.repeat(36) }).problem, /credential/);
+  assert.match(memory.add(root, { ...ok, description: 'AKIA' + 'A'.repeat(16) }).problem, /credential/);
+  assert.match(memory.add(root, { ...ok, text: 'x'.repeat(1501) }).problem, /1500/);
+  for (const name of ['', 'A', 'Has Space', '../escape', 'memory', 'modules-registry']) assert.equal(memory.add(root, { ...ok, name }).ok, false, name);
+  assert.match(memory.add(root, { ...ok, type: 'opinion' }).problem, /type must be/);
+  assert.equal(memory.add(root, { ...ok, text: '   ' }).ok, false);
+  assert.equal(memory.add(root, { ...ok, module: '../x' }).ok, false);
+  for (let i = 0; i < 199; i++) memory.add(root, { name: `fact-${i}`, type: 'reference', text: 'x' });
+  assert.match(memory.add(root, { ...ok, name: 'one-too-many' }).problem, /at most 200/);
+  assert.equal(memory.add(root, { ...ok, text: 'Changed text.' }).status, 'updated', 'an existing entry can still be updated when memory is full');
+  assert.deepEqual(fs.readdirSync(path.join(root, '.evyasys')).filter(n => n !== 'memory'), [], 'nothing outside the memory folder is created');
+});
+
+test('memory CLI: add, list, search, remove print JSON; refusals exit 2', () => {
+  const root = repo();
+  const run  = (...args) => spawnSync(process.execPath, [path.join(root0, 'scripts', 'lib', 'memory.js'), ...args], { encoding: 'utf8', env: { ...process.env, EVYASYS_REPO_ROOT: root } });
+  assert.equal(JSON.parse(run('add', '--name', 'x-rule', '--type', 'decision', '--text', 'Use the shared validator').stdout).status, 'created');
+  assert.equal(JSON.parse(run('list').stdout).length, 1);
+  assert.equal(JSON.parse(run('search', '--text', 'validator').stdout)[0].name, 'x-rule');
+  assert.equal(run('add', '--name', 'x-rule').status, 2);
+  assert.equal(run('bogus').status, 2);
+  assert.equal(JSON.parse(run('remove', '--name', 'x-rule').stdout).status, 'removed');
+});
+
+test('review fixes: kb-standard flags in any order and empty files, imports that leave the repo, epic inputs for a story, table escaping, a module named inputs', () => {
+  const run = (root, ...args) => spawnSync(process.execPath, [path.join(root0, 'scripts', 'lib', 'kb-standard.js'), ...args], { encoding: 'utf8', env: { ...process.env, EVYASYS_REPO_ROOT: root } });
+  const root = repo();
+  moduleDocs(root, 'billing', ['overview']);
+  assert.equal(run(root, 'resolve', '--text', 'billing export').status, 0, 'resolve with only --text');
+  assert.equal(run(root, 'resolve', '--text', 'billing export', '--files', 'src/billing/a.js').status, 0, '--text before --files');
+  assert.deepEqual(JSON.parse(run(root, 'survey', '--files', '').stdout), [], 'survey of nothing is nothing');
+  assert.equal(run(root, 'affected').status, 1, 'affected still needs files');
+
+  put(root, 'src/a.js', "require('../../../etc/x');\nrequire('./b');\n");
+  put(root, 'src/b.js', 'x');
+  const dirs = require('../scripts/lib/kb-standard').survey(root, ['src/a.js']).map(s => s.dir);
+  assert.deepEqual(dirs, ['src'], 'an import that climbs out of the repository is ignored');
+
+  put(root, '.evyasys/board/epics/EP-001/EP-001_Epic.md', '# EP\n');
+  put(root, '.evyasys/board/epics/EP-001/stories/EVYA-9/EVYA-9_UserStory.md', '# Story\n');
+  inputs.info(root, 'epic:EP-001');
+  put(root, '.evyasys/board/epics/EP-001/inputs/brief.pdf', 'pdf');
+  const out = pack.build(root, { command: 'Build', story: 'EVYA-9' });
+  assert.ok(out.read.some(r => r.path === '.evyasys/board/epics/EP-001/inputs/brief.pdf'), 'a story reads its epic\'s inputs');
+  assert.equal(out.inputs.scope, 'story:EVYA-9');
+
+  const design = require('../scripts/lib/design-pipeline');
+  put(root, '.evyasys/knowledge/design/fees/design.json', JSON.stringify({ id: 'fees', title: 'Fees | rules [v2]', module: 'Billing', status: 'draft', round: 1, updatedAt: '2026-01-01' }));
+  assert.equal(design.list(root).length, 1);
+  const knowledge = require('../scripts/lib/knowledge-base');
+  put(root, '.evyasys/knowledge/modules/inputs/inputs.md', '# Inputs module\n');
+  put(root, '.evyasys/knowledge/design/fees/inputs/brief.md', '# brief\n');
+  put(root, '.evyasys/knowledge/inputs/alpha/notes.md', '# notes\n');
+  const index = fs.readFileSync(knowledge.rebuildIndex(root), 'utf8');
+  assert.match(index, /modules\/inputs\/inputs\.md/, 'a real module called inputs is indexed');
+  assert.doesNotMatch(index, /design\/fees\/inputs|knowledge\/inputs|inputs\/alpha|brief\.md|notes\.md/, 'people\'s documents are not');
 });
