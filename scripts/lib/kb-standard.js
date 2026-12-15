@@ -27,12 +27,14 @@
  *   affected(repoRoot, files)              → { modules: [{ name, exists, files }], unmatched: [file] }
  *   resolve(repoRoot, { files, text })     → which module(s) this work belongs to, decided without asking whenever the evidence allows
  *   suggestCode(taken, name)               → a unique module code
+ *   survey(repoRoot, files)                → the narrow look: only the folders of these files and the folders they import from (names, never contents)
  *   syncSources(repoRoot, module, files)   → widens the overview's `sources` globs to cover the changed folders; returns the changed path or null
  *
  * CLI:
  *   node kb-standard.js audit                       prints the modules that are not to standard
  *   node kb-standard.js affected --files a,b        prints the modules a change touches
  *   node kb-standard.js resolve --files a,b [--text "story title and goal"]   prints the decision: modules, or an ambiguity, or a proposal for a new module
+ *   node kb-standard.js survey --files a,b          the narrow scan, used only when the person is unsure — never the whole repository
  */
 const fs   = require('fs');
 const path = require('path');
@@ -235,11 +237,44 @@ function resolve(repoRoot, { files = [], text = '' } = {}) {
 
   const ranked = [...scores.values()].sort((a, b) => b.score - a.score);
   const fileEvidence = byFiles.length > 0;
-  if (ranked.length === 0) return { decided: [], ambiguous: false, candidates: [], proposal: proposeModule(repoRoot, unmatched.length > 0 ? unmatched : files, text), unmatched };
-  if (fileEvidence) return { decided: byFiles.map(m => ({ name: m.name, exists: m.exists, why: scores.get(m.name).why.join('; ') })), ambiguous: false, candidates: [], proposal: unmatched.length > 0 ? proposeModule(repoRoot, unmatched, text) : null, unmatched };
+  if (ranked.length === 0) {
+    const proposal = proposeModule(repoRoot, unmatched.length > 0 ? unmatched : files, text);
+    const grounded = proposal.reason.startsWith('the changed files') || proposal.reason.startsWith('the files');
+    return { decided: [], ambiguous: false, candidates: [], proposal, unmatched, confidence: grounded ? 'medium' : 'low', next: grounded ? 'use' : 'ask' };
+  }
+  if (fileEvidence) return { decided: byFiles.map(m => ({ name: m.name, exists: m.exists, why: scores.get(m.name).why.join('; ') })), ambiguous: false, candidates: [], proposal: unmatched.length > 0 ? proposeModule(repoRoot, unmatched, text) : null, unmatched, confidence: unmatched.length === 0 ? 'high' : 'medium', next: 'use' };
   const [first, second] = ranked;
-  if (!second || first.score >= second.score * CLOSE_RATIO) return { decided: [{ name: first.name, exists: known.has(first.name.toLowerCase()), why: first.why.join('; ') }], ambiguous: false, candidates: [], proposal: null, unmatched };
-  return { decided: [], ambiguous: true, candidates: ranked.slice(0, 3).map(c => ({ name: c.name, why: c.why.join('; ') })), recommended: first.name, proposal: null, unmatched };
+  if (!second || first.score >= second.score * CLOSE_RATIO) return { decided: [{ name: first.name, exists: known.has(first.name.toLowerCase()), why: first.why.join('; ') }], ambiguous: false, candidates: [], proposal: null, unmatched, confidence: 'medium', next: 'use' };
+  return { decided: [], ambiguous: true, candidates: ranked.slice(0, 3).map(c => ({ name: c.name, why: c.why.join('; ') })), recommended: first.name, proposal: null, unmatched, confidence: 'low', next: 'ask' };
+}
+
+const SURVEY_FILES_PER_DIR = 15;
+const SURVEY_MAX_DIRS      = 12;
+const IMPORT_RE            = /(?:require\(\s*|from\s+|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
+const SURVEY_MAX_BYTES     = 60_000;
+
+/**
+ * The narrow scan: only used when the person is unsure which module a change belongs to. It lists the folders of the given files and
+ * the folders they import from (one hop, relative imports only) with file NAMES, and says which known module each folder maps to.
+ * It never reads more than the given files and never walks the repository, so the answer costs a few hundred tokens, not a scan.
+ */
+function survey(repoRoot, files) {
+  const clean = files.map(f => String(f).replace(/\\/g, '/')).filter(f => !f.includes('..'));
+  const dirs  = new Map();
+  const note  = (dir, why) => { if (dir && !dirs.has(dir) && dirs.size < SURVEY_MAX_DIRS) dirs.set(dir, why); };
+  for (const file of clean) {
+    note(path.posix.dirname(file), 'holds a changed file');
+    const abs = path.join(repoRoot, file);
+    let text = '';
+    try { if (fs.statSync(abs).size <= SURVEY_MAX_BYTES) text = fs.readFileSync(abs, 'utf8'); } catch { continue; }
+    for (const m of text.matchAll(IMPORT_RE)) note(path.posix.dirname(path.posix.join(path.posix.dirname(file), m[1])), `imported by ${file}`);
+  }
+  return [...dirs].map(([dir, why]) => {
+    let names = [];
+    try { names = fs.readdirSync(path.join(repoRoot, dir), { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name).slice(0, SURVEY_FILES_PER_DIR); } catch { /* a folder that no longer exists is still a hint */ }
+    const probe = affected(repoRoot, names.map(n => `${dir}/${n}`).concat(dir === '.' ? [] : [`${dir}/x`]));
+    return { dir, why, files: names, module: probe.modules.length > 0 ? probe.modules[0].name : null };
+  });
 }
 
 const SOURCES_LINE = /^(sources:[ \t]*)(.*)$/m;
@@ -270,12 +305,14 @@ if (require.main === module) {
     const args = process.argv.slice(3);
     const get = name => { const i = args.indexOf(name); return i === -1 ? '' : (args[i + 1] || ''); };
     process.stdout.write(`${JSON.stringify(resolve(repoRoot, { files: get('--files').split(',').map(s => s.trim()).filter(Boolean), text: get('--text') }), null, 2)}\n`);
+  } else if (command === 'survey' && flag === '--files' && value) {
+    process.stdout.write(`${JSON.stringify(survey(repoRoot, value.split(',').map(s => s.trim()).filter(Boolean)), null, 2)}\n`);
   } else if (command === 'affected' && flag === '--files' && value) {
     process.stdout.write(`${JSON.stringify(affected(repoRoot, value.split(',').map(s => s.trim()).filter(Boolean)), null, 2)}\n`);
   } else {
-    process.stderr.write('Usage: node kb-standard.js audit | affected --files a,b | resolve --files a,b [--text "…"]\n');
+    process.stderr.write('Usage: node kb-standard.js audit | affected --files a,b | resolve --files a,b [--text "…"] | survey --files a,b\n');
     process.exit(1);
   }
 }
 
-module.exports = { STANDARD_DOCS, SHARED_MODULE, docTypeOf, lintStandard, audit, affected, resolve, suggestCode, takenCodes, syncSources };
+module.exports = { STANDARD_DOCS, SHARED_MODULE, docTypeOf, lintStandard, audit, affected, resolve, survey, suggestCode, takenCodes, syncSources };

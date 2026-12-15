@@ -383,3 +383,26 @@ test('maintenance: codes are filled in or replaced when missing or taken, and so
   assert.equal(standard.syncSources(root, 'billing', ['src/payments/other.js']), null, 'already covered → nothing to write');
   assert.equal(kbUpdate.syncSources(root, [{ story: { filesChanged: [{ path: 'src/billing/b.js', status: 'added' }] } }]).length, 0);
 });
+
+test('ladder: resolve reports how sure it is and what to do next; survey looks only at the touched folders and their imports', () => {
+  const root = tmp();
+  seedModule(root, 'billing');
+  seedModule(root, 'invoices');
+  write(root, 'src/billing/fee.js', "const util = require('../util/money');\nmodule.exports = util;\n");
+  write(root, 'src/util/money.js', 'module.exports = 1;\n');
+  write(root, 'src/unrelated/huge.js', 'x');
+
+  const sure = standard.resolve(root, { files: ['src/billing/fee.js'], text: '' });
+  assert.deepEqual([sure.confidence, sure.next], ['high', 'use']);
+  assert.deepEqual([standard.resolve(root, { files: [], text: 'billing and invoices export' }).next], ['ask']);
+  const guess = standard.resolve(root, { files: [], text: 'vendor onboarding screen' });
+  assert.deepEqual([guess.confidence, guess.next], ['low', 'ask'], 'a proposal from words alone is a guess → ask');
+  const grounded = standard.resolve(root, { files: ['src/web/vendor/form.js'], text: '' });
+  assert.deepEqual([grounded.confidence, grounded.next], ['medium', 'use']);
+
+  const seen = standard.survey(root, ['src/billing/fee.js']);
+  assert.deepEqual(seen.map(s => s.dir), ['src/billing', 'src/util']);
+  assert.equal(seen[0].module, 'billing');
+  assert.ok(!JSON.stringify(seen).includes('unrelated'), 'folders nobody touched or imports are never listed');
+  assert.deepEqual(standard.survey(root, ['../outside.js']), [], 'a path that escapes the repository is ignored');
+});

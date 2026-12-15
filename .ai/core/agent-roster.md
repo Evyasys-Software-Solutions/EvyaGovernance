@@ -30,6 +30,8 @@ Build also keeps the module knowledge current: `kb-writer` runs last, once the c
 
 ## Token and time rules
 
+- **Narrow first, always.** Use the cheapest source that can answer: a script (`kb-standard.js resolve`, `affected`, `audit`, `survey`) before a model, the one document that answers before the folder, the touched folders before the repository. When a decision is still unclear ask the user once; when the user is unsure, take the narrow `survey` and decide as the expert. Never read or scan the whole repository to find a module, a pattern or a file — and never re-read what a script already summarised.
+
 - Read `.evyasys/CONTEXT.md` and the stage digest once; specialists get the relevant extract, not the document.
 - Cheap models scan and measure; the strongest model designs and judges; mid models write.
 - Specialists return blocks, not prose. Their tool output stays in their context; only the block comes back.

@@ -22,7 +22,7 @@ Signals beyond the words: an existing story ID or `_UserStory.md` (Build or Qa, 
 - **Genuinely ambiguous** (could be Tweak or New; could be a question or a request): ask **one** question with the options, the recommended one first. Never guess between a path that writes and one that does not.
 - A request that spans kinds ("explain it, then fix it") runs in order — Ask first, then the writing path — each through its own gates.
 
-**Modules are never part of the question.** Whatever the kind, the module is resolved from the files and the words (`kb-standard.js resolve`); the person is not asked for a name, a code or a parameter. See Build Phase 0.
+**Modules are never part of the question.** Whatever the kind, the module is resolved from the files and the words (`kb-standard.js resolve`); the person is not asked for a name, a code or a parameter. See Build Phase 0. The ladder is always: free deterministic resolve → one question if still unsure → a narrow survey of just the touched folders if the person is unsure too → decide as the expert. A whole-repository scan is never the answer.
 
 ## 3. Hand over
 

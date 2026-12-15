@@ -13,7 +13,7 @@ If any of them answers it, do not ask. If a reasonable default exists, record it
 
 ## Modules are never asked
 
-Which module a story belongs to is worked out, not asked: `node "$EVYA_AI/../scripts/lib/kb-standard.js" resolve --files <the code the story touches> --text "<epic and story title>"` — record the module in the story's header. Only an `ambiguous` result becomes a question (one, recommended first).
+Which module a story belongs to is worked out, not asked: `node "$EVYA_AI/../scripts/lib/kb-standard.js" resolve --files <the code the story touches> --text "<epic and story title>"` — record the module in the story's header. Only `next: ask` becomes a question (one, recommended first); if the user is unsure, run `kb-standard.js survey --files <files>` (folder names only — never the whole repository) and decide as the expert, recording the choice as an assumption.
 
 ## Understand before you split
 
