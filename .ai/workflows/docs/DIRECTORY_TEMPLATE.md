@@ -1,10 +1,11 @@
 ---
 directory: <real project folder, relative to the repository root, e.g. src/handlers>
+area: <optional lowercase slug — ONLY for a layer, project or service root (typically 3–10 per repository, never every folder); it creates the specialist agent evyasys-area-<slug>>
 ---
 
 # <directory>
 
-> Loaded by Claude Code whenever it works in this folder (through the folder's `CLAUDE.md`). Keep it short — link to the rules instead of repeating them.
+> Loaded whenever work happens in this folder (through the folder's `CLAUDE.md` for Claude Code and `AGENTS.md` for other AI tools). Keep it short — link to the rules instead of repeating them.
 
 ## Purpose
 <One or two sentences: what this folder is for and who calls into it.>

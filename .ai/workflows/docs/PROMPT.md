@@ -17,7 +17,8 @@ measured. A document that sounds right but was not derived from this project is 
 ## Inputs
 
 ### Existing project standards (load first)
-- `CLAUDE.md` (project root, if present) — architecture layers and quality rules already defined
+- `CLAUDE.md` and `AGENTS.md` (project root and in folders, if present) — architecture layers and quality rules already defined. **They are the person's; you never rewrite them** — only the generated block between the Evyasys markers changes, and a project that owns an `AGENTS.md` and no `CLAUDE.md` gets `AGENTS.md` only (a `CLAUDE.md` would make Claude Code ignore its `AGENTS.md`).
+- An existing AI layer — `.ai/` (digests, playbooks, rule docs, checks, roles), `.claude/agents`, `.claude/skills`, `.claude/rules` — is **reused, never duplicated or overwritten**: read it, link to it from the documents you write (`Related`, rules, playbooks), take its digests and playbooks as the source for yours, and say in the summary what you reused. Our generated files carry a marker and use the `evyasys-` prefix, so they sit beside it.
 - `.ai/rules/*.md` — plugin-level coding and naming standards
 - `.evyasys/rules/*.md` — project overrides (if directory exists; wins over plugin rules)
 
@@ -507,6 +508,14 @@ For every directory that has its own responsibility — each layer, project or m
 write a **short** guide with `DIRECTORY_TEMPLATE.md`: purpose, owns, never, how to work there (two reference files, naming, registration, tests), the rules that apply, related folders. The file path mirrors the folder
 (`docs/directories/src/handlers.md` ⇄ `src/handlers/`) and the frontmatter `directory` names it. The hook turns each guide into a block in that folder's own `CLAUDE.md`, so Claude loads it exactly when it works there.
 
+## Phase 7c — Areas and playbooks (the structure-wise AI layer)
+
+**Areas.** In Phase 7b, add `area: <slug>` to the folder guide of every **layer, project or service root** — the places a person would say "the API", "the web client", "the scheduler", "the database project" (typically 3–10 per repository; never every folder, never a folder of one kind of file). The hook turns each into a specialist agent `evyasys-area-<slug>` that reads its guide, the digests and rules that overlap it and the modules inside it, so work in that structure is done by something that knows exactly that structure. A nested root (a service inside `Server/`) gets its own area and the outer one lists it. Slugs are unique.
+
+**Playbooks.** For every **recurring task** a person does in this codebase — add an endpoint, a table or schema change, a screen, a background job, a connector, a test, a release, a bug fix — write `docs/playbooks/<task>.md` with `PLAYBOOK_TEMPLATE.md` (typically 6–15). Each is the step-by-step a new developer would otherwise ask for: the folders and file names, **two real example files** to copy the shape from, **every place a new file must be registered** (DI, routes, project file, index), the rules that apply (links), the tests to add and the command that runs only those, and a checklist for "done". Derive them from what the code actually does (read the examples; never invent a step). Each becomes the skill `evyasys-play-<task>` — a thin pointer, so every AI tool follows the same text.
+
+Both are listed in the root `CLAUDE.md` / `AGENTS.md` block, so no tool has to hunt for them.
+
 ## Phase 8 — Module knowledge (`knowledge/modules/<module>/` — nine documents per module)
 
 Every module gets the **same nine documents**, so anyone — a person, a chat user, an agent — knows where an answer lives and loads only that file. The standard is code (`scripts/lib/kb-standard.js`); the shapes are `MODULE_TEMPLATE.md` (overview) and `KB_MODULE_DOCS_TEMPLATE.md` (the other eight):
@@ -534,7 +543,7 @@ Run `CHECKLIST.md`. Then show a table of what you will write (path · action · 
 ## Output
 
 - `<!-- EVYADOCS { "mode": "...", "project": "...", "modules": [...] } -->` (exactly one)
-- one `=== EVYA_DOC: <path> ===` block per document (core, rules, digests, `CLAIMS.tsv`, architecture, folder guides, module knowledge)
+- one `=== EVYA_DOC: <path> ===` block per document (core, rules, digests, `CLAIMS.tsv`, architecture, folder guides with `area:` for each layer / project / service root, playbooks, module knowledge)
 
 The hook validates every path and document, writes them, regenerates `docs/INDEX.md`, `docs/rules/README.md`, `docs/digests/README.md`, `knowledge/modules/README.md`,
-`memory/modules-registry.md` and `docs/versions/*`, **wires Claude Code** (a managed block in `CLAUDE.md`, a block in each guided folder's `CLAUDE.md`, a path-scoped stub in `.claude/rules/` for every digest and rule, a specialist agent per digest plus a reviewer in `.claude/agents/`, skills `evyasys-project-map` and `evyasys-modules`, and — when a rule declares `forbid` — the guard hook in `.claude/settings.json`; your own text, files and settings are never overwritten), refreshes `.evyasys/CONTEXT.md` and runs the health check, which fails if any document is not loaded.
+`memory/modules-registry.md` and `docs/versions/*`, **wires Claude Code** (a managed block in `CLAUDE.md` and in `AGENTS.md` — read by every other AI tool; only `AGENTS.md` where the project owns one and has no `CLAUDE.md` — a block in each guided folder's `CLAUDE.md` / `AGENTS.md`, a path-scoped stub in `.claude/rules/` for every digest and rule, a specialist agent per digest, one per **area** (`evyasys-area-<slug>`) plus a reviewer in `.claude/agents/`, skills `evyasys-project-map`, `evyasys-modules` and one `evyasys-play-<task>` per playbook, and — when a rule declares `forbid` — the guard hook in `.claude/settings.json`; your own text, files and settings are never overwritten), refreshes `.evyasys/CONTEXT.md` and runs the health check, which fails if any document is not loaded.

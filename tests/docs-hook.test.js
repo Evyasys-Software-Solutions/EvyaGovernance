@@ -37,7 +37,7 @@ const FULL = {
   'docs/ARCHITECTURE.md': '# Architecture\n\nLayered: handlers call repositories.\n',
   'docs/rules/backend/handler.md': RULE, 'docs/digests/backend.md': DIGEST, 'docs/digests/CLAIMS.tsv': CLAIMS,
   'docs/architecture/project-boundaries.md': '# Boundaries\n\n### demo\n- **Owns:** everything\n',
-  'docs/directories/src/handlers.md': '---\ndirectory: src/handlers\n---\n\n# src/handlers\n\n## Purpose\nThin handlers.\n\n## Owns\n- handlers\n\n## Never\n- SQL\n',
+  'docs/directories/src/handlers.md': '---\ndirectory: src/handlers\narea: handlers\n---\n\n# src/handlers\n\n## Purpose\nThin handlers.\n\n## Owns\n- handlers\n\n## Never\n- SQL\n',
   'knowledge/modules/gema/gema.md': hub('gema', 'Gema'), ...moduleSet('gema'),
 };
 

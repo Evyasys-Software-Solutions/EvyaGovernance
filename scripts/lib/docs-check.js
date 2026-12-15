@@ -103,6 +103,21 @@ function checkCoverage(repoRoot, docs, out) {
   (pct < MIN_COVERAGE_PCT ? out.warnings : out.info).push(entry);
 }
 
+// The structure-wise layer: a project with folder guides should name its areas (one specialist agent each), and recurring tasks should have playbooks.
+function checkAreas(docs, out) {
+  const guides = docs.filter(d => (classify(d.rel) || {}).kind === 'directory');
+  if (guides.length === 0) return;
+  const areas = guides.filter(d => parseFrontmatter(d.text).meta.area);
+  if (areas.length === 0) out.warnings.push({ where: 'docs/directories/', message: 'no folder guide declares `area: <slug>` — mark each layer, project or service root so it gets its own specialist agent (/evyasys:Docs --update)' });
+  const slugs = new Map();
+  for (const d of areas) {
+    const slug = parseFrontmatter(d.text).meta.area;
+    if (slugs.has(slug)) out.errors.push({ where: d.rel, message: `area "${slug}" is also declared by ${slugs.get(slug)} — each area slug names one agent` });
+    slugs.set(slug, d.rel);
+  }
+  if (!docs.some(d => (classify(d.rel) || {}).kind === 'playbook')) out.info.push({ where: 'docs/playbooks/', message: 'no playbooks — recurring tasks (add an endpoint, a table, a screen, a job…) should each have a step-by-step playbook' });
+}
+
 function checkLinks(repoRoot, docs, out) {
   for (const doc of docs.filter(d => d.rel.endsWith('.md'))) {
     const text = doc.text.replace(FENCE_RE, '');
@@ -182,6 +197,7 @@ function check(repoRoot, { today = new Date().toISOString().slice(0, 10) } = {})
   checkReach(docs, repoFiles, out);
   checkDebt(repoRoot, docs, repoFiles, out);
   checkCoverage(repoRoot, docs, out);
+  checkAreas(docs, out);
   checkLinks(repoRoot, docs, out);
   out.stats.claims = checkClaims(repoRoot, docs, repoFiles, out);
   checkRegistry(repoRoot, out);

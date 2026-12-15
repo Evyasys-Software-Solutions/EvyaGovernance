@@ -110,3 +110,16 @@ test('memory is reachable in plain words, loaded narrowly, disclosed and documen
   assert.match(read('docs/COMMANDS.md'), /memory\.js add\|list\|search\|remove/);
   assert.match(read('llms.txt'), /remember/);
 });
+
+test('the structure-wise Docs layer is specified, templated, wired, disclosed and documented', () => {
+  assert.match(read('.ai/workflows/docs/PROMPT.md'), /Phase 7c — Areas and playbooks/);
+  assert.match(read('.ai/workflows/docs/PROMPT.md'), /never duplicated or overwritten/);
+  assert.match(read('.ai/workflows/docs/PROMPT.md'), /PLAYBOOK_TEMPLATE\.md/);
+  assert.ok(fs.existsSync(path.join(ROOT, '.ai/workflows/docs/PLAYBOOK_TEMPLATE.md')));
+  assert.match(read('.ai/workflows/docs/DIRECTORY_TEMPLATE.md'), /area: </);
+  assert.match(read('.ai/workflows/docs/SCHEMA.md'), /docs\/playbooks\/<task>\.md/);
+  assert.match(read('CLAUDE.md'), /Never shadowing/);
+  assert.match(read('docs/COMMANDS.md'), /evyasys-area-<name>/);
+  assert.match(read('README.md'), /For every AI tool, structure by structure/);
+  assert.match(read('llms.txt'), /AGENTS\.md/);
+});

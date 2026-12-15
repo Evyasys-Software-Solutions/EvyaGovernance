@@ -126,10 +126,11 @@ function indexDoc(docsDir, date, counts) {
     '1. Read [CONTEXT.md](../CONTEXT.md) — the always-loaded project summary.',
     '2. Load the **digest** for the stage you are in → [digests/](./digests/README.md).',
     '3. Open a full **rule** only when a check or review names it → [rules/](./rules/README.md).',
-    '4. Before editing a file you did not create, read [architecture/project-boundaries.md](./architecture/project-boundaries.md) (if present). Each folder with a guide has its own `CLAUDE.md`.',
+    '4. Before editing a file you did not create, read [architecture/project-boundaries.md](./architecture/project-boundaries.md) (if present). Each folder with a guide has its own `CLAUDE.md` / `AGENTS.md`; each **area** (layer, project or service root) also has a specialist agent, and recurring tasks have [playbooks](./playbooks/).',
     '5. For business behaviour, read the module doc → [knowledge/modules](../knowledge/modules/README.md).', '',
     `## Core documents (${core.length + nested.length})`, '', ...[...core, ...nested].map(n => `- [${n}](./${n})`), '',
-    `## Layers`, '', `- Rules: ${counts.rules} · Digests: ${counts.digests} · Folder guides: ${counts.guides} · Modules: ${counts.modules} · Projects: ${counts.projects}`, '',
+    `## Layers`, '', `- Rules: ${counts.rules} · Digests: ${counts.digests} · Folder guides: ${counts.guides} · Playbooks: ${counts.playbooks} · Modules: ${counts.modules} · Projects: ${counts.projects}`, '',
+    ...(counts.playbooks > 0 ? ['## Playbooks', '', ...sub('playbooks').map(n => `- [${n.replace(/^playbooks\//, '').replace(/\.md$/, '')}](./${n})`), ''] : []),
   ].join('\n');
 }
 
@@ -222,7 +223,7 @@ function persist({ cfg, prepared, today }) {
   emit('digests/README.md', digestsReadme(docsDir, today));
   const versionResult = versions.writeAll(cfg.repoRoot, today);
   emit('INDEX.md', indexDoc(docsDir, today, {
-    rules: countLayer(docsDir, 'rules'), digests: countLayer(docsDir, 'digests'), guides: countLayer(docsDir, 'directories'), modules: registered, projects: versionResult.projects,
+    rules: countLayer(docsDir, 'rules'), digests: countLayer(docsDir, 'digests'), guides: countLayer(docsDir, 'directories'), playbooks: countLayer(docsDir, 'playbooks'), modules: registered, projects: versionResult.projects,
   }));
 
   const wired = wiring.wire(cfg.repoRoot);
