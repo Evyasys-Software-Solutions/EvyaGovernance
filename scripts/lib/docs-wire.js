@@ -5,13 +5,17 @@
  * `CLAUDE.md` files, `.claude/rules/`, `.claude/skills/`, `.claude/agents/` and the hooks in `.claude/settings.json`.
  * This module generates a thin, marked layer there so nothing is skipped:
  *
- *   CLAUDE.md                              managed block: imports CONTEXT.md, lists every digest's HARD RULES, points to rules / architecture / modules
- *   <dir>/CLAUDE.md                        managed block per directory guide (`docs/directories/<dir>.md`) — loaded when Claude works in that folder
+ *   CLAUDE.md  and  AGENTS.md              managed block: the project summary, every digest's HARD RULES, the areas, playbooks and memory, and where rules / architecture / modules are.
+ *                                          AGENTS.md is read by every other AI tool (Codex, Copilot, Cursor, Windsurf, …); it carries plain links instead of `@` imports.
+ *                                          A project that owns an AGENTS.md and has no CLAUDE.md of its own gets AGENTS.md only: a CLAUDE.md would make Claude Code read it INSTEAD of AGENTS.md.
+ *   <dir>/CLAUDE.md  and  <dir>/AGENTS.md  managed block per directory guide (`docs/directories/<dir>.md`) — loaded when Claude (or another tool) works in that folder; same rule per folder
  *   .claude/rules/evyasys-digest-<s>.md    path-scoped (the digest's `applies_to`): the stage's working memory loads when its files are touched
  *   .claude/rules/evyasys-rule-<d>-<c>.md  path-scoped: the rule's one-line summary and a pointer; the full rule is opened on demand
  *   .claude/skills/evyasys-project-map/    project map, boundaries and the module registry, on demand
  *   .claude/skills/evyasys-modules/        the module registry with a pointer to each module's knowledge document
  *   .claude/agents/evyasys-<stage>.md      one specialist agent per digest: what it owns, never touches, and how it works
+ *   .claude/agents/evyasys-area-<slug>.md  one specialist per structure area (a folder guide with `area: <slug>` — a layer, project or service root): its guide, the digests, rules and modules that overlap it
+ *   .claude/skills/evyasys-play-<name>/    a thin skill per playbook (`docs/playbooks/<name>.md`): "read the playbook and follow it exactly"
  *   .claude/agents/evyasys-reviewer.md     a reviewer that checks a change against every digest and rule
  *   .claude/hooks/evyasys-docs-guard.js    + a PostToolUse entry in .claude/settings.json — blocks a write that breaks a rule's `forbid` check or touches a `protect`ed path
  *                                          (naming the rule to read) and any write containing a real-looking secret; installed whenever the layer has rules or digests
@@ -49,6 +53,8 @@ const MAX_HARD_RULES = 8;
 const MAX_LINE    = 220;
 const EV          = '.evyasys';
 const AGENT_TOOLS = 'Read, Write, Edit, Glob, Grep, Bash';
+const AREA_RE     = /^[a-z0-9][a-z0-9-]{1,40}$/;
+const MAX_LISTED  = 10;
 
 const read = (abs) => { try { return fs.readFileSync(abs, 'utf8'); } catch { return null; } };
 const list = (dir, ext) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith(ext) && f !== 'README.md').sort() : []);
@@ -91,22 +97,30 @@ function ruleStub(domain, name, meta) {
     `${meta.enforced_by ? ` (enforced by: ${oneLine(meta.enforced_by)})` : ''}.${guarded}\n`;
 }
 
-function claudeBlock(repoRoot) {
+function rootBlock(repoRoot, { imports }) {
   const docs = path.join(repoRoot, EV, 'docs');
-  const lines = [BLOCK_BEGIN, '## Evyasys project documentation', '', `@${EV}/CONTEXT.md`, ''];
+  const lines = [BLOCK_BEGIN, '## Evyasys project documentation', '', imports ? `@${EV}/CONTEXT.md` : `Read \`${EV}/CONTEXT.md\` first — the project summary.`, ''];
   for (const d of list(path.join(docs, 'digests'), '.md')) {
     const rules = hardRules(read(path.join(docs, 'digests', d)) || '');
     if (rules.length > 0) lines.push(`**${d.replace(/\.md$/, '')} — hard rules** (full digest: \`${EV}/docs/digests/${d}\`)`, ...rules.map(r => `- ${r}`), '');
   }
   lines.push('**Where things are**',
-    `- Rules (one concern per file, loaded by path from \`.claude/rules/\`): \`${EV}/docs/rules/README.md\``,
+    imports ? `- Rules (one concern per file, loaded by path from \`.claude/rules/\`): \`${EV}/docs/rules/README.md\`` : `- Rules (one concern per file — open the one a check or review names): \`${EV}/docs/rules/README.md\``,
     `- Architecture and project boundaries — read before editing a file you did not create: \`${EV}/docs/architecture/\``,
-    `- Module knowledge and registry: skill \`evyasys-modules\` · \`${EV}/knowledge/modules/README.md\``,
-    `- Specialist agents: \`.claude/agents/evyasys-*\` · every folder with a guide has its own \`CLAUDE.md\``,
-    `- All documents: \`${EV}/docs/INDEX.md\`. Check they are still true with \`/evyasys:Docs --check\`.`, '',
-    '**Delivery:** `/evyasys:Plan` → `/evyasys:Build` → `/evyasys:Qa`. Never code a story free-hand.', BLOCK_END);
+    `- Module knowledge and registry: ${imports ? 'skill \`evyasys-modules\` · ' : ''}\`${EV}/knowledge/modules/README.md\``,
+    imports ? `- Specialist agents: \`.claude/agents/evyasys-*\` · every folder with a guide has its own \`CLAUDE.md\`` : '- Every folder with a guide has its own `AGENTS.md` — read it before changing files there.',
+    `- Project memory — preferences, decisions, gotchas (if it exists): \`${EV}/memory/MEMORY.md\``,
+    `- All documents: \`${EV}/docs/INDEX.md\`. Check they are still true with \`/evyasys:Docs --check\`.`, '');
+  const areas = areasOf(repoRoot);
+  if (areas.length > 0) lines.push('**Areas — each has a folder guide' + (imports ? ' and a specialist agent' : '') + '**', ...areas.map(a => `- \`${a.dir}/\` — ${a.title}${imports ? ` · agent \`${PREFIX}area-${a.slug}\`` : ''} · guide \`${EV}/docs/directories/${a.name}.md\``), '');
+  const plays = playbooksOf(repoRoot);
+  if (plays.length > 0) lines.push('**Playbooks — step-by-step for recurring tasks (follow them exactly)**', ...plays.map(p => `- \`${p.name}\` — ${oneLine(p.meta.description || p.name)} · \`${EV}/docs/playbooks/${p.name}.md\``), '');
+  lines.push('**Delivery:** `/evyasys:Plan` → `/evyasys:Build` → `/evyasys:Qa`. Never code a story free-hand.', BLOCK_END);
   return lines.join('\n');
 }
+
+const claudeBlock = repoRoot => rootBlock(repoRoot, { imports: true });
+const agentsBlock = repoRoot => rootBlock(repoRoot, { imports: false });
 
 function skill(name, description, body) {
   return `---\nname: ${name}\ndescription: ${oneLine(description)}\n---\n\n${MARKER}\n\n${body}\n`;
@@ -167,15 +181,95 @@ function reviewerAgent(stages) {
       '5. Report Critical / Important / Minor findings with file:line, the rule violated and the smallest fix. List documents the change makes out of date.'].join('\n') + '\n';
 }
 
+// A file the person wrote (anything outside our block) — as opposed to one that only holds the block we generated.
+function userOwned(abs, begin, end) {
+  const text = read(abs);
+  return text !== null && stripBlock(text, begin, end).trim() !== '';
+}
+
+/**
+ * Which of CLAUDE.md / AGENTS.md to wire in a folder ('' = the repository root). Claude Code reads CLAUDE.md INSTEAD of AGENTS.md when both exist,
+ * so a folder whose own AGENTS.md is the person's and has no CLAUDE.md of theirs gets AGENTS.md only — we never create a CLAUDE.md that would shadow it.
+ */
+function targetsFor(repoRoot, dir, begin, end) {
+  const base = path.join(repoRoot, ...(dir ? dir.split('/') : []));
+  return userOwned(path.join(base, 'AGENTS.md'), begin, end) && !userOwned(path.join(base, 'CLAUDE.md'), begin, end)
+    ? { claude: false, agents: true } : { claude: true, agents: true };
+}
+
 function guideDocs(repoRoot) {
   const base = path.join(repoRoot, EV, 'docs', 'directories');
   return walk(base, { maxDepth: 8 }).filter(f => f.rel.endsWith('.md')).map(f => ({ name: f.rel.replace(/\.md$/, ''), meta: parseFrontmatter(read(f.abs) || '').meta }))
     .filter(g => g.meta.directory);
 }
 
-function guideBlock(repoRoot, dir, name) {
+function guideBlock(repoRoot, dir, name, { imports = true } = {}) {
   const rel = posix(path.relative(path.join(repoRoot, ...dir.split('/')), path.join(repoRoot, EV, 'docs', 'directories', `${name}.md`)));
-  return [DIR_BEGIN, `## ${dir} — Evyasys directory guide`, '', `@${rel}`, '', `If imports are unavailable, read \`${EV}/docs/directories/${name}.md\` before changing files in this folder.`, DIR_END].join('\n');
+  return [DIR_BEGIN, `## ${dir} — Evyasys directory guide`, '', imports ? `@${rel}` : `Read \`${rel}\` before changing files in this folder.`, '', `${imports ? 'If imports are unavailable, read' : 'Full path from the repository root:'} \`${EV}/docs/directories/${name}.md\`${imports ? ' before changing files in this folder.' : '.'}`, DIR_END].join('\n');
+}
+
+// ── Structure areas and playbooks ───────────────────────────────────────────
+
+/** Folder guides that declare `area: <slug>` — a layer, project or service root — for a real folder, one per slug. */
+function areasOf(repoRoot) {
+  const seen = new Set();
+  return guideDocs(repoRoot).filter(g => AREA_RE.test(String(g.meta.area || '')) && fs.existsSync(path.join(repoRoot, ...g.meta.directory.split('/'))))
+    .filter(g => !seen.has(g.meta.area) && seen.add(g.meta.area))
+    .map(g => ({ slug: g.meta.area, dir: g.meta.directory, name: g.name, title: oneLine(g.meta.title || g.meta.description || g.meta.directory) }))
+    .sort((a, b) => a.dir.localeCompare(b.dir));
+}
+
+function playbooksOf(repoRoot) {
+  const dir = path.join(repoRoot, EV, 'docs', 'playbooks');
+  return list(dir, '.md').map(f => ({ name: f.replace(/\.md$/, ''), meta: parseFrontmatter(read(path.join(dir, f)) || '').meta })).filter(p => AREA_RE.test(p.name));
+}
+
+function playbookSkill(p) {
+  const hint = p.meta.argument_hint ? `argument-hint: "${String(p.meta.argument_hint).replace(/"/g, '')}"\n` : '';
+  return skill(`${PREFIX}play-${p.name}`, p.meta.description || `Playbook: ${p.name}`,
+    ['# Playbook — ' + p.name, '', `Read \`${EV}/docs/playbooks/${p.name}.md\` now and follow it exactly, step by step, with the arguments given to this command. It is the single authoritative definition of this task — shared with every tool.`, 'If it cannot be read: STOP and report — never improvise the steps.', '', 'Arguments: $ARGUMENTS'].join('\n')).replace('\n---\n\n', `\n${hint}---\n\n`);
+}
+
+// The folder part of a glob that is fixed: `src/Orders/**/*.cs` → `src/Orders`; `src/Ord*` → `src`; `**/*.cs` → ''.
+function staticPrefix(glob) {
+  const cut   = glob.search(/[*?[{]/);
+  const fixed = (cut === -1 ? glob : glob.slice(0, cut)).replace(/[^/]*$/, '');
+  return fixed.replace(/\/+$/, '');
+}
+
+function overlaps(dir, patterns) {
+  return patterns.some(g => { const p = staticPrefix(g); return p === '' || dir === p || dir.startsWith(`${p}/`) || p.startsWith(`${dir}/`); });
+}
+
+function areaAgent(repoRoot, area, areas, hasGuard) {
+  const docs   = path.join(repoRoot, EV, 'docs');
+  const guide  = parseFrontmatter(read(path.join(docs, 'directories', `${area.name}.md`)) || '').body;
+  const digests = list(path.join(docs, 'digests'), '.md').filter(f => overlaps(area.dir, globs(parseFrontmatter(read(path.join(docs, 'digests', f)) || '').meta))).map(f => f.replace(/\.md$/, ''));
+  const rules = [];
+  const rulesRoot = path.join(docs, 'rules');
+  if (fs.existsSync(rulesRoot)) for (const d of fs.readdirSync(rulesRoot, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort()) {
+    for (const f of list(path.join(rulesRoot, d), '.md')) {
+      const meta = parseFrontmatter(read(path.join(rulesRoot, d, f)) || '').meta;
+      if (overlaps(area.dir, globs(meta))) rules.push(`- \`${EV}/docs/rules/${d}/${f}\` — ${oneLine(meta.summary || f)}`);
+    }
+  }
+  const modulesRoot = path.join(repoRoot, EV, 'knowledge', 'modules');
+  const modules = moduleNames(repoRoot).filter(m => overlaps(area.dir, String(parseFrontmatter(read(path.join(modulesRoot, m, `${m}.md`)) || '').meta.sources || '').split(',').map(s => s.trim()).filter(Boolean)));
+  const inside = areas.filter(a => a.dir.startsWith(`${area.dir}/`));
+  const scope = `${area.dir}/`;
+  return `---\nname: ${PREFIX}area-${area.slug}\ndescription: ${oneLine(`Specialist for ${scope} — ${area.title}. Use for any change under ${scope} so it follows this area's guide, digests, rules and module knowledge.`)}\ntools: ${AGENT_TOOLS}\n---\n\n${MARKER}\n\n` +
+    [`# Evyasys area agent — ${scope}`, '', `You own **${scope}**${inside.length > 0 ? ` (inner areas have their own agents: ${inside.map(a => `\`${PREFIX}area-${a.slug}\``).join(', ')})` : ''}. Work from the documents, not from memory:`, '',
+      `1. **First action:** read \`${EV}/docs/directories/${area.name}.md\` — what this folder owns, never contains and how to work in it. If it cannot be read, STOP and report.`,
+      ...(digests.length > 0 ? [`2. Read the digest${digests.length > 1 ? 's' : ''} for this area (${digests.map(d => `\`${EV}/docs/digests/${d}.md\``).join(', ')}) — the HARD RULES are build-breaking.`] : ['2. No digest covers this area — follow the folder guide and the rules below.']),
+      '3. **Before writing a new file of any kind, read two existing files of the same kind** in this area and follow what they do.',
+      `4. Open a full rule only when a check, a review or the digest names it. Never bulk-read \`${EV}/docs/rules/\`.`,
+      `5. Before editing a file you did not create, read \`${EV}/docs/architecture/project-boundaries.md\`; for shared code list every call site first.`,
+      `6. Check \`${EV}/memory/MEMORY.md\` (if it exists) for remembered preferences and gotchas about this area.`,
+      '7. Finish with the documents your change makes out of date (`/evyasys:Docs --retrain`, or `--modules <name>` for module behaviour).',
+      ...(hasGuard ? ['', 'A hook checks every write: rules that declare a check, protected paths, and anything that looks like a real secret. If it blocks you, it names the rule — read that rule and rework the change.'] : []),
+      '', '## Owns', '', ...quote(section(guide, /^#{2,3}\s+Owns/i)), '', '## Never', '', ...quote(section(guide, /^#{2,3}\s+Never/i)),
+      ...(rules.length > 0 ? ['', '## Rules that apply here (open on demand)', '', ...rules.slice(0, MAX_LISTED), ...(rules.length > MAX_LISTED ? [`- …and ${rules.length - MAX_LISTED} more in \`${EV}/docs/rules/README.md\``] : [])] : []),
+      ...(modules.length > 0 ? ['', '## Modules in this area', '', ...modules.slice(0, MAX_LISTED).map(m => `- \`${EV}/knowledge/modules/${m}/${m}.md\` — its Critical Business Rules must still hold`)] : [])].join('\n') + '\n';
 }
 
 function expected(repoRoot) {
@@ -197,6 +291,9 @@ function expected(repoRoot) {
     files.set(`${AGENTS_DIR}/${PREFIX}${name}.md`, stageAgent(name, text, useGuard));
   }
   if (stages.length > 0) files.set(`${AGENTS_DIR}/${PREFIX}reviewer.md`, reviewerAgent(stages));
+  const areas = areasOf(repoRoot);
+  for (const area of areas) files.set(`${AGENTS_DIR}/${PREFIX}area-${area.slug}.md`, areaAgent(repoRoot, area, areas, useGuard));
+  for (const p of playbooksOf(repoRoot)) files.set(`${SKILLS_DIR}/${PREFIX}play-${p.name}/SKILL.md`, playbookSkill(p));
   for (const [name, text] of [['project-map', projectMapSkill(repoRoot)], ['modules', modulesSkill(repoRoot)]]) {
     if (text) files.set(`${SKILLS_DIR}/${PREFIX}${name}/SKILL.md`, text);
   }
@@ -205,9 +302,12 @@ function expected(repoRoot) {
   const guides = new Map();
   for (const g of guideDocs(repoRoot)) {
     const abs = path.join(repoRoot, ...g.meta.directory.split('/'));
-    if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) guides.set(`${g.meta.directory}/CLAUDE.md`, guideBlock(repoRoot, g.meta.directory, g.name));
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) continue;
+    const target = targetsFor(repoRoot, g.meta.directory, DIR_BEGIN, DIR_END);
+    if (target.claude) guides.set(`${g.meta.directory}/CLAUDE.md`, guideBlock(repoRoot, g.meta.directory, g.name));
+    if (target.agents) guides.set(`${g.meta.directory}/AGENTS.md`, guideBlock(repoRoot, g.meta.directory, g.name, { imports: false }));
   }
-  return { files, guides, guard: useGuard };
+  return { files, guides, guard: useGuard, root: targetsFor(repoRoot, '', BLOCK_BEGIN, BLOCK_END) };
 }
 
 function managedFiles(repoRoot) {
@@ -222,7 +322,7 @@ function managedFiles(repoRoot) {
 }
 
 function guideFilesWithBlock(repoRoot) {
-  return walk(repoRoot, { maxFiles: 60_000 }).filter(f => path.posix.basename(f.rel) === 'CLAUDE.md' && f.rel !== 'CLAUDE.md' && !f.rel.startsWith('.evyasys/') && !f.rel.startsWith('.claude/'))
+  return walk(repoRoot, { maxFiles: 60_000 }).filter(f => ['CLAUDE.md', 'AGENTS.md'].includes(path.posix.basename(f.rel)) && f.rel !== 'CLAUDE.md' && f.rel !== 'AGENTS.md' && !f.rel.startsWith('.evyasys/') && !f.rel.startsWith('.claude/'))
     .filter(f => (read(f.abs) || '').includes(DIR_BEGIN)).map(f => f.rel);
 }
 
@@ -286,8 +386,15 @@ function wire(repoRoot) {
   else if (merged.text === null) { if (fs.existsSync(settingsAbs)) { fs.rmSync(settingsAbs); removed.push(SETTINGS); } }
   else track(SETTINGS, writeIfChanged(settingsAbs, merged.text));
 
-  const claudeMd = path.join(repoRoot, 'CLAUDE.md');
-  track('CLAUDE.md', writeIfChanged(claudeMd, applyBlock(read(claudeMd) || '', claudeBlock(repoRoot), BLOCK_BEGIN, BLOCK_END)));
+  for (const [file, wanted, block] of [['CLAUDE.md', want.root.claude, claudeBlock], ['AGENTS.md', want.root.agents, agentsBlock]]) {
+    const abs = path.join(repoRoot, file);
+    if (wanted) { track(file, writeIfChanged(abs, applyBlock(read(abs) || '', block(repoRoot), BLOCK_BEGIN, BLOCK_END))); continue; }
+    const current = read(abs);
+    if (current === null || !current.includes(BLOCK_BEGIN)) continue;
+    const rest = stripBlock(current, BLOCK_BEGIN, BLOCK_END);
+    if (rest.trim() === '') fs.rmSync(abs); else fs.writeFileSync(abs, `${rest}\n`, 'utf8');
+    removed.push(file);
+  }
   return { written, unchanged, removed, problems };
 }
 
@@ -313,13 +420,20 @@ function verify(repoRoot) {
   if (want.guard && !hasEntry) problems.push({ where: SETTINGS, message: 'the rule guard hook is not registered (run /evyasys:Docs --update)' });
   if (!want.guard && hasEntry) problems.push({ where: SETTINGS, message: 'a guard hook is registered but there are no rules or digests any more' });
 
-  const claude = read(path.join(repoRoot, 'CLAUDE.md')) || '';
-  if (want.files.size > 0 && !(claude.includes(BLOCK_BEGIN) && claude.includes(BLOCK_END))) problems.push({ where: 'CLAUDE.md', message: 'no Evyasys block — Claude Code is not told the documentation exists' });
-  else if (want.files.size > 0) {
+  for (const [file, wanted, block] of [['AGENTS.md', want.root.agents, agentsBlock]]) {
+    const text = read(path.join(repoRoot, file)) || '';
+    if (!wanted || want.files.size === 0) continue;
+    if (!(text.includes(BLOCK_BEGIN) && text.includes(BLOCK_END))) problems.push({ where: file, message: 'no Evyasys block — other AI tools are not told the documentation exists (run /evyasys:Docs --update)' });
+    else if (text.slice(text.indexOf(BLOCK_BEGIN), text.indexOf(BLOCK_END) + BLOCK_END.length) !== block(repoRoot)) problems.push({ where: file, message: 'the Evyasys block is out of date with the documents (run /evyasys:Docs --update)' });
+  }
+  if (!want.root.claude && (read(path.join(repoRoot, 'CLAUDE.md')) || '').includes(BLOCK_BEGIN)) problems.push({ where: 'CLAUDE.md', message: 'this CLAUDE.md would make Claude Code ignore the project\'s own AGENTS.md — run /evyasys:Docs --update to remove the block' });
+  const claude = want.root.claude ? (read(path.join(repoRoot, 'CLAUDE.md')) || '') : '';
+  if (want.root.claude && want.files.size > 0 && !(claude.includes(BLOCK_BEGIN) && claude.includes(BLOCK_END))) problems.push({ where: 'CLAUDE.md', message: 'no Evyasys block — Claude Code is not told the documentation exists' });
+  else if (want.root.claude && want.files.size > 0) {
     const current = claude.slice(claude.indexOf(BLOCK_BEGIN), claude.indexOf(BLOCK_END) + BLOCK_END.length);
     if (current !== claudeBlock(repoRoot)) problems.push({ where: 'CLAUDE.md', message: 'the Evyasys block is out of date with the digests (run /evyasys:Docs --update)' });
   }
   return problems;
 }
 
-module.exports = { wire, expected, verify, claudeBlock, mergeSettings, MARKER, BLOCK_BEGIN, BLOCK_END, DIR_BEGIN, DIR_END, GUARD_FILE, SETTINGS };
+module.exports = { wire, expected, verify, claudeBlock, agentsBlock, areasOf, playbooksOf, targetsFor, mergeSettings, MARKER, BLOCK_BEGIN, BLOCK_END, DIR_BEGIN, DIR_END, GUARD_FILE, SETTINGS };

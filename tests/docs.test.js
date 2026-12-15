@@ -248,6 +248,7 @@ message: use the repository, never write SQL in a handler
 `.replace('__FORBID__', () => FORBID);
 const DIRECTORY = `---
 directory: src/handlers
+area: handlers
 ---
 
 # src/handlers

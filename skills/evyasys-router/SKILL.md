@@ -1,12 +1,16 @@
 ---
 name: evyasys-router
-description: Use this skill when the user describes work in plain words, or gives a story ID, instead of naming an /evyasys command — for example "design the vendor onboarding screen", "plan this requirement", "build EVYA-1042", "test the invoice module", "document the billing module", "here is the story, take it forward". Picks the right Evyasys command (Design, Plan, Build, Qa, Docs), turns free text into that command's arguments, tells the user which model suits the step (advice only, never blocks), and then runs that command's workflow exactly — same gates, hooks, rules, memory, agents and output contract as if the user had typed the slash command. Does nothing when the user typed an /evyasys command themselves.
+description: Use this skill when the user describes work in plain words, or gives a story ID, or asks how a module or screen works, instead of naming an /evyasys command — for example "design the vendor onboarding screen", "plan this requirement", "build EVYA-1042", "test the invoice module", "document the billing module", "here is the story, take it forward". Reads the request as a question, a small tweak, a change, a new requirement or a discovery (`.ai/core/intake.md`), picks the right Evyasys command (Design, Plan, Build, Qa, Docs) and only the agents that path needs, confirms the reading in one line, turns free text into that command's arguments, tells the user which model suits the step (advice only, never blocks), and then runs that command's workflow exactly — same gates, hooks, rules, memory, agents and output contract as if the user had typed the slash command. Does nothing when the user typed an /evyasys command themselves.
 trigger: natural-language delivery request (no slash command)
 ---
 
 # Skill: evyasys-router
 
 Typing a command and describing the work in plain words must give the **same result**. This skill is the bridge, and it adds no behaviour of its own: it chooses, then hands over.
+
+## 0. Read the request (before choosing a command)
+
+Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do you remember" is handled with `memory.js` at any time, in any client): classify the request as **Ask** (answer from the module knowledge base, no command, no agents), **Tweak**, **Change**, **New** or **Discover**; say the reading back in one line with the agents involved; ask one question only when it is genuinely ambiguous. When Design reports *ready*, offer to split it into epics, stories and tasks and publish them (Plan asks before the board changes). After a path that wrote something, close with "Is this what you wanted?".
 
 ## 1. Choose the command
 
@@ -16,7 +20,7 @@ Typing a command and describing the work in plain words must give the **same res
 | epics, stories and tasks from a requirement or document | **Plan** | "plan", "break down", "write stories", "estimate", a requirement or a reference document |
 | code written for planned stories | **Build** | a story or epic ID with "build", "implement", "develop", "fix", "continue" |
 | testing, a QA workbook, bug filing, sign-off, release notes | **Qa** | "test", "QA", "sign off", "regression", "release notes" |
-| project documentation, rules, module knowledge | **Docs** | "document", "learn the codebase", "update the docs", "what does module X do" |
+| project documentation, rules, module knowledge | **Docs** | "document", "learn the codebase", "update the docs", "the module docs are wrong" (a plain question such as "what does module X do" is an **Ask** — answered from the module knowledge, no command) |
 | install, configure, update, repair, health check | **Setup / Update / Repair / Diagnose** | "set up", "connect Azure DevOps", "something is broken" |
 
 - A **story ID** (`EVYA-1042`) with no verb: if `_UserStory.md` exists and has no `_DevSummary.md` → Build; if it has a DevSummary and no sign-off → Qa; if it does not exist → Plan. Say which you chose and why in one line.

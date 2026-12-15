@@ -12,7 +12,8 @@
  *  1. Load config; parse and guard the agent output (nothing is written until it is known complete)
  *  2. Independently verify every story — BLOCKED stories are never delivered, their report is kept
  *  3. Single confirmation gate showing the verified numbers — before any artefact, PM or notify action
- *  4. Per story: artefacts (+ generated Verification) → optional git (--commit only) → PM state
+ *  4. Module knowledge (the documents the change affects, validated like /evyasys:Docs output; its files ride in the same commit), then
+ *     per story: artefacts (+ generated Verification) → optional git (--commit only) → PM state
  *     Ready for QA → notification → traceability
  *  5. Refresh CONTEXT.md once; status report
  *
@@ -35,7 +36,8 @@ const report          = require('../../scripts/lib/build-report');
 const { userFlags }   = require('../../scripts/lib/build-entry');
 const buildPr         = require('../../scripts/lib/build-pr');
 const gitInstall      = require('../../scripts/lib/git-install');
-const { collectStories, verifyAll, assessAll, finaliseAll } = require('../../scripts/lib/build-pipeline');
+const kbUpdate        = require('../../scripts/lib/kb-update');
+const { collectStories, verifyAll, persistKnowledge, assessAll, finaliseAll } = require('../../scripts/lib/build-pipeline');
 
 const READY_STATE = 'Ready for QA';
 
@@ -70,10 +72,16 @@ module.exports = async function (ctx) {
     reject(ctx, `The agent output looks truncated — unterminated artefact block(s): ${parsed.unterminated.join(', ')}. Nothing was written; ask the agent to re-emit them.`);
     return;
   }
+  if (parsed.kb.unterminated.length > 0) {
+    reject(ctx, `The module-knowledge output looks truncated — unterminated EVYA_DOC block(s): ${parsed.kb.unterminated.join(', ')}. Nothing was written; ask the agent to re-emit them.`);
+    return;
+  }
   if (parsed.warnings.length > 0) ctx.send(`⚠️  ${parsed.warnings.join('\n⚠️  ')}`);
 
   // 2. Independent verification
-  const { deliver, blocked } = verifyAll({ repoRoot: cfg.repoRoot, stories: parsed.stories, artefacts: parsed.artefacts, flags });
+  const { deliver, blocked } = verifyAll({
+    repoRoot: cfg.repoRoot, stories: parsed.stories, artefacts: parsed.artefacts, flags, securityReviews: parsed.securityReviews, kb: parsed.kb,
+  });
   if (blocked.length > 0) ctx.send(report.renderBlocked(blocked));
   if (deliver.length === 0) {
     ctx.send('Nothing to deliver. Fix the blocking issues above and re-run /evyasys:Build — completed work in the working tree is intact.');
@@ -84,8 +92,10 @@ module.exports = async function (ctx) {
   const wantsCommit   = prMode || (flags.known ? flags.commit : !!parsed.batch.commitEnabled);
   const commitEnabled = wantsCommit && buildPr.blockedFor(cfg, ['switch', 'commit']).length === 0;
   if (wantsCommit && !commitEnabled) ctx.send('ℹ️  No commit will be made: git commit / switch is switched off for this project (/evyasys:Setup → Git).');
+  deliver.forEach(entry => { entry.securityReview = parsed.securityReviews[entry.story.storyId] || null; });
   if (prMode) assessAll(cfg, deliver, parsed.reviews);
-  if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, labels })))) {
+  const kb = kbUpdate.prepare({ cfg, collected: kbUpdate.scopeToDelivered(cfg.repoRoot, parsed.kb, deliver, blocked) });
+  if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, labels, kb })))) {
     ctx.send('Cancelled — nothing was delivered or notified. Your working-tree changes are intact.');
     return;
   }
@@ -93,11 +103,15 @@ module.exports = async function (ctx) {
   // 4. Per-story pipeline
   if (cfg.pmTool !== 'local') await pm.ensureCredentials(cfg);
   if (hasNotify) await notify.ensureCredentials(cfg);
-  const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, labels });
+  const knowledge = kb.plan.length > 0 ? persistKnowledge({ cfg, prepared: kb, today: new Date().toISOString().slice(0, 10) }) : null;
+  if (knowledge && knowledge.error) ctx.send(`⚠️  Module knowledge could not be written: ${knowledge.error}`);
+  const kbPaths = knowledge && knowledge.result ? [...kbUpdate.paths(cfg.repoRoot, knowledge.result), ...kbUpdate.syncSources(cfg.repoRoot, deliver)] : [];
+  const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths });
 
   // 5. Context + status report
   const refreshed = contextDoc.regenerate(cfg.repoRoot);
   if (!refreshed.ok && refreshed.error) ctx.send(`⚠️  Could not refresh CONTEXT.md: ${refreshed.error}`);
+  if (kbPaths.length > 0) ctx.send(`📚 Module knowledge updated: ${knowledge.result.written.join(', ') || 'nothing changed'}`);
   results.forEach(r => ctx.send(report.renderStatus(r, labels)));
   ctx.send(report.renderFinal({ results, blockedCount: blocked.length, commitEnabled, pmLabel: labels.pmLabel }));
 };

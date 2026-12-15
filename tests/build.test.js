@@ -254,10 +254,12 @@ function buildOutput(storyId, entry = {}) {
     storyId, epicId: 'EP-001', title: 'Login', verdict: 'SUCCESS', testsMode: 'write',
     filesChanged: [{ path: 'src/login.js', status: 'added' }, { path: 'tests/login.test.js', status: 'added' }],
     acCoverage: { AC1: ['tests/login.test.js::rejects bad input'] },
-    docsToUpdate: ['PATTERNS.md'], criticalFindings: 0, importantFindings: 0, ...entry,
+    docsToUpdate: ['PATTERNS.md'], criticalFindings: 0, importantFindings: 0,
+    kb: { unchanged: { shared: 'fixture change that documents no behaviour' } }, ...entry,
   };
   const art = (name) => `=== EVYA_ARTEFACT: ${storyId} :: ${name} ===\n# ${name}\nbody\n=== END_EVYA_ARTEFACT: ${storyId} :: ${name} ===`;
   return [`<!-- EVYABUILD: ${storyId}\n${JSON.stringify(meta)}\n-->`, ...['TechBrainstorm.md', 'DevSummary.md', 'CodeReview.md', 'TestPlan.md'].map(art),
+    `<!-- EVYASECURITY: ${storyId}\n${JSON.stringify({ summary: 'No issues.', rounds: 1, findings: [] })}\n-->`,
     `<!-- EVYABUILDBATCH\n${JSON.stringify({ inputMode: 'story', commitEnabled: false })}\n-->`].join('\n');
 }
 

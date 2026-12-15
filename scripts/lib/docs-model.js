@@ -24,7 +24,7 @@
  */
 
 const AGENT_WRITABLE   = ['docs', 'knowledge/modules'];
-const GENERATED_NAMES  = new Set(['docs/INDEX.md', 'docs/rules/README.md', 'docs/digests/README.md', 'docs/versions/README.md', 'knowledge/modules/README.md', 'memory/modules-registry.md']);
+const GENERATED_NAMES  = new Set(['docs/INDEX.md', 'docs/rules/README.md', 'docs/digests/README.md', 'docs/versions/README.md', 'knowledge/modules/README.md', 'knowledge/design/README.md', 'memory/MEMORY.md', 'memory/modules-registry.md']);
 const PATH_RE          = /^[A-Za-z0-9][A-Za-z0-9._\- /]*\.(md|tsv)$/;
 const SEGMENT_RE       = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const MAX_PATH         = 160;
@@ -56,6 +56,7 @@ function classify(rel) {
   if (parts[1] === 'rules' && parts.length === 4) return { kind: 'rule', domain: parts[2], name: parts[3].replace(/\.md$/, '') };
   if (parts[1] === 'digests') return parts[2] === 'CLAIMS.tsv' ? { kind: 'claims' } : { kind: 'digest', name: (parts[2] || '').replace(/\.md$/, '') };
   if (parts[1] === 'architecture') return { kind: 'architecture', name: (parts[2] || '').replace(/\.md$/, '') };
+  if (parts[1] === 'playbooks' && parts.length === 3) return { kind: 'playbook', name: parts[2].replace(/\.md$/, '') };
   if (parts[1] === 'directories' && parts.length >= 3) return { kind: 'directory', name: parts.slice(2).join('/').replace(/\.md$/, '') };
   return { kind: 'core', name: parts.slice(1).join('/') };
 }
@@ -97,18 +98,32 @@ function lintDigest(info, meta, body, text, errors, warnings) {
   else if (text.length > DIGEST_WARN) warnings.push(`${text.length} characters — approaching the digest budget (${DIGEST_MAX})`);
 }
 
-function lintModule(info, body, text, errors, warnings) {
-  if (info.file !== `${info.name}.md`) return;
+function lintModule(info, meta, body, text, errors, warnings) {
+  const standard = require('./kb-standard');
+  if (info.file !== `${info.name}.md`) { standard.lintStandard(info, meta, body, errors, warnings); return; }
   const heads = headings(body);
   if (!heads.some(h => h.includes('CRITICAL BUSINESS RULES'))) errors.push('missing a "Critical Business Rules — MUST NOT BREAK" section');
-  if (!heads.some(h => h.includes('WHAT THIS MODULE DOES') || h.includes('MODULE OVERVIEW'))) warnings.push('missing a "What This Module Does" overview');
+  if (!heads.some(h => h.includes('WHAT THIS MODULE DOES') || h.includes('MODULE OVERVIEW') || h.includes('PURPOSE'))) warnings.push('missing a "What This Module Does" overview');
   if (text.length < MODULE_MIN_CHARS) warnings.push('very short — a module doc should capture entities, endpoints and the rules that must not break');
+  standard.lintStandard(info, meta, body, [], warnings);
+}
+
+const AREA_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,40}$/;
+
+function lintPlaybook(info, meta, body, errors, warnings) {
+  if (!AREA_SLUG_RE.test(info.name)) errors.push('a playbook file name is lowercase letters, digits and hyphens (it becomes the skill evyasys-play-<name>)');
+  if (meta.name !== info.name) errors.push(`frontmatter "name" must equal the file name ("${info.name}")`);
+  if (!meta.description || String(meta.description).length < 20) errors.push('frontmatter "description" is required — one line saying when to use this playbook (it is the skill\'s trigger)');
+  const heads = headings(body);
+  for (const need of ['WHEN', 'STEPS', 'DONE']) if (!heads.some(h => h.includes(need))) warnings.push(`missing a "${need[0]}${need.slice(1).toLowerCase()}" section`);
+  if (!/\b(?:[\w.-]+\/)+[\w.-]+\.\w+/.test(body)) warnings.push('names no real file path — a playbook points at two existing example files and the places a new file must be registered');
 }
 
 function lintDirectory(info, meta, body, errors, warnings) {
   if (!meta.directory) { errors.push('frontmatter is missing "directory" (the real folder this guide is for)'); return; }
   if (!DIR_PATH_RE.test(meta.directory) || PROTECTED_DIRS.test(meta.directory)) errors.push(`directory "${meta.directory}" must be a plain relative project folder (not .evyasys, .claude, .git or node_modules)`);
   else if (meta.directory.toLowerCase() !== info.name.toLowerCase()) errors.push(`the file path must mirror the directory: docs/directories/${meta.directory}.md`);
+  if (meta.area !== undefined && !AREA_SLUG_RE.test(String(meta.area))) errors.push('frontmatter "area" must be a lowercase slug (letters, digits, hyphens) — it names the area agent evyasys-area-<slug>');
   const heads = headings(body);
   for (const need of ['PURPOSE', 'OWNS', 'NEVER']) if (!heads.some(h => h.includes(need))) warnings.push(`missing a "${need[0]}${need.slice(1).toLowerCase()}" section`);
   if (body.length > DIGEST_WARN / 2) warnings.push('long for a directory guide — it loads whenever Claude works in that folder; keep it short and link to the rules');
@@ -137,8 +152,9 @@ function lintDoc(rel, text) {
   const { meta, body } = parseFrontmatter(text);
   if (info.kind === 'rule') lintRule(info, meta, body, errors, warnings);
   else if (info.kind === 'digest') lintDigest(info, meta, body, text, errors, warnings);
-  else if (info.kind === 'module') lintModule(info, body, text, errors, warnings);
+  else if (info.kind === 'module') lintModule(info, meta, body, text, errors, warnings);
   else if (info.kind === 'directory') lintDirectory(info, meta, body, errors, warnings);
+  else if (info.kind === 'playbook') lintPlaybook(info, meta, body, errors, warnings);
   else if (info.kind === 'claims') lintClaims(text, errors);
   return { errors, warnings };
 }

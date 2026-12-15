@@ -100,3 +100,41 @@ test('parallel agent starts from separate processes are all recorded, and start 
     assert.equal(state.agents.length, 8);
   });
 });
+
+test('board: progress bar, phases ticked off, finished and working agents, and how many answers are still needed', () => {
+  const repo = tmpRepo();
+  status.begin(repo, { command: 'Build', phases: 'Load,Gate 1,Code,Review,Gate 2', now: T0 });
+  status.setPhase(repo, { name: 'Gate 1', now: T0 + MIN });
+  status.setPhase(repo, { name: 'Code', now: T0 + 3 * MIN });
+  status.agentStart(repo, { name: 'evyasys-reference-scout', model: 'haiku', now: T0 + 3 * MIN });
+  status.agentEnd(repo, { name: 'evyasys-reference-scout', now: T0 + 4 * MIN });
+  status.setPhase(repo, { name: 'Review', now: T0 + 6 * MIN });
+  status.agentStart(repo, { name: 'evyasys-quality-reviewer', model: 'opus', now: T0 + 6 * MIN });
+  const text = status.board(repo, T0 + 7 * MIN);
+  assert.match(text, /phase 4 of 5: Review/);
+  assert.match(text, /Progress\s+\[█+░+\] \d+%\s+✔ Load\s+✔ Gate 1\s+✔ Code\s+▶ Review\s+○ Gate 2/);
+  assert.match(text, /Agents\s+working: quality-reviewer · done 1: reference-scout 1m/);
+  assert.match(text, /You\s+1 more point where I need your answer/);
+  assert.equal(text.split('\n').length, 5);
+  status.setPhase(repo, { name: 'Gate 2', now: T0 + 9 * MIN });
+  assert.match(status.board(repo, T0 + 10 * MIN), /You\s+1 more point/);
+  status.finish(repo, { now: T0 + 12 * MIN });
+  assert.match(status.board(repo, T0 + 13 * MIN), /finished in 12m/);
+  assert.equal(status.board(tmpRepo()), 'No Evyasys command is running.');
+});
+
+test('scale: the plan and the running estimate are sized to the work once the questions are answered', () => {
+  const repo = tmpRepo();
+  const normal = status.outlook(repo, { command: 'Design', phases: 'Load,Map,Gate 1', now: T0 });
+  const large  = status.outlook(repo, { command: 'Design', phases: 'Load,Map,Gate 1', scale: 2, now: T0 });
+  assert.match(normal, /Total ≈ 3m/);
+  assert.match(large, /sized ×2 to your answers/);
+  assert.match(large, /Total ≈ 6m/);
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'lib', 'run-status.js'), ...args], { encoding: 'utf8', env: { ...process.env, EVYASYS_REPO_ROOT: repo } });
+  run('start', '--command', 'Design', '--phases', 'Load,Map,Gate 1');
+  const before = run('footer').stdout;
+  run('outlook', '--command', 'Design', '--phases', 'Load,Map,Gate 1', '--scale', '2.5');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(repo, '.evyasys', '.cache', 'run', 'current.json'), 'utf8')).scale, 2.5);
+  assert.notEqual(run('footer').stdout.split('\n')[1], before.split('\n')[1], 'the running estimate follows the size');
+  assert.equal(status.estimate(repo, { command: 'Design', phases: ['A'], index: 0, phaseStartedAt: T0, scale: 99 }, T0).remainingMs, 90_000 * 5, 'scale is bounded');
+});

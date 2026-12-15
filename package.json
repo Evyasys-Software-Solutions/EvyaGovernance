@@ -1,6 +1,6 @@
 {
   "name": "evyasys",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "description": "Evyasys — AI delivery pipeline plugin for Claude Code (plan, build, QA, docs) with Azure DevOps, Jira, GitHub, Teams and Slack",
   "author": "Evyasys Software Solutions",
   "license": "MIT",

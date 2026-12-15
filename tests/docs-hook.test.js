@@ -5,6 +5,7 @@ const os     = require('os');
 const path   = require('path');
 
 const hook = require('../skills/evyasys-docs/hooks');
+const { moduleSet, hub } = require('./fixtures/kb-docs');
 
 const RULE = '---\nid: backend-handler\ndomain: backend\napplies_to: "src/handlers/**"\nsummary: Handlers stay thin\nforbid: db\\.rawQuery\nmessage: use the repository\n---\n\n# Handler\n\n```js\n// ✅ delegate\nreturn repo.get(id);\n```\n';
 const DIGEST = '---\nid: digest-backend\ndomain: backend\napplies_to: "src/**"\n---\n\n# BACKEND DIGEST\n\n## HARD RULES (build-breaking)\n- Handlers delegate.\n';
@@ -36,8 +37,8 @@ const FULL = {
   'docs/ARCHITECTURE.md': '# Architecture\n\nLayered: handlers call repositories.\n',
   'docs/rules/backend/handler.md': RULE, 'docs/digests/backend.md': DIGEST, 'docs/digests/CLAIMS.tsv': CLAIMS,
   'docs/architecture/project-boundaries.md': '# Boundaries\n\n### demo\n- **Owns:** everything\n',
-  'docs/directories/src/handlers.md': '---\ndirectory: src/handlers\n---\n\n# src/handlers\n\n## Purpose\nThin handlers.\n\n## Owns\n- handlers\n\n## Never\n- SQL\n',
-  'knowledge/modules/gema/gema.md': MODULE,
+  'docs/directories/src/handlers.md': '---\ndirectory: src/handlers\narea: handlers\n---\n\n# src/handlers\n\n## Purpose\nThin handlers.\n\n## Owns\n- handlers\n\n## Never\n- SQL\n',
+  'knowledge/modules/gema/gema.md': hub('gema', 'Gema'), ...moduleSet('gema'),
 };
 
 test('learn: documents, generated indexes, registry, versions and the Claude Code wiring are all produced and the health check passes', async () => {

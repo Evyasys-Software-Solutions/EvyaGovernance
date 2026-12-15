@@ -27,6 +27,8 @@ const KB_DIR     = 'knowledge';
 const INDEX_FILE = 'index.md';
 // Superseded copies (Design's earlier contracts) are kept for history but are not index entries.
 const ARCHIVE_DIR = 'history';
+// What a person drops beside a design (requirements, wireframes, specs) is source material, not an index entry.
+const INPUT_DIR   = 'inputs';
 
 function kbRoot(repoRoot) {
   return path.join(repoRoot, '.evyasys', KB_DIR);
@@ -49,11 +51,17 @@ function write(repoRoot, relPath, content) {
   return exists ? 'updated' : 'created';
 }
 
+// Only the folders a person drops documents in: `inputs/` in the knowledge root, or directly inside a design. A module that happens to be called "inputs" is still indexed.
+function isInputsFolder(base, full) {
+  const parts = path.relative(base, full).split(path.sep);
+  return parts[parts.length - 1] === INPUT_DIR && (parts.length === 1 || (parts.length === 3 && parts[0] === 'design'));
+}
+
 function listMarkdown(dir, base = dir) {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === ARCHIVE_DIR ? [] : listMarkdown(full, base);
+    if (entry.isDirectory()) return entry.name === ARCHIVE_DIR || isInputsFolder(base, full) ? [] : listMarkdown(full, base);
     return entry.name.endsWith('.md') && entry.name !== INDEX_FILE ? [path.relative(base, full).split(path.sep).join('/')] : [];
   });
 }

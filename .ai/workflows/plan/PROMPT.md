@@ -19,6 +19,8 @@ exactly **four conversational gates**; the hook adds the fifth (publish).
 
 ## Phase 0 — Load once (one parallel batch, target < 15 s)
 
+**Context pack (free, one call, before anything else):** `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Plan [--design <id>] [--epic <id>] [--requirement <slug>] [--text "<requirement in a line>"]` — it lists, in order, the project context, memory, the touched modules' documents (only the ones Plan needs), the story / design already recorded and the person's inputs folder, with sizes and the module decision. Read what `read` names, as far as the work needs; do not open anything under `skip`; act on `notes`. If `fingerprint` equals the one you already saw this session, nothing changed — do not re-read. The steps below are what to do *with* it; they never re-hunt for the same sources. **Your documents:** read what the pack lists under inputs first (names, then only what matters). When there are none, put one line in the Gate 1 message: *"Documents, wireframes or specs for this requirement go in `<inputs.folder>/` (`node "$EVYA_AI/../scripts/lib/inputs.js" --scope requirement:<slug>` creates it) — say 'read them', or go ahead without."* It is never a separate wait.
+
 Run these together in a single message. **Nothing here is repeated later.**
 
 1. **`.evyasys/CONTEXT.md`** — always-loaded project summary. Treat as primary ground truth.

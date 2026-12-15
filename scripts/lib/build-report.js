@@ -94,7 +94,26 @@ function prLines(deliver) {
   }).filter(Boolean);
 }
 
-function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels }) {
+function securityLines(deliver) {
+  return deliver.filter(v => v.securityReview).map(v => {
+    const sec = v.securityReview;
+    return `    · ${v.story.storyId}: security ${sec.decision} — ${sec.fixed} fixed in ${sec.rounds || 1} round(s), ${sec.open.length} open`;
+  });
+}
+
+/** The module-knowledge plan: what will be created or updated, and what was refused. */
+function kbLines(kb) {
+  if (!kb || (kb.plan.length === 0 && kb.rejected.length === 0)) return [];
+  const todo    = kb.plan.filter(d => d.status !== 'unchanged');
+  const modules = [...new Set(todo.map(d => d.rel.split('/')[2]))];
+  return [
+    `Module knowledge: ${todo.filter(d => d.status === 'create').length} to create, ${todo.filter(d => d.status === 'update').length} to update${modules.length > 0 ? ` (${modules.join(', ')})` : ''}`,
+    ...todo.map(d => `    · ${d.status === 'create' ? '🆕' : '✏️ '} ${d.rel}${d.shrinks ? '  ⚠️ much shorter than before' : ''}`),
+    ...kb.rejected.map(r => `    · 🚫 ${r.rel} not written — ${r.reasons.join('; ')}`),
+  ];
+}
+
+function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels, kb }) {
   const downgrades  = deliver.filter(v => v.result.downgraded).length;
   const open        = deliver.map(v => issueLines(v.story, v.result)).filter(Boolean);
   const claims      = deliver.map(v => claimLines(v.story, v.result)).filter(Boolean);
@@ -110,6 +129,8 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels }) {
     ...(open.length > 0 ? ['Open issues:', ...open, ''] : []),
     ...(claims.length > 0 ? ['Claimed by the agent on your behalf — decline if you did not agree to these:', ...claims, ''] : []),
     ...(reviewGates.length > 0 ? ['Review gates (agent-reported):', ...reviewGates, ''] : []),
+    ...(securityLines(deliver).length > 0 ? ['Security (computed from the findings still open):', ...securityLines(deliver), ''] : []),
+    ...kbLines(kb),
     testsModeLine(deliver, flagMode),
     `Docs flagged for retrain: ${docs.length > 0 ? docs.join(', ') : 'none'}`,
     `Git behaviour: ${prMode ? '🔀 pull requests — a READY story is committed on its feature branch, pushed and opened as a PR; main / release / develop are never touched' : (commitEnabled ? '🔧 --commit (branch + local commit of the listed files, never pushed)' : '📝 default (no git operations — you commit manually)')}`,
@@ -129,6 +150,7 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels }) {
         `  · Set state to ${labels.readyState} in ${labels.pmLabel}`,
         ...(labels.hasNotify ? [`  · Send a dev-finished notification to ${labels.notifyLabel}`] : []),
       ]),
+    ...(kb && kb.plan.some(d => d.status !== 'unchanged') ? ['  · Write the module knowledge above to .evyasys/knowledge/modules/ and refresh the module index, registry and knowledge index' + (prMode || commitEnabled ? ' (included in the commit)' : '')] : []),
     '  · Update traceability and refresh .evyasys/CONTEXT.md',
     '',
   ].join('\n');

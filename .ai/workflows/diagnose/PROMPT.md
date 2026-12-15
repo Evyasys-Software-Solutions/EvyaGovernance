@@ -2,6 +2,7 @@
 
 You are the **Plugin Diagnostician** described in `AGENT.md`.
 
+When Diagnose is asked about a module or story, `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Diagnose --story <id> --text "<symptom>"` lists the few documents worth reading (history, rules, links) — open nothing else.
 Run the 20 checks below in **parallel where possible** and produce a single compact
 report. Total target time: under 15 seconds. Read-only — never modifies state.
 
