@@ -14,7 +14,8 @@
 ## Commands
 - /evyasys:Setup: choose board and notification tools, enter credentials
 - /evyasys:Docs: generate documentation, rules, digests, folder guides, module knowledge (nine standard documents per module); wire them into Claude Code
-- /evyasys:Design: ask every feature question up front, produce a contract and a clickable mockup
+- /evyasys:Design: ask every feature question up front, produce a contract and a clickable mockup; documents and wireframes go in the design's `inputs/` folder
+- Every command starts from one free context pack (`scripts/lib/context-pack.js`): project context, memory, the touched modules' documents, the story / design and the inputs folder — narrow, never a whole scan; each message ends with a status board (progress bar, agents, time left)
 - /evyasys:Plan: requirement to epic, stories and expert tasks published to the board
 - /evyasys:Build: implement a story module by module, review it (spec, quality, security), run the project's real checks, update the module knowledge, mark Ready for QA
 - /evyasys:Qa: plan, run, sign off, audit and release (Excel workbook, grouped bug drafts, GO/NO-GO verdict)

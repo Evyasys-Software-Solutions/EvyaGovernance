@@ -30,6 +30,7 @@ Build also keeps the module knowledge current: `kb-writer` runs last, once the c
 
 ## Token and time rules
 
+- **One context pack per command.** `context-pack.js` is the first call of every delivery command; briefs to specialists carry the paths it listed, not their contents, and a specialist reads only the documents named in its brief.
 - **Narrow first, always.** Use the cheapest source that can answer: a script (`kb-standard.js resolve`, `affected`, `audit`, `survey`) before a model, the one document that answers before the folder, the touched folders before the repository. When a decision is still unclear ask the user once; when the user is unsure, take the narrow `survey` and decide as the expert. Never read or scan the whole repository to find a module, a pattern or a file — and never re-read what a script already summarised.
 
 - Read `.evyasys/CONTEXT.md` and the stage digest once; specialists get the relevant extract, not the document.

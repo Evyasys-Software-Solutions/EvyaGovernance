@@ -47,9 +47,7 @@ const DRAFT_FILE        = 'draft-mockup.html';
 const ID_RE             = /^[a-z0-9][a-z0-9-]{1,60}$/;
 const FEATURE_TYPES     = ['list', 'form', 'detail', 'workflow', 'report', 'dashboard'];
 const DECISION_STATUSES = ['in', 'out', 'default'];
-const INPUTS_DIR         = 'inputs';
 const INDEX_FILE         = 'README.md';
-const MAX_LISTED_INPUTS  = 60;
 const MOCKUP_RE         = /^mockup-v(\d+)\.html$/;
 // A mockup must work offline and phone nothing home. Checked on the text with numeric entities decoded, plus a Content-Security-Policy as a second layer.
 const REMOTE_VALUE      = '(?!data:)(?:[a-z][a-z0-9+.-]*:|//|\\\\)';
@@ -76,42 +74,10 @@ function designDir(repoRoot, id) {
   return path.join(designRoot(repoRoot), id);
 }
 
-const INPUTS_README = [
-  '# Inputs for this design',
-  '',
-  'Drop anything that helps here — the design reads it before it asks you questions, so you answer less.',
-  '',
-  '| Put here | Examples |',
-  '|---|---|',
-  '| Requirements | the brief, an e-mail, meeting notes, a ticket export (`.md`, `.txt`, `.pdf`, `.docx`) |',
-  '| Wireframes and sketches | photos of a whiteboard, Figma exports, screenshots (`.png`, `.jpg`, `.svg`) |',
-  '| Specs and rules | a business-rules sheet, a policy, a regulation excerpt, an API description |',
-  '| Sample data | a spreadsheet or CSV with realistic rows, an example report or invoice |',
-  '| Links | a `links.txt` with one address per line — nothing is downloaded, the design only records them |',
-  '',
-  'Sub-folders are fine (`wireframes/`, `specs/`, `data/`). Nothing here is edited or sent anywhere; files stay yours.',
-  'The generated contract and the mockups live one level up, next to this folder.',
-  '',
-].join('\n');
-
-/** Create the inputs folder (with its README) when missing, and list what is in it — names and sizes only, never contents. */
+/** The design's inputs folder — created with its README when missing — and the names inside it (see inputs.js). */
 function inputsInfo(repoRoot, id) {
   if (!ID_RE.test(String(id || ''))) return { error: 'a design id is lowercase letters, digits and hyphens' };
-  const dir = path.join(designDir(repoRoot, id), INPUTS_DIR);
-  fs.mkdirSync(dir, { recursive: true });
-  const readme = path.join(dir, 'README.md');
-  if (!fs.existsSync(readme)) fs.writeFileSync(readme, INPUTS_README, 'utf8');
-  const files = [];
-  const walkDir = (d, prefix) => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      if (files.length >= MAX_LISTED_INPUTS) return;
-      const rel = prefix ? `${prefix}/${e.name}` : e.name;
-      if (e.isDirectory()) walkDir(path.join(d, e.name), rel);
-      else if (rel !== 'README.md') files.push({ file: rel, bytes: fs.statSync(path.join(d, e.name)).size });
-    }
-  };
-  walkDir(dir, '');
-  return { id, folder: path.relative(repoRoot, dir).split(path.sep).join('/'), files, empty: files.length === 0 };
+  return { id, ...require('./inputs').info(repoRoot, `design:${id}`) };
 }
 
 /** `design/README.md` — every design grouped by module, so a discovery or design is found by where it belongs. Generated. */

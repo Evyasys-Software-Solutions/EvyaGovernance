@@ -35,6 +35,8 @@ Modes combine: "plan and run" is a plan block plus a results block in one output
 
 ## Step 2 — Load what already exists (once)
 
+0. **Context pack (free, one call, before anything else):** `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Qa [--story <id>] [--design <id>] [--files <changed files>] --text "<scope>"` — it lists, in order, the project context, memory, the touched modules' documents (only the ones Qa needs), the story / design already recorded and the person's inputs folder, with sizes and the module decision. Read what `read` names, as far as the work needs; do not open anything under `skip`; act on `notes`. If `fingerprint` equals the one you already saw this session, nothing changed — do not re-read. The steps below are what to do *with* it; they never re-hunt for the same sources. The workbook and environment checks below are not in the pack and still run.
+
 1. `node $EVYA_AI/../scripts/lib/qa-workbook.js summary` — is there a workbook, which modules and results does it hold, when was the last run?
    `node $EVYA_AI/../scripts/lib/qa-workbook.js cases --module "<name>"` lists existing case IDs for the modules you will extend.
    **Existing IDs are kept and never renumbered.** New cases get new IDs; changed scenarios keep their ID.

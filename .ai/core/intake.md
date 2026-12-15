@@ -26,6 +26,8 @@ Signals beyond the words: an existing story ID or `_UserStory.md` (Build or Qa, 
 
 ## 3. Hand over
 
+**Context first:** every path starts with `scripts/lib/context-pack.js --command <Command|Ask> --text "<the request in a line>"` — an **Ask** answers from the documents it lists for the resolved module (no agents, nothing written); a **New** or **Discover** request tells the user, in one line, the folder for their documents (`inputs.js --scope requirement:<slug>`, or `design:<id>` once a design id exists) and carries on without waiting.
+
 Run the chosen command exactly as typed (`.ai/core/agent-roster.md`; `skills/evyasys-router/SKILL.md` step 4): its questions, gates, hook and confirmations. Nothing is skipped because the request arrived as plain words. Specialists are spawned only for the steps the path contains — an Ask spawns none, a Tweak spawns the quick-plan trio and Build's, never Design's.
 
 ## 4. From discovery to the board — offer the split

@@ -26,6 +26,8 @@ Stories run **sequentially** (parallel code changes are unsafe). Run all phases 
 
 ## Phase 0 — Load once (one parallel batch, target < 15 s)
 
+**Context pack (free, one call, before anything else):** `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Build --story <id> [--files <changed files>]` — it lists, in order, the project context, memory, the touched modules' documents (only the ones Build needs), the story / design already recorded and the person's inputs folder, with sizes and the module decision. Read what `read` names, as far as the work needs; do not open anything under `skip`; act on `notes`. If `fingerprint` equals the one you already saw this session, nothing changed — do not re-read. The steps below are what to do *with* it; they never re-hunt for the same sources. **Your documents:** when the pack shows story inputs (or the design's), read those first; if there are none and the story has open technical questions, say in the Gate 1 message: *"Drop any extra specs or samples in `<inputs.folder>/` and say 'read them' — or go ahead without."* It is one line, never a separate wait.
+
 0. **`.evyasys/CONTEXT.md`** — read first; treat as primary ground truth.
 1. **Story** `.evyasys/board/**/<id>/<id>_UserStory.md` (Glob to locate). Hard stop if missing: "No user story for `<id>` — run `/evyasys:Plan` first." Note the **Impacted Areas** flags and the **AC1…** labels.
 2. **Subtasks** `…/subtasks/<id>_Subtasks.md` — the specification (design decisions, data model, API contract, files). Warn but continue if missing.

@@ -15,7 +15,7 @@ your-project/
     ├── CONTEXT.md                ← always-loaded project summary (generated)
     ├── board/epics/EP-001/stories/EVYA-1042/   ← UserStory · TechBrainstorm · DevSummary · CodeReview · TestPlan · ReleaseNotes · BuildReport · subtasks/
     ├── docs/                     ← core docs · rules/ · digests/ · architecture/ · directories/ · versions/
-    ├── knowledge/                ← modules/<m>/ (nine documents each; shared/ for cross-module code) · epics/ · design/ · qa/ · data-model · api-contracts · decisions
+    ├── knowledge/                ← modules/<m>/ (nine documents each; shared/ for cross-module code) · epics/ · design/<id>/ (contract, mockups, `inputs/` for your documents) · inputs/<slug>/ (a requirement with no design yet) · qa/ · data-model · api-contracts · decisions
     ├── memory/                   ← modules-registry.md · release-notes.json
     ├── qa/                       ← QA_TestPlan.xlsx · environments.json · ledger.json · defects/ · runs/
     ├── releases/                 ← Release_v1.2.0_2026-05-21.md / .pdf
