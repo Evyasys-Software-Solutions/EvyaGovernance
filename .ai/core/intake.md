@@ -22,6 +22,8 @@ Signals beyond the words: an existing story ID or `_UserStory.md` (Build or Qa, 
 - **Genuinely ambiguous** (could be Tweak or New; could be a question or a request): ask **one** question with the options, the recommended one first. Never guess between a path that writes and one that does not.
 - A request that spans kinds ("explain it, then fix it") runs in order — Ask first, then the writing path — each through its own gates.
 
+**Modules are never part of the question.** Whatever the kind, the module is resolved from the files and the words (`kb-standard.js resolve`); the person is not asked for a name, a code or a parameter. See Build Phase 0.
+
 ## 3. Hand over
 
 Run the chosen command exactly as typed (`.ai/core/agent-roster.md`; `skills/evyasys-router/SKILL.md` step 4): its questions, gates, hook and confirmations. Nothing is skipped because the request arrived as plain words. Specialists are spawned only for the steps the path contains — an Ask spawns none, a Tweak spawns the quick-plan trio and Build's, never Design's.

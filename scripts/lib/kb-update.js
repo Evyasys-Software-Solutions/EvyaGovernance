@@ -86,7 +86,14 @@ function scopeToDelivered(repoRoot, collected, deliver, blocked) {
 
 function prepare({ cfg, collected }) {
   const badNames = collected.newModules.filter(m => !m || typeof m.name !== 'string' || !MODULE_NAME_RE.test(m.name));
-  const modules  = collected.newModules.filter(m => !badNames.includes(m)).map(m => ({ ...m }));
+  const taken    = new Set(standard.takenCodes(cfg.repoRoot));
+  // The agent never has to invent a code: a missing, placeholder or already-used one is replaced by a free one.
+  const modules  = collected.newModules.filter(m => !badNames.includes(m)).map(m => {
+    const wanted = String(m.code || '').toUpperCase();
+    const code   = m.name === standard.SHARED_MODULE ? '—' : (/^[A-Z0-9]{2,6}$/.test(wanted) && !taken.has(wanted) ? wanted : standard.suggestCode(taken, m.name));
+    taken.add(code);
+    return { ...m, code };
+  });
   const prepared = docsPipeline.prepare({ cfg, collected: { manifest: { modules }, docs: collected.docs } });
   for (const { module: name, missing } of incompleteNewModules(cfg, prepared.plan)) {
     prepared.plan = prepared.plan.filter(d => moduleOf(d.rel) !== name);
@@ -111,8 +118,21 @@ function storyInput(repoRoot, story, collected) {
   return { affected: modules.map(m => m.name.toLowerCase()), updated, unchanged: reasoned, unmatched: unmatched.length, anyDocs: updated.length > 0 };
 }
 
+/** After the documents are written: widen each touched module's `sources` so the next change finds it. Returns the repo-relative files changed. */
+function syncSources(repoRoot, deliver) {
+  const changed = [];
+  for (const { story } of deliver) {
+    const files = changedFiles(story).map(f => f.path);
+    for (const m of standard.affected(repoRoot, files).modules.filter(x => x.exists)) {
+      const rel = standard.syncSources(repoRoot, m.name, m.files);
+      if (rel) changed.push(`${EVYASYS}/${rel}`);
+    }
+  }
+  return [...new Set(changed)];
+}
+
 function paths(repoRoot, result) {
   return [...result.written, ...result.generated].map(rel => `${EVYASYS}/${rel}`).filter(rel => fs.existsSync(path.join(repoRoot, rel)));
 }
 
-module.exports = { collect, prepare, persist, scopeToDelivered, storyInput, paths, moduleOf };
+module.exports = { collect, prepare, persist, scopeToDelivered, syncSources, storyInput, paths, moduleOf };

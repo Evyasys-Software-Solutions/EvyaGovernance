@@ -100,6 +100,8 @@ For large systems, the most useful thing is knowing where an answer lives. Every
 
 Code that belongs to no single module (shared validators, helpers, base components) goes in the same set under `shared/`.
 
+**You never name the module.** Evyasys works out which module a change belongs to from the files it touches and the words of your story, creates a new one (with a name and a free code) when nothing fits, and keeps each module's code locations up to date. It asks only when two modules are a genuine tie — and then offers its best guess first.
+
 Each file starts with a small header saying which module and code it describes, and each section opens with the question it answers. So a person can read it, and chat or an agent can pull out just the part they need.
 
 You never edit these by hand. `/evyasys:Docs` creates them the first time (and rebuilds any module that's missing a document or still in an old shape, keeping every fact). After that, **Build updates only the documents a change affects**, in the same pull request as the code.

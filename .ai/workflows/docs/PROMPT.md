@@ -513,7 +513,7 @@ Every module gets the **same nine documents**, so anyone — a person, a chat us
 
 `<module>.md` overview · `fields.md` · `validations.md` · `calculations.md` · `business-rules.md` · `linked-modules.md` · `history.md` · `how-to-use.md` · `reuse.md`
 
-1. **Detect the modules** (controllers by resource, services by domain, route groups, view folders, schema prefixes) and confirm the list with the user unless `--modules` named them.
+1. **Detect the modules** (controllers by resource, services by domain, route groups, view folders, schema prefixes) and decide the list yourself; show it in the preview, where the user can veto or rename — never ask for module names up front. `--modules` with no name means all of them; a name only narrows the run.
    Code that belongs to no single module — shared validators, formula helpers, base classes, common components — goes into the reserved module **`shared`**, with the same nine documents.
 2. **Audit what exists:** `node "$EVYA_AI/../scripts/lib/kb-standard.js" audit` prints every module that is missing a document or has one the linter would refuse. Those modules are **regenerated to the standard**.
    Restructuring rule: read the old document first and **carry every fact into the document where it now belongs** (an old "Validations" section becomes `validations.md`, its frontend and backend halves split apart). Nothing the code still supports is dropped. The hook flags a hub that gets shorter because its content moved — say so in the preview.

@@ -25,10 +25,14 @@
  *   lintStandard(info, meta, body, errors, warnings)   — called by docs-model.lintDoc for `knowledge/modules/**`
  *   audit(repoRoot)                        → [{ module, missing, invalid, legacy }]  (what is not yet to standard)
  *   affected(repoRoot, files)              → { modules: [{ name, exists, files }], unmatched: [file] }
+ *   resolve(repoRoot, { files, text })     → which module(s) this work belongs to, decided without asking whenever the evidence allows
+ *   suggestCode(taken, name)               → a unique module code
+ *   syncSources(repoRoot, module, files)   → widens the overview's `sources` globs to cover the changed folders; returns the changed path or null
  *
  * CLI:
  *   node kb-standard.js audit                       prints the modules that are not to standard
  *   node kb-standard.js affected --files a,b        prints the modules a change touches
+ *   node kb-standard.js resolve --files a,b [--text "story title and goal"]   prints the decision: modules, or an ambiguity, or a proposal for a new module
  */
 const fs   = require('fs');
 const path = require('path');
@@ -160,17 +164,118 @@ function affected(repoRoot, files) {
   return { modules: [...hits.values()], unmatched };
 }
 
+// ── Decide the module without asking ────────────────────────────────────────
+
+const GENERIC_DIRS = new Set(['src', 'app', 'apps', 'lib', 'libs', 'modules', 'module', 'features', 'feature', 'controllers', 'services', 'models', 'views', 'components', 'pages', 'api', 'web', 'server', 'client', 'public', 'domain', 'handlers', 'routes', 'packages']);
+const SHARED_DIRS  = new Set(['utils', 'util', 'helpers', 'helper', 'common', 'shared', 'core', 'base', 'infrastructure', 'platform', 'framework']);
+const STOP_WORDS   = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'when', 'user', 'users', 'story', 'add', 'allow', 'show', 'make']);
+const CLOSE_RATIO  = 2;
+
+function words(text) {
+  return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP_WORDS.has(w));
+}
+
+function slug(text) {
+  return String(text || '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+function suggestCode(taken, name) {
+  const used = new Set([...taken].map(c => String(c).toUpperCase()));
+  const parts = slug(name).split('-').filter(Boolean);
+  const letters = parts.join('').toUpperCase();
+  const tries = [parts.map(p => p[0]).join('').toUpperCase().slice(0, 3), letters.slice(0, 2), letters.slice(0, 3), letters.slice(0, 4)].filter(c => c.length >= 2);
+  const free = tries.find(c => !used.has(c));
+  if (free) return free;
+  for (let n = 2; n < 100; n++) { const c = `${letters.slice(0, 2)}${n}`; if (!used.has(c)) return c; }
+  return `M${Date.now() % 10000}`;
+}
+
+function takenCodes(repoRoot) {
+  const file = path.join(repoRoot, ...REGISTRY);
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(l => /^\|\s*[A-Za-z]/.test(l) && !/^\|\s*Module\s*\|/i.test(l)).map(l => l.split('|')[2].trim()).filter(c => c && c !== '—');
+}
+
+function proposeModule(repoRoot, files, text) {
+  const dirs = files.map(f => String(f).replace(/\\/g, '/').split('/').slice(0, -1)).filter(d => d.length > 0);
+  const named = dirs.map(d => [...d].reverse().find(seg => !GENERIC_DIRS.has(seg.toLowerCase()))).filter(Boolean);
+  const best = [...new Set(named)].sort((a, b) => named.filter(n => n === b).length - named.filter(n => n === a).length)[0];
+  const name = best && !SHARED_DIRS.has(best.toLowerCase()) ? slug(best) : (best ? SHARED_MODULE : (slug(words(text).slice(0, 2).join('-')) || SHARED_MODULE));
+  if (name === SHARED_MODULE) return { name, code: '—', entityPrefix: '—', route: '—', status: 'LIVE', summary: 'Code shared by several modules', reason: 'the files sit in a shared or generic folder' };
+  const pascal = name.split('-').map(p => p[0].toUpperCase() + p.slice(1)).join('');
+  return { name, code: suggestCode(takenCodes(repoRoot), name), entityPrefix: pascal, route: `/${name}`, status: 'LIVE', summary: '', reason: best ? `the changed files live in "${best}"` : 'taken from the story text' };
+}
+
+/**
+ * Decide which module(s) a piece of work belongs to, so nobody has to say. Evidence, strongest first: the files (declared `sources`,
+ * a module-named folder, the registry prefix), then the words of the story / epic / design title against module names and summaries.
+ *   decided   — one or more modules found from the files, or one clear text winner: use them, record the reason as an assumption
+ *   ambiguous — no file evidence and two text candidates within a factor of 2: the ONE case worth a question (recommended = the top one)
+ *   proposal  — nothing matched: a new module (or `shared`) is proposed from the folder the files live in, with a unique code
+ */
+function resolve(repoRoot, { files = [], text = '' } = {}) {
+  const { modules: byFiles, unmatched } = affected(repoRoot, files);
+  const known = new Map(moduleFolders(repoRoot).map(n => [n.toLowerCase(), n]));
+  registryRows(repoRoot).forEach(r => { if (!known.has(r.name.toLowerCase())) known.set(r.name.toLowerCase(), r.name); });
+
+  const scores = new Map();
+  const add = (name, points, why) => { const e = scores.get(name) || { name, score: 0, why: [] }; e.score += points; e.why.push(why); scores.set(name, e); };
+  byFiles.forEach(m => add(m.name, 10 + m.files.length, `${m.files.length} changed file(s) belong to it`));
+
+  const tokens = new Set(words(text));
+  for (const name of known.values()) {
+    if (name === SHARED_MODULE) continue;
+    const parts = slug(name).split('-');
+    if (parts.every(p => tokens.has(p))) add(name, 3, 'its name appears in the request');
+    const hub = path.join(modulesRoot(repoRoot), name, `${name}.md`);
+    const summary = fs.existsSync(hub) ? String(require('./docs-model').parseFrontmatter(fs.readFileSync(hub, 'utf8')).meta.summary || '') : '';
+    const overlap = words(summary).filter(w => w.length > 4 && tokens.has(w)).length;
+    if (overlap >= 2) add(name, overlap, `its description matches the request (${overlap} terms)`);
+  }
+
+  const ranked = [...scores.values()].sort((a, b) => b.score - a.score);
+  const fileEvidence = byFiles.length > 0;
+  if (ranked.length === 0) return { decided: [], ambiguous: false, candidates: [], proposal: proposeModule(repoRoot, unmatched.length > 0 ? unmatched : files, text), unmatched };
+  if (fileEvidence) return { decided: byFiles.map(m => ({ name: m.name, exists: m.exists, why: scores.get(m.name).why.join('; ') })), ambiguous: false, candidates: [], proposal: unmatched.length > 0 ? proposeModule(repoRoot, unmatched, text) : null, unmatched };
+  const [first, second] = ranked;
+  if (!second || first.score >= second.score * CLOSE_RATIO) return { decided: [{ name: first.name, exists: known.has(first.name.toLowerCase()), why: first.why.join('; ') }], ambiguous: false, candidates: [], proposal: null, unmatched };
+  return { decided: [], ambiguous: true, candidates: ranked.slice(0, 3).map(c => ({ name: c.name, why: c.why.join('; ') })), recommended: first.name, proposal: null, unmatched };
+}
+
+const SOURCES_LINE = /^(sources:[ \t]*)(.*)$/m;
+
+/** Keep the overview's `sources` globs true: add the folder of every changed (non-test) file that no glob covers yet. */
+function syncSources(repoRoot, moduleName, files) {
+  const file = path.join(modulesRoot(repoRoot), moduleName, `${moduleName}.md`);
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, 'utf8');
+  const front = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!front || !SOURCES_LINE.test(front[1])) return null;
+  const { globToRegExp } = require('./docs-model');
+  const current = front[1].match(SOURCES_LINE)[2].split(',').map(s => s.trim()).filter(Boolean);
+  const covered = current.map(globToRegExp);
+  const add = [...new Set(files.map(f => String(f).replace(/\\/g, '/')).filter(f => !NOT_DOCUMENTED.test(f) && f.includes('/') && !covered.some(re => re.test(f))).map(f => `${f.split('/').slice(0, -1).join('/')}/**`))];
+  if (add.length === 0) return null;
+  const merged = [...current, ...add].join(', ');
+  fs.writeFileSync(file, text.replace(front[1], front[1].replace(SOURCES_LINE, `$1${merged}`)), 'utf8');
+  return `${MODULES_DIR.slice(1).join('/')}/${moduleName}/${moduleName}.md`;
+}
+
 if (require.main === module) {
   const repoRoot = require('./config').resolveRepoRoot();
   const [command, flag, value] = process.argv.slice(2);
   if (command === 'audit') {
     process.stdout.write(`${JSON.stringify(audit(repoRoot), null, 2)}\n`);
+  } else if (command === 'resolve' && flag === '--files') {
+    const args = process.argv.slice(3);
+    const get = name => { const i = args.indexOf(name); return i === -1 ? '' : (args[i + 1] || ''); };
+    process.stdout.write(`${JSON.stringify(resolve(repoRoot, { files: get('--files').split(',').map(s => s.trim()).filter(Boolean), text: get('--text') }), null, 2)}\n`);
   } else if (command === 'affected' && flag === '--files' && value) {
     process.stdout.write(`${JSON.stringify(affected(repoRoot, value.split(',').map(s => s.trim()).filter(Boolean)), null, 2)}\n`);
   } else {
-    process.stderr.write('Usage: node kb-standard.js audit | affected --files a,b\n');
+    process.stderr.write('Usage: node kb-standard.js audit | affected --files a,b | resolve --files a,b [--text "…"]\n');
     process.exit(1);
   }
 }
 
-module.exports = { STANDARD_DOCS, SHARED_MODULE, docTypeOf, lintStandard, audit, affected };
+module.exports = { STANDARD_DOCS, SHARED_MODULE, docTypeOf, lintStandard, audit, affected, resolve, suggestCode, takenCodes, syncSources };

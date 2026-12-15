@@ -25,7 +25,7 @@ For each line decide: *answered* (cite where: story, contract, knowledge base, c
 
 | Area | What to settle |
 |---|---|
-| Module & placement | which module owns the change; new module or existing; what belongs in `shared`; the files and layers it touches |
+| Module & placement | **decided by `kb-standard.js resolve`, never asked** unless it reports `ambiguous` (one question, recommended first); what belongs in `shared`; the files and layers it touches |
 | Reuse & extension | the existing component / method / function to reuse (`reuse.md`); the extension point to use; anything that must be made generic because a second module will need it |
 | Data | new or changed tables, columns, indexes; migration, backfill and rollback; effect on existing rows and reports |
 | API & contracts | new or changed endpoints, request / response shapes, versioning, effect on other consumers (`linked-modules.md`) |
@@ -35,7 +35,7 @@ For each line decide: *answered* (cite where: story, contract, knowledge base, c
 | Performance & volume | expected size, pagination, N+1, caching, background work |
 | Compatibility & rollout | feature flag, configuration keys, ordering with other services, deployment steps |
 | Tests | the unit / integration / e2e layers this change reaches (only those are written), fixtures to reuse, whether the runner exists |
-| Documentation | which module documents will change (`kb-standard.js affected`) — stated, not asked, unless a module is new and needs a code and a name |
+| Documentation | which module documents will change (`kb-standard.js affected`) — stated, not asked, never asks for a module name or code — they are resolved or proposed automatically |
 
 ## Then ask only genuine ambiguities
 

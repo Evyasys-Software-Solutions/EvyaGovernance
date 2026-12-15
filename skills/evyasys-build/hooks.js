@@ -105,7 +105,7 @@ module.exports = async function (ctx) {
   if (hasNotify) await notify.ensureCredentials(cfg);
   const knowledge = kb.plan.length > 0 ? persistKnowledge({ cfg, prepared: kb, today: new Date().toISOString().slice(0, 10) }) : null;
   if (knowledge && knowledge.error) ctx.send(`⚠️  Module knowledge could not be written: ${knowledge.error}`);
-  const kbPaths = knowledge && knowledge.result ? kbUpdate.paths(cfg.repoRoot, knowledge.result) : [];
+  const kbPaths = knowledge && knowledge.result ? [...kbUpdate.paths(cfg.repoRoot, knowledge.result), ...kbUpdate.syncSources(cfg.repoRoot, deliver)] : [];
   const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths });
 
   // 5. Context + status report

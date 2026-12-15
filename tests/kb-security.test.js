@@ -340,3 +340,46 @@ test('affected: configuration, manifests and root-level files never ask for modu
   assert.deepEqual(modules, []);
   assert.deepEqual(unmatched, ['src/util/dates.js']);
 });
+
+test('resolve: the module is decided from files, then words; a new module is proposed with a free code; only a tie is a question', () => {
+  const root = tmp();
+  seedModule(root, 'billing');
+  seedModule(root, 'invoices');
+  write(root, '.evyasys/memory/modules-registry.md', '| Module | Code | Entity / Prefix | Route | Status |\n|---|---|---|---|---|\n| billing | BI | TnxBill | /billing | LIVE |\n| invoices | IN | TnxInv | /invoices | LIVE |\n');
+
+  const byFiles = standard.resolve(root, { files: ['src/web/billing/fee.js'], text: 'something else entirely' });
+  assert.deepEqual(byFiles.decided.map(d => d.name), ['billing']);
+  assert.equal(byFiles.ambiguous, false);
+
+  assert.deepEqual(standard.resolve(root, { files: [], text: 'Add a late fee to the billing screen' }).decided.map(d => d.name), ['billing']);
+
+  const tie = standard.resolve(root, { files: [], text: 'billing and invoices export' });
+  assert.equal(tie.ambiguous, true);
+  assert.equal(tie.candidates.length, 2);
+
+  const fresh = standard.resolve(root, { files: ['src/web/vendor-onboarding/form.js', 'src/web/vendor-onboarding/api.js'], text: '' });
+  assert.deepEqual(fresh.decided, []);
+  assert.equal(fresh.proposal.name, 'vendor-onboarding');
+  assert.match(fresh.proposal.code, /^[A-Z0-9]{2,6}$/);
+  assert.ok(!['BI', 'IN'].includes(fresh.proposal.code));
+
+  assert.equal(standard.resolve(root, { files: ['src/utils/dates.js'], text: '' }).proposal.name, 'shared');
+  assert.equal(standard.suggestCode(['VO'], 'vendor-onboarding'), 'VE');
+});
+
+test('maintenance: codes are filled in or replaced when missing or taken, and sources follow the code as it grows', () => {
+  const root = tmp();
+  seedModule(root, 'billing');
+  write(root, '.evyasys/memory/modules-registry.md', '| Module | Code | Entity / Prefix | Route | Status |\n|---|---|---|---|---|\n| billing | BI | TnxBill | /billing | LIVE |\n');
+  const all = [['knowledge/modules/vendor/vendor.md', hub('vendor')], ...Object.entries(moduleSet('vendor'))].map(([r, t]) => doc(r, t)).join('\n');
+  const prepared = kbUpdate.prepare({ cfg: { repoRoot: root }, collected: kbUpdate.collect(all, [{ storyId: 'S-1', kb: { newModules: [{ name: 'vendor', code: 'BI', entityPrefix: 'Vendor', route: '/vendor', status: 'LIVE', summary: 'Vendors' }] } }]) });
+  assert.notEqual(prepared.modules[0].code, 'BI', 'a code already in the registry is replaced');
+  assert.match(prepared.modules[0].code, /^[A-Z0-9]{2,6}$/);
+
+  const rel = standard.syncSources(root, 'billing', ['src/billing/a.js', 'src/payments/fee.js', 'tests/x.test.js']);
+  assert.equal(rel, 'knowledge/modules/billing/billing.md');
+  const sources = require('../scripts/lib/docs-model').parseFrontmatter(fs.readFileSync(path.join(root, '.evyasys', rel), 'utf8')).meta.sources;
+  assert.equal(sources, 'src/billing/**, src/payments/**');
+  assert.equal(standard.syncSources(root, 'billing', ['src/payments/other.js']), null, 'already covered → nothing to write');
+  assert.equal(kbUpdate.syncSources(root, [{ story: { filesChanged: [{ path: 'src/billing/b.js', status: 'added' }] } }]).length, 0);
+});
