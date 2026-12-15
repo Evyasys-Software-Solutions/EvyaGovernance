@@ -201,9 +201,10 @@ function assessAll(cfg, deliver, reviews = {}) {
 async function finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths = [] }) {
   const map     = adoMap.snapshot(cfg.repoRoot);
   const results = [];
-  for (const entry of deliver) {
+  for (const [index, entry] of deliver.entries()) {
     try {
-      results.push(await finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels, kbPaths }));
+      // The knowledge files ride in the first delivered story's commit only; the others would commit nothing of theirs twice.
+      results.push(await finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels, kbPaths: index === 0 ? kbPaths : [] }));
     } catch (err) {
       const { story, result } = entry;
       results.push({ storyId: story.storyId, epicId: story.epicId, title: story.title, verdict: result.verdict, errors: { pipeline: err.message } });

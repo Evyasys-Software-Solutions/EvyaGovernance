@@ -6,7 +6,7 @@ with exactly these file names. **Code that belongs to no single module** (a shar
 
 ## Rules for every document
 
-- **Frontmatter is required** (the linter checks it): `module` (the folder), `doc` (the type below), `updated` (YYYY-MM-DD), `sources` (comma-separated globs of the code it describes — this is how a later change finds the documents it must update).
+- **Frontmatter is required** (the linter checks it): `module` (the folder), `doc` (the type below), `updated` (YYYY-MM-DD), `sources` (comma-separated globs of the code it describes — the overview's list is the one a later change is matched against, so keep it the union of all nine documents' globs).
 - **RAG-ready.** Each `##` section opens with the question it answers, is complete on its own and names its subject in full ("The invoice total is …", never "it is …"). Prefer tables over prose; one fact once.
 - **Plain language first**, real names second. A reader who has never seen the code must be able to follow; the `Where` column and the overview's code map give the `path:line`.
 - **Frontend and backend both.** Validations, calculations and business rules each have a `Frontend` and a `Backend` section, even when they agree — say so ("Same as backend; checked again on submit"). Where they differ, say which one wins. A module with no frontend writes `Not applicable — <reason>`; the section is never omitted.

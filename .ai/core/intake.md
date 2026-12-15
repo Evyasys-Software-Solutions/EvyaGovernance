@@ -7,7 +7,7 @@ Used by the router (`evyasys-router`) whenever someone describes work in plain w
 | Kind | It sounds like | Path | Agents | Writes anything? |
 |---|---|---|---|---|
 | **Ask** | "how does X work", "where is Y validated", "what happens when Z", "what fields does the invoice have" | Answer from the module knowledge base (`.evyasys/knowledge/modules/<module>/`, the document that fits the question), then the code if the docs are silent. Cite the file. If the answer was missing or wrong in the docs, say so and offer `/evyasys:Docs --modules <name>`. | none — no specialist, no command | no |
-| **Tweak** | a small, clear change to something that exists: a label, a limit, a rule, one field, a bug with a known cause | `Plan --quick` (one story, one batch of questions, one review) → `Build` | plan-scout · plan-architect · plan-reviewer, then Build's | board + code |
+| **Tweak** | a small, clear change to something that exists: a label, a limit, a rule, one field, a bug with a known cause | `Plan --quick` (one story, one batch of questions, one review) → `Build` | plan-scout · plan-architect · task-writer · plan-reviewer, then Build's | board + code |
 | **Change** | a defined change to existing behaviour with several parts: a story ID, a ticket, "add X to the Y screen" | `Plan` (or the existing story) → `Build` | per command | board + code |
 | **New** | a new feature, screen, module or workflow; "we need …"; a requirement or document | `Design` (when there is UI or workflow impact) → `Plan` → `Build` | per command | local files, then board, then code |
 | **Discover** | an idea or a problem still being shaped: "we are thinking about …", "what would it take to …", "explore", an unclear scope | `Design` only, until the person says it is ready — then offer the split (step 4) | app-mapper · workflow-designer · ui-designer · design-reviewer | local files only |
@@ -18,7 +18,7 @@ Signals beyond the words: an existing story ID or `_UserStory.md` (Build or Qa, 
 
 - **Ask**: no confirmation — just answer. End with one line offering to turn it into work if the answer suggests a gap.
 - **Everything else**: say it back in one line and name the agents, then continue unless the person corrects it:
-  `I read this as a **Change** to the invoice approval screen. Plan: Plan (scout → architect → reviewer) then Build (reference scout → build → spec · quality · security review → checks → module docs → PR). Right? (go · or tell me what it is)`
+  `I read this as a **Change** to the invoice approval screen. Plan: Plan (scout → architect → reviewer) then Build (reference scout → build → spec · quality · security review → checks → PR reviewer → module docs → PR). Right? (go · or tell me what it is)`
 - **Genuinely ambiguous** (could be Tweak or New; could be a question or a request): ask **one** question with the options, the recommended one first. Never guess between a path that writes and one that does not.
 - A request that spans kinds ("explain it, then fix it") runs in order — Ask first, then the writing path — each through its own gates.
 
@@ -29,7 +29,7 @@ Run the chosen command exactly as typed (`.ai/core/agent-roster.md`; `skills/evy
 ## 4. From discovery to the board — offer the split
 
 When Design reports **ready** (computed, never declared): offer, in one message,
-`The design <id> is ready. Split it into epics, stories and tasks and publish them to <board>? (yes → /evyasys:Plan from <id> · not yet → it stays local)`.
+`The design <id> is ready. Split it into epics, stories and tasks and publish them to <board>? (yes → /evyasys:Plan <id> · not yet → it stays local)`.
 Plan then divides it into epics, stories and tasks, and **asks before anything reaches the board** (its own confirmation, through the hook) — the board is never updated from an unconfirmed design. The same offer follows any requirement Plan finishes locally.
 
 ## 5. Close the loop

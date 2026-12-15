@@ -94,7 +94,7 @@ module.exports = async function (ctx) {
   if (wantsCommit && !commitEnabled) ctx.send('ℹ️  No commit will be made: git commit / switch is switched off for this project (/evyasys:Setup → Git).');
   deliver.forEach(entry => { entry.securityReview = parsed.securityReviews[entry.story.storyId] || null; });
   if (prMode) assessAll(cfg, deliver, parsed.reviews);
-  const kb = kbUpdate.prepare({ cfg, collected: parsed.kb });
+  const kb = kbUpdate.prepare({ cfg, collected: kbUpdate.scopeToDelivered(cfg.repoRoot, parsed.kb, deliver, blocked) });
   if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, labels, kb })))) {
     ctx.send('Cancelled — nothing was delivered or notified. Your working-tree changes are intact.');
     return;
@@ -105,7 +105,7 @@ module.exports = async function (ctx) {
   if (hasNotify) await notify.ensureCredentials(cfg);
   const knowledge = kb.plan.length > 0 ? persistKnowledge({ cfg, prepared: kb, today: new Date().toISOString().slice(0, 10) }) : null;
   if (knowledge && knowledge.error) ctx.send(`⚠️  Module knowledge could not be written: ${knowledge.error}`);
-  const kbPaths = knowledge && knowledge.result ? kbUpdate.paths(knowledge.result) : [];
+  const kbPaths = knowledge && knowledge.result ? kbUpdate.paths(cfg.repoRoot, knowledge.result) : [];
   const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths });
 
   // 5. Context + status report

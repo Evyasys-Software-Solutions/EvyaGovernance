@@ -148,9 +148,10 @@ function affected(repoRoot, files) {
     if (NOT_DOCUMENTED.test(file)) continue;
     const segments = file.toLowerCase().split('/');
     const base     = segments[segments.length - 1];
+    const original = file.split('/').pop();
     const byGlob   = globs.find(g => g.regs.some(re => re.test(file)));
     const byFolder = [...known.keys()].find(k => k !== SHARED_MODULE && segments.slice(0, -1).includes(k));
-    const byPrefix = prefixes.find(p => base.startsWith(p.prefix));
+    const byPrefix = prefixes.find(p => base.startsWith(p.prefix) && /^(?:[A-Z0-9_.-]|$)/.test(original.slice(p.prefix.length)));
     const key      = (byGlob && byGlob.key) || byFolder || (byPrefix && byPrefix.key);
     if (!key) { unmatched.push(file); continue; }
     if (!hits.has(key)) hits.set(key, { name: known.get(key).name, exists: known.get(key).exists, files: [] });

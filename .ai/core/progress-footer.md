@@ -32,6 +32,6 @@ Rename nothing: the names are keys for the history. A phase you skip is simply n
 ## Example
 
 ```
-▸ /evyasys:Build · phase 6 of 11: Review · elapsed 11m · working: spec-reviewer (opus, 1m), quality-reviewer (opus, 1m), security-reviewer (opus, 1m)
+▸ /evyasys:Build · phase 6 of 11: Review · elapsed 11m · working: quality-reviewer (opus, 1m)
   ~14m remaining (from earlier runs) + your review at 2 gates · done ≈ 15:42 · next: Verify — affected checks, then Gate 3
 ```

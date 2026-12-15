@@ -100,7 +100,7 @@ test('kb-update: only module knowledge is accepted, a new module must arrive com
   const readme = fs.readFileSync(path.join(root, '.evyasys/knowledge/modules/README.md'), 'utf8');
   assert.match(readme, /\[fresh\]\(\.\/fresh\/fresh\.md\) \|.*\[validations\]\(\.\/fresh\/validations\.md\)/);
   assert.match(fs.readFileSync(path.join(root, '.evyasys/knowledge/index.md'), 'utf8'), /fresh\/validations\.md/);
-  assert.ok(kbUpdate.paths(result).includes('.evyasys/knowledge/modules/fresh/fresh.md'));
+  assert.ok(kbUpdate.paths(root, result).includes('.evyasys/knowledge/modules/fresh/fresh.md'));
 });
 
 const baseInput = (extra = {}) => ({
@@ -267,4 +267,68 @@ test('hook: a story with no security review, or with an open high finding, is bl
   const fixed = await runHook(root, output({ kb: reason, security: { rounds: 2, findings: [{ severity: 'high', text: 'order id is not scoped to the user', file: 'src/login/auth.js', line: 1, status: 'fixed' }] } }));
   assert.equal(fixed.prompts.length, 1);
   assert.match(fixed.prompts[0], /security Clear — 1 fixed in 2 round\(s\), 0 open/);
+});
+
+test('security: a finding is never dropped for a missing field; low findings hold nothing back; the scan has a command line', () => {
+  const odd = security.normaliseSecurity({ findings: [{ severity: 'critical', description: 'SQL injection in search' }, { severity: 'high' }] });
+  assert.equal(odd.decision, 'Blocked');
+  assert.equal(odd.open.length, 2);
+  assert.match(odd.open[0].text, /SQL injection/);
+
+  const gate = review => evaluateStory(baseInput({ security: { review, scan: [] } }));
+  assert.equal(gate(security.normaliseSecurity({ findings: [{ severity: 'low', text: 'add a header' }] })).verdict, 'SUCCESS');
+  assert.equal(gate(security.normaliseSecurity({ findings: [{ severity: 'medium', text: 'weak header' }] })).verdict, 'PARTIAL');
+
+  const root = tmp();
+  write(root, 'src/a.js', 'el.innerHTML = x;\n');
+  const cli = (...args) => require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'lib', 'build-security.js'), ...args], { encoding: 'utf8', env: { ...process.env, EVYASYS_REPO_ROOT: root } });
+  const hit = cli('scan', '--files', 'src/a.js');
+  assert.equal(hit.status, 2);
+  assert.match(hit.stdout, /raw-html/);
+  assert.equal(cli('scan', '--files', 'README.md').status, 0);
+  assert.equal(cli('scan').status, 1);
+});
+
+test('review fixes: no regex blow-up, no fail-open on a long or malformed review, no prefix false matches, no spaces in module names', () => {
+  const root = tmp();
+  write(root, 'src/big.js', `${'select x from y '.repeat(2000)}\n`);
+  const started = Date.now();
+  assert.deepEqual(security.scanFiles(root, ['src/big.js']), []);
+  assert.ok(Date.now() - started < 1000, 'a very long line is skipped, not scanned');
+  assert.equal(security.scanText('const q = "select a from b where id = " + id;', 'a.js').length, 1);
+
+  const flood = [...Array(45)].map(() => ({ severity: 'low', text: 'hardening' })).concat([{ severity: 'critical', text: 'auth bypass' }]);
+  assert.equal(security.normaliseSecurity({ findings: flood }).decision, 'Blocked', 'the critical finding survives the cap');
+  assert.equal(security.normaliseSecurity({ findings: 'none' }).decision, 'Blocked');
+  assert.equal(security.normaliseSecurity({ findings: ['junk'] }).decision, 'Blocked');
+  assert.equal(security.normaliseSecurity({}).decision, 'Clear');
+
+  assert.deepEqual(security.scanText('verify = False', 'a.py'), []);
+  assert.equal(security.scanText('requests.get(url, verify=False)', 'a.py')[0].rule, 'tls-disabled');
+  assert.equal(security.scanText('const ok = /a/.exec(a + b);', 'a.js').length, 0);
+  assert.equal(security.scanText('agent = { rejectUnauthorized: false } // EXAMPLE', 'a.js').length, 1, 'EXAMPLE does not silence a rule');
+  assert.equal(security.scanText('agent = { rejectUnauthorized: false } // evyasys:allow-security local test proxy', 'a.js').length, 0);
+
+  const repo = tmp();
+  seedModule(repo, 'purchasing');
+  write(repo, '.evyasys/memory/modules-registry.md', '| Module | Code | Entity / Prefix | Route | Status |\n|---|---|---|---|---|\n| purchasing | PO | PO | /po | LIVE |\n');
+  const { modules, unmatched } = standard.affected(repo, ['src/policy.ts', 'src/POInvoice.cs']);
+  assert.deepEqual(modules.map(m => m.name), ['purchasing']);
+  assert.deepEqual(unmatched, ['src/policy.ts']);
+
+  const prepared = kbUpdate.prepare({ cfg: { repoRoot: repo }, collected: kbUpdate.collect('', [{ storyId: 'S-1', kb: { newModules: [{ name: 'Tenant Database', code: 'TD' }] } }]) });
+  assert.match(prepared.rejected.map(r => r.reasons.join()).join(), /no spaces/);
+  assert.deepEqual(prepared.modules, []);
+  assert.deepEqual(kbUpdate.collect('', [{ storyId: 'S-1', kb: { unchanged: ['constructor'] } }]).unchanged, {});
+});
+
+test('review fixes: documents of a module only a blocked story touched are not written', () => {
+  const root = tmp();
+  seedModule(root, 'login');
+  seedModule(root, 'billing');
+  const story = (id, file) => ({ story: { storyId: id, filesChanged: [{ path: file, status: 'added' }] } });
+  const collected = kbUpdate.collect([doc('knowledge/modules/login/fields.md', 'x'), doc('knowledge/modules/billing/fields.md', 'y')].join('\n'), []);
+  const scoped = kbUpdate.scopeToDelivered(root, collected, [story('S-1', 'src/login/a.js')], [story('S-2', 'src/billing/b.js')]);
+  assert.deepEqual(Object.keys(scoped.docs), ['knowledge/modules/login/fields.md']);
+  assert.deepEqual(kbUpdate.paths(root, { written: ['knowledge/modules/ghost/x.md'], generated: [] }), [], 'a path that is not on disk is never staged');
 });

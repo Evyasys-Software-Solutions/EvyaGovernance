@@ -120,14 +120,14 @@ function lintSecurity({ security, issue }) {
     issue(CRITICAL, 'security', 'no independent security review was recorded — run evyasys-security-reviewer on the final diff and emit its EVYASECURITY block');
   } else {
     review.blocking.forEach(f => issue(CRITICAL, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text} (fix it; this cannot be accepted)`));
-    review.open.filter(f => !review.blocking.includes(f)).forEach(f => issue(IMPORTANT, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text}`));
+    review.open.filter(f => f.severity === 'medium').forEach(f => issue(IMPORTANT, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text}`));
   }
   (scan || []).forEach(f => issue(f.severity === 'critical' ? CRITICAL : IMPORTANT, 'security', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}`));
 }
 
 function lintKnowledge({ knowledge, issue }) {
   if (!knowledge) return;
-  const handled = name => knowledge.updated.includes(name) || knowledge.unchanged[name] !== undefined;
+  const handled = name => knowledge.updated.includes(name) || Object.prototype.hasOwnProperty.call(knowledge.unchanged, name);
   knowledge.affected.filter(name => !handled(name)).forEach(name => issue(CRITICAL, 'knowledge',
     `module "${name}" is touched by this change but its knowledge documents were not updated — emit the EVYA_DOC blocks, or record in kb.unchanged why nothing changed (15+ characters)`));
   if (knowledge.unmatched > 0 && !knowledge.anyDocs && Object.keys(knowledge.unchanged).length === 0) {

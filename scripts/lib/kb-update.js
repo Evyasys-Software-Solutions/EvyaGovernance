@@ -15,7 +15,8 @@
  *   prepare({ cfg, collected })                      → { ok, plan, rejected, warnings, modules }   (nothing written)
  *   persist({ cfg, prepared, today })                → { written, unchanged, generated }
  *   storyInput(repoRoot, story, collected)           → the `knowledge` input of build-gate.evaluateStory
- *   paths(result)                                    → repo-relative paths written, for the commit
+ *   scopeToDelivered(repoRoot, collected, deliver, blocked) → the collected output without modules only a blocked story touched
+ *   paths(repoRoot, result)                          → repo-relative paths written that exist, for the commit
  */
 const fs   = require('fs');
 const path = require('path');
@@ -45,8 +46,9 @@ function collect(output, stories = []) {
   const newModules = stories.flatMap(s => (s.kb && Array.isArray(s.kb.newModules) ? s.kb.newModules : []));
   const unchanged  = {};
   for (const s of stories) {
-    for (const [name, reason] of Object.entries((s.kb && s.kb.unchanged) || {})) {
-      if (typeof reason === 'string') (unchanged[s.storyId] = unchanged[s.storyId] || {})[name.toLowerCase()] = reason;
+    const declared = s.kb && s.kb.unchanged && typeof s.kb.unchanged === 'object' && !Array.isArray(s.kb.unchanged) ? s.kb.unchanged : {};
+    for (const [name, reason] of Object.entries(declared)) {
+      if (typeof reason === 'string') (unchanged[s.storyId] = unchanged[s.storyId] || Object.create(null))[name.toLowerCase()] = reason;
     }
   }
   return { docs, newModules, unchanged, problems, unterminated };
@@ -68,13 +70,29 @@ function incompleteNewModules(cfg, plan) {
   return problems;
 }
 
+const MODULE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+/**
+ * Keep only the module knowledge that belongs to a story being delivered: documents of a module that only a BLOCKED story touched
+ * stay unwritten, so a blocked story never changes the knowledge base. `deliver` / `blocked` are the verifyAll entries.
+ */
+function scopeToDelivered(repoRoot, collected, deliver, blocked) {
+  const touched = list => new Set(list.flatMap(e => standard.affected(repoRoot, changedFiles(e.story).map(f => f.path)).modules.map(m => m.name.toLowerCase())));
+  const keep = touched(deliver);
+  const drop = [...touched(blocked)].filter(name => !keep.has(name));
+  const docs = Object.fromEntries(Object.entries(collected.docs).filter(([rel]) => !drop.includes(String(moduleOf(rel)).toLowerCase())));
+  return { ...collected, docs };
+}
+
 function prepare({ cfg, collected }) {
-  const modules  = collected.newModules.map(m => ({ ...m }));
+  const badNames = collected.newModules.filter(m => !m || typeof m.name !== 'string' || !MODULE_NAME_RE.test(m.name));
+  const modules  = collected.newModules.filter(m => !badNames.includes(m)).map(m => ({ ...m }));
   const prepared = docsPipeline.prepare({ cfg, collected: { manifest: { modules }, docs: collected.docs } });
   for (const { module: name, missing } of incompleteNewModules(cfg, prepared.plan)) {
     prepared.plan = prepared.plan.filter(d => moduleOf(d.rel) !== name);
     prepared.rejected.push({ rel: `knowledge/modules/${name}/`, reasons: [`a new module needs the whole standard set — missing: ${missing.join(', ')}`] });
   }
+  badNames.forEach(m => prepared.rejected.push({ rel: 'newModules', reasons: [`module name "${m && m.name}" is not usable — use letters, digits, "-" or "_" (no spaces), e.g. tenant-database`] }));
   collected.problems.forEach(p => prepared.rejected.push({ rel: 'output', reasons: [p] }));
   prepared.ok = prepared.plan.length > 0;
   return prepared;
@@ -93,8 +111,8 @@ function storyInput(repoRoot, story, collected) {
   return { affected: modules.map(m => m.name.toLowerCase()), updated, unchanged: reasoned, unmatched: unmatched.length, anyDocs: updated.length > 0 };
 }
 
-function paths(result) {
-  return [...result.written, ...result.generated].map(rel => `${EVYASYS}/${rel}`);
+function paths(repoRoot, result) {
+  return [...result.written, ...result.generated].map(rel => `${EVYASYS}/${rel}`).filter(rel => fs.existsSync(path.join(repoRoot, rel)));
 }
 
-module.exports = { collect, prepare, persist, storyInput, paths, moduleOf };
+module.exports = { collect, prepare, persist, scopeToDelivered, storyInput, paths, moduleOf };

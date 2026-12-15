@@ -10,12 +10,12 @@ the work, and return a short structured result. The hooks and libraries still co
 |---|---|---|
 | **Design** | `app-mapper` → questions (conductor) → `workflow-designer` → `ui-designer` ⇄ `design-reviewer` (loop, one person iterating) | haiku · opus · sonnet · opus |
 | **Plan** | `plan-scout` → `plan-architect` → `task-writer` (one per story, parallel) → `plan-reviewer` | haiku · opus · sonnet · opus |
-| **Build** | `reference-scout` → conductor implements → `test-author` (only with tests on) → `spec-reviewer` → `quality-reviewer` → `security-reviewer` (fix loop) → (checks run by `project-checks.js`) → `kb-writer` → `pr-reviewer` | haiku · — · sonnet · opus · opus · opus · sonnet · opus |
+| **Build** | `reference-scout` → conductor implements → `test-author` (only with tests on) → `spec-reviewer` → `quality-reviewer` → `security-reviewer` (fix loop) → (checks run by `project-checks.js`) → `pr-reviewer` (only with a pull request) → `kb-writer` | haiku · — · sonnet · opus · opus · opus · opus · sonnet |
 | **Qa** | `qa-designer` → `qa-runner` → `failure-analyst` | opus · sonnet · sonnet |
 | **Docs** | `docs-mapper` → `docs-writer` (one per document group, parallel) → `claim-checker` | haiku · sonnet · haiku |
 | Setup · Update · Repair · Diagnose | conductor only — they are short, deterministic and need no specialist | — |
 
-Build also keeps the module knowledge current: `kb-writer` runs once the code is final and writes only the module documents the change affects (the hook validates and writes them after the confirmation); `security-reviewer` always runs, also on the light path, and every critical or high finding is fixed before the story can be delivered.
+Build also keeps the module knowledge current: `kb-writer` runs last, once the code is final and writes only the module documents the change affects (the hook validates and writes them after the confirmation); `security-reviewer` always runs, also on the light path, and every critical or high finding is fixed before the story can be delivered.
 
 ## How to spawn
 
