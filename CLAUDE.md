@@ -518,8 +518,15 @@ decision, not drift. Anything not listed below is a defect.
 - **Design storage** — `.evyasys/knowledge/design/<id>/`, indexed with the rest of the knowledge base (`history/` archives are not index entries).
 - **Light path** (`scripts/lib/light-path.js`): at most 3 files / 60 changed lines and no data, access, money, secret, dependency or delivery file → Build skips the spec reviewer only. Unknown is never light.
 
+### Module knowledge and the security pass in Build (/evyasys:Build, /evyasys:Docs)
+- **Module knowledge standard** (`scripts/lib/kb-standard.js`): every module folder under `.evyasys/knowledge/modules/` holds the same nine documents (overview `<m>.md`, `fields`, `validations`, `calculations`, `business-rules`, `linked-modules`, `history`, `how-to-use`, `reuse`); `shared/` is a reserved module for code that belongs to no single module. `docs-model.lintDoc` enforces frontmatter (`module`, `doc`) and the **Frontend** / **Backend** sections; `docs-check.js` warns about gaps and `/evyasys:Docs --modules` regenerates a module that is not to standard.
+- **Build writes module knowledge** (`evyasys-kb-writer` → `kb-update.js`): after the code is final, only the documents the change affects, only under `knowledge/modules/**`, after the hook's confirmation (the same deviation as the other Build artefacts), and the files ride in the same commit or pull request. A new module must arrive with the whole set. The gate (`knowledge`) blocks a story whose touched module (found from the `sources` globs, a module-named folder or the registry's entity prefix) was neither updated nor given a written reason in `kb.unchanged`. This is the one place Build writes under `.evyasys/knowledge/modules/`; registry, module index and knowledge index are regenerated with them.
+- **Security reviewer in Build** (`evyasys-security-reviewer`, always — also on the light path): its `EVYASECURITY` findings are fixed by the conductor (critical and high, two rounds); `build-security.js` computes the decision from the findings left open and scans the changed files itself (credentials, disabled TLS = critical; injection, raw HTML, weak crypto, open CORS = important). A missing review or an open critical / high finding BLOCKS the story, and `acceptedFailures` cannot override it.
+- **Intake** (`.ai/core/intake.md`, router skill): a plain-words request is read as Ask (answered from the module knowledge, no agents), Tweak, Change, New or Discover; the reading is confirmed in one line with the agents named, and a ready Design offers the split into epics, stories and tasks (Plan still asks before the board changes).
+
 ### Specialist agents (`agents/`)
 - One conductor (the main agent) per command, plus a fixed sequence of specialists with their own model and tools; the hooks and libraries still compute every verdict. The spawn-time `model` is the rule — a `model:` line in a plugin agent file is not reliably honoured.
+- `evyasys-kb-writer` and `evyasys-security-reviewer` are read-only: the first emits `EVYA_DOC` blocks that the hook validates and writes, the second only reports.
 - Only `evyasys-test-author` (test files) and `evyasys-ui-designer` (`.evyasys/knowledge/design/<id>/draft-mockup.html`) may write; every other agent is read-only. `tests/agents.test.js` enforces this.
 - **Affected-only checks.** `project-checks.js --scope related`, `qa-specs.js affected` and `affected-tests.js` run only what an edit can affect; the full suite runs once per story at the final step (the pull-request gate). If nothing related is found the full suite runs, never nothing.
 
@@ -565,6 +572,7 @@ guarded in code (see "QA safety" below). The Qa prompt discloses them before the
   records in the ledger. In dry-run it still reads but only describes writes.
 - `scripts/lib/qa-env.js add` — writes `.evyasys/qa/environments.json`. A `prod` or unclassifiable environment stays read-only whatever it says.
 - `scripts/lib/qa-specs.js run` — runs Playwright specs under the generated guard fixture.
+- `scripts/lib/kb-standard.js` (`audit`, `affected`) — **read-only** queries of `.evyasys/knowledge/modules/`; Build and Docs run them to find the modules a change touches.
 - `scripts/lib/qa-workbook.js`, `consistency-scan.js`, `docs-versions.js scan`, `docs-scan.js`, `docs-check.js` — read-only.
 
 ### QA safety (/evyasys:Qa)

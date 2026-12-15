@@ -46,7 +46,8 @@ measured. A document that sounds right but was not derived from this project is 
 
 ### Document specification
 - `.ai/workflows/docs/DOC_MANIFEST.md` — required sections and quality bar for each of the core documents
-- `RULE_TEMPLATE.md`, `DIGEST_TEMPLATE.md`, `BOUNDARIES_TEMPLATE.md`, `MODULE_TEMPLATE.md` — the other document kinds
+- `RULE_TEMPLATE.md`, `DIGEST_TEMPLATE.md`, `BOUNDARIES_TEMPLATE.md` — the other document kinds
+- `MODULE_TEMPLATE.md` (the module overview) and `KB_MODULE_DOCS_TEMPLATE.md` (the eight documents beside it) — the module knowledge standard (`scripts/lib/kb-standard.js`)
 - `SCHEMA.md` — the exact output contract the hook accepts
 
 ---
@@ -60,7 +61,7 @@ measured. A document that sounds right but was not derived from this project is 
 | `--learn` | `learn` | everything, preserving anything already correct |
 | `--update [path …]` | `update` | the named documents (or all), extended — never reduced |
 | `--retrain` | `retrain` | only the documents the code changes since the last run affect |
-| `--modules [Name …]` | `module` | module knowledge only (all detected modules when no name is given) |
+| `--modules [Name …]` | `module` | module knowledge only (all detected modules when no name is given) — also **restores the standard**: any module that is missing a document, or whose documents fail the linter, is regenerated (see Phase 8) |
 | `--check` | none | run `docs-check.js`, explain each finding, propose the `--update` that fixes it; emit no EVYADOCS block |
 
 Check `.evyasys/docs/` and `.evyasys/knowledge/modules/` first and report what exists. Older projects have the flat core documents and
@@ -506,13 +507,22 @@ For every directory that has its own responsibility — each layer, project or m
 write a **short** guide with `DIRECTORY_TEMPLATE.md`: purpose, owns, never, how to work there (two reference files, naming, registration, tests), the rules that apply, related folders. The file path mirrors the folder
 (`docs/directories/src/handlers.md` ⇄ `src/handlers/`) and the frontmatter `directory` names it. The hook turns each guide into a block in that folder's own `CLAUDE.md`, so Claude loads it exactly when it works there.
 
-## Phase 8 — Module knowledge (`knowledge/modules/<module>/<module>.md`)
+## Phase 8 — Module knowledge (`knowledge/modules/<module>/` — nine documents per module)
 
-Detect the business modules (controllers by resource, services by domain, route groups, view folders, schema prefixes) and confirm the list with the user unless
-`--modules` named them. Per module, fill `MODULE_TEMPLATE.md` from the code — routes, validation rules, role/permission mapping, services, migrations, locale messages.
-The plain-language sections have no class or file names (they are retrieved by chat users); the **Code map** section is for maintainers and names the real files.
-**Critical Business Rules — MUST NOT BREAK** is mandatory: the invariants a change must preserve (ordering of deletes, scoping, required templates, limits), each with its consequence.
-Add one row per module to the manifest `modules` array (name, code, entityPrefix, route, status, one-line summary) — the hook builds `memory/modules-registry.md` from it.
+Every module gets the **same nine documents**, so anyone — a person, a chat user, an agent — knows where an answer lives and loads only that file. The standard is code (`scripts/lib/kb-standard.js`); the shapes are `MODULE_TEMPLATE.md` (overview) and `KB_MODULE_DOCS_TEMPLATE.md` (the other eight):
+
+`<module>.md` overview · `fields.md` · `validations.md` · `calculations.md` · `business-rules.md` · `linked-modules.md` · `history.md` · `how-to-use.md` · `reuse.md`
+
+1. **Detect the modules** (controllers by resource, services by domain, route groups, view folders, schema prefixes) and confirm the list with the user unless `--modules` named them.
+   Code that belongs to no single module — shared validators, formula helpers, base classes, common components — goes into the reserved module **`shared`**, with the same nine documents.
+2. **Audit what exists:** `node "$EVYA_AI/../scripts/lib/kb-standard.js" audit` prints every module that is missing a document or has one the linter would refuse. Those modules are **regenerated to the standard**.
+   Restructuring rule: read the old document first and **carry every fact into the document where it now belongs** (an old "Validations" section becomes `validations.md`, its frontend and backend halves split apart). Nothing the code still supports is dropped. The hook flags a hub that gets shorter because its content moved — say so in the preview.
+3. **Write each document from the code**: routes, fields and limits, validation rules (screen and server), calculations (screen and server), business rules, who calls whom, log and audit messages, localisation keys, the reusable parts the module owns.
+   Plain-language sections carry no class or file names; the `Where in code` columns and the overview's code map give `path:line`. Set `sources:` in every frontmatter to the globs of the code the document describes — Build uses them to find the documents a later change must update.
+4. **`Critical Business Rules — MUST NOT BREAK`** is mandatory in the overview. Frontend **and** backend sections are mandatory in `validations`, `calculations` and `business-rules` (`Not applicable — <reason>` when truly empty).
+5. Add one row per module to the manifest `modules` array (name, code, entityPrefix, route, status, one-line summary) — the hook builds `memory/modules-registry.md` and `knowledge/modules/README.md` from it.
+
+After this, `/evyasys:Build` keeps the documents current on its own: it updates only the documents a change affects (the `evyasys-kb-writer` agent), so this command is for the first learn and for restoring the standard.
 
 ## Phase 9 — Self-review, preview, confirm
 

@@ -35,7 +35,9 @@ Anything outside these shapes is rejected and nothing from it is written.
 | `docs/digests/CLAIMS.tsv` | measured claims | 6 tab-separated columns, see below |
 | `docs/architecture/project-map.md`, `project-boundaries.md` | architecture | — |
 | `docs/directories/<real/folder/path>.md` | folder guide (`DIRECTORY_TEMPLATE.md`) — becomes a block in `<real/folder/path>/CLAUDE.md` | frontmatter `directory` equal to the file path; the folder must exist; not `.evyasys`, `.claude`, `.git`, `node_modules` |
-| `knowledge/modules/<module>/<module>.md` | module knowledge (`MODULE_TEMPLATE.md`) | a `Critical Business Rules — MUST NOT BREAK` section |
+| `knowledge/modules/<module>/<module>.md` | module overview (`MODULE_TEMPLATE.md`) | a `Critical Business Rules — MUST NOT BREAK` section |
+| `knowledge/modules/<module>/{fields,validations,calculations,business-rules,linked-modules,history,how-to-use,reuse}.md` | the module knowledge standard (`KB_MODULE_DOCS_TEMPLATE.md`) | frontmatter `module` = folder and `doc` = type; `validations`, `calculations` and `business-rules` have **Frontend** and **Backend** sections |
+| `knowledge/modules/shared/…` | the same set for code that belongs to no single module (reserved name) | as above |
 | `knowledge/modules/<module>/<anything>.md` | extra module material (workflows, statuses, SQL notes) | — |
 
 **Hook-checked rules.** A rule file may add `forbid:` (a raw JavaScript regex) and `message:` to its frontmatter. The guard hook then tests every newly written line of a file matched by `applies_to` and blocks the write, naming the rule.

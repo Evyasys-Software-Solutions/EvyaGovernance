@@ -13,9 +13,9 @@
 
 ## Commands
 - /evyasys:Setup: choose board and notification tools, enter credentials
-- /evyasys:Docs: generate documentation, rules, digests, folder guides, module knowledge; wire them into Claude Code
+- /evyasys:Docs: generate documentation, rules, digests, folder guides, module knowledge (nine standard documents per module); wire them into Claude Code
 - /evyasys:Design: ask every feature question up front, produce a contract and a clickable mockup
 - /evyasys:Plan: requirement to epic, stories and expert tasks published to the board
-- /evyasys:Build: implement a story, review it, run the project's real checks, mark Ready for QA
+- /evyasys:Build: implement a story module by module, review it (spec, quality, security), run the project's real checks, update the module knowledge, mark Ready for QA
 - /evyasys:Qa: plan, run, sign off, audit and release (Excel workbook, grouped bug drafts, GO/NO-GO verdict)
 - /evyasys:Update, /evyasys:Repair, /evyasys:Diagnose: maintenance

@@ -11,6 +11,10 @@ Ask only when a missing answer **changes the plan** and nothing already loaded a
 
 If any of them answers it, do not ask. If a reasonable default exists, record it as an **Assumption** in the story instead.
 
+## Understand before you split
+
+Open the first message with a 4–6 line **concept read** (goal, users, what exists today, what changes, what is out), then the questions. Walk the functional dimensions in `question-routing.md` (goal & users, flow, data, validations, calculations, business rules, linked modules, messages & history, lists, existing data, scale, boundaries): answered ones are cited, defaults are stated as assumptions, only open ones are asked. **No epic or story is drafted while a dimension is open** — one gap that changes the split, the acceptance criteria or the estimate is worth a question; a gap that does not is an assumption.
+
 ## Blocking questions, in priority order
 1. Actor / role ambiguity — who performs or approves this
 2. Workflow ambiguity — what happens, in what order, on failure

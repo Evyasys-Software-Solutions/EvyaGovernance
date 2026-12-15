@@ -219,10 +219,10 @@ function agentOutput(entry = {}, review = CLEAN_REVIEW) {
     storyId: 'S-1', epicId: 'EP-001', title: 'Login', verdict: 'SUCCESS', testsMode: 'write',
     filesChanged: [{ path: 'src/login.js', status: 'added' }, { path: 'tests/login.test.js', status: 'added' }],
     acCoverage: { AC1: ['tests/login.test.js::rejects bad input'] }, criticalFindings: 0, importantFindings: 0,
-    prReport: GOOD_REPORT, ...entry,
+    prReport: GOOD_REPORT, kb: { unchanged: { shared: 'fixture change that documents no behaviour' } }, ...entry,
   };
   const art = (name) => `=== EVYA_ARTEFACT: S-1 :: ${name} ===\n# ${name}\nbody\n=== END_EVYA_ARTEFACT: S-1 :: ${name} ===`;
-  return [`<!-- EVYABUILD: S-1\n${JSON.stringify(meta)}\n-->`, ...['TechBrainstorm.md', 'DevSummary.md', 'CodeReview.md', 'TestPlan.md'].map(art), ...(review ? [`<!-- EVYAPRREVIEW: S-1\n${JSON.stringify(review)}\n-->`] : [])].join('\n');
+  return [`<!-- EVYABUILD: S-1\n${JSON.stringify(meta)}\n-->`, ...['TechBrainstorm.md', 'DevSummary.md', 'CodeReview.md', 'TestPlan.md'].map(art), `<!-- EVYASECURITY: S-1\n${JSON.stringify({ summary: 'No issues.', rounds: 1, findings: [] })}\n-->`, ...(review ? [`<!-- EVYAPRREVIEW: S-1\n${JSON.stringify(review)}\n-->`] : [])].join('\n');
 }
 
 async function runBuild(root, agentResult, args = 'S-1') {

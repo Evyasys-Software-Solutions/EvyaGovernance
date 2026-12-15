@@ -33,7 +33,7 @@ Load these from `<plugin-ai>/workflows/docs/`:
 5. `QUESTIONING.md` — when and how to ask
 
 Templates, loaded when you reach the phase that needs them: `DOC_MANIFEST.md` (core documents), `RULE_TEMPLATE.md`, `DIGEST_TEMPLATE.md`,
-`BOUNDARIES_TEMPLATE.md`, `MODULE_TEMPLATE.md`.
+`BOUNDARIES_TEMPLATE.md`, `MODULE_TEMPLATE.md`, `KB_MODULE_DOCS_TEMPLATE.md`.
 
 Then follow `PROMPT.md` exactly. **Run `docs-versions.js scan` for the project inventory instead of hand-reading manifests; measure every number you state and
 record it in `CLAIMS.tsv`; never write the generated files (INDEX, README indexes, versions, registry); only ever add detail to an existing document.**

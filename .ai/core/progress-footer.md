@@ -23,7 +23,7 @@ The estimate is labelled *rough estimate* on a project's first runs and *from ea
 |---|---|
 | Design | `Load,Map,Gate 1,Specify,Mockup,Review,Gate 2,Hook` |
 | Plan | `Load,Snapshot,Gate 1,Story plan,Gate 2,Story drafts,Gate 3,Task drafts,Gate 4,Hook,Gate 5` |
-| Build | `Load,Gate 1,Reference,Gate 2,Code,Review,Verify,Gate 3,Hook,Gate 4` |
+| Build | `Load,Gate 1,Reference,Gate 2,Code,Review,Verify,Knowledge,Gate 3,Hook,Gate 4` |
 | Qa | `Load,Scan,Design cases,Run,Report,Hook,Gate 1` |
 | Docs | `Load,Map,Write,Check,Gate 1,Hook` |
 
@@ -32,6 +32,6 @@ Rename nothing: the names are keys for the history. A phase you skip is simply n
 ## Example
 
 ```
-▸ /evyasys:Build · phase 6 of 10: Review · elapsed 11m · working: spec-reviewer (opus, 1m), quality-reviewer (opus, 1m)
+▸ /evyasys:Build · phase 6 of 11: Review · elapsed 11m · working: spec-reviewer (opus, 1m), quality-reviewer (opus, 1m), security-reviewer (opus, 1m)
   ~14m remaining (from earlier runs) + your review at 2 gates · done ≈ 15:42 · next: Verify — affected checks, then Gate 3
 ```

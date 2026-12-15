@@ -10,6 +10,32 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.3.0] — 2026-12-15
+
+Module knowledge that maintains itself, a security reviewer in Build, one complete round of questions before any code, and a smarter way into the pipeline. Backward compatible — existing projects keep working; run `/evyasys:Docs --modules` once to bring old module documents up to the new standard.
+
+### Added
+- **Module knowledge standard** (`scripts/lib/kb-standard.js`) — every module folder under `.evyasys/knowledge/modules/` holds the same nine documents: overview, `fields`, `validations`, `calculations`, `business-rules`, `linked-modules`, `history`, `how-to-use`, `reuse`. Validations, calculations and business rules always have **Frontend** and **Backend** sections. Each file has frontmatter (`module`, `doc`, `updated`, `sources`) and each section opens with the question it answers, so it reads well for people and retrieves cleanly for chat or agents. `shared/` (a reserved module) holds cross-module validators, formulas, helpers and components. Templates: `MODULE_TEMPLATE.md` (overview) and `KB_MODULE_DOCS_TEMPLATE.md` (the other eight).
+- **`evyasys-kb-writer` agent in Build** — after the code is final it updates only the module documents the change affects (and writes the whole set for a module with none). The hook validates them like Docs output, shows them at the confirmation, writes them afterwards, regenerates the registry and indexes, and commits them with the code. A touched module with no update and no written reason blocks the story (`knowledge` gate).
+- **`evyasys-security-reviewer` agent in Build** — always runs, also on the light path. The conductor fixes every critical and high finding (two rounds); the hook computes the decision from the findings still open, scans the changed files itself (credentials, disabled TLS, SQL built from strings, raw HTML, weak hashes, open CORS …), and blocks the story on a missing review or any open critical / high finding. These cannot be accepted away.
+- **Intake** (`.ai/core/intake.md`, router skill) — a request in plain words is read as a question (answered from the module knowledge, no agents), a small change, a change, a new requirement or a discovery; the reading and the agents involved are confirmed in one line; a ready Design offers to split into epics, stories and tasks and publish them (Plan still asks before the board changes); each writing path closes with "Is this what you wanted?".
+- `docs-check` reports modules that are not to the standard; `kb-standard.js audit | affected` for the command line.
+
+### Changed
+- **Understand → ask → conclude.** Design and Plan open with a short concept read and walk twelve functional dimensions (goal, flow, data, validations, calculations, rules, linked modules, messages, lists, existing data, scale, boundaries); no contract or story is produced while one is open. Build walks an eleven-area technical checklist and asks everything open in Gate 1, so the run after it is uninterrupted.
+- **Targeted tests.** Build writes tests only for the layers a change reaches (unit for logic, integration for a changed boundary, e2e for a changed flow), updates existing tests before adding new ones and never rewrites tests that still hold. The full suite still runs once, at the end.
+- **Module-wise, reusable, extendable code.** Build reads `reuse.md` (module and `shared`) before writing, reuses or generalises instead of copying, and extends through the listed extension points; the quality reviewer flags duplicates.
+- `/evyasys:Docs --modules` audits and restores the standard, carrying every existing fact into the new structure. The Build progress footer gains a Knowledge phase (11 phases).
+- README rewritten in plain language.
+
+### Upgrade notes
+- Run `/evyasys:Update`, then `/evyasys:Docs --modules` once. Old module documents keep working until then; `docs-check` lists what is not to standard.
+- Existing automation that builds `EVYABUILD` output by hand must now also emit an `EVYASECURITY` block per story and a `kb` field (`{}` is fine); without them the hook blocks the story.
+
+### Known gaps
+- The new agents and flows are tested in code (the gates, the pipeline and the hook), not yet observed across many live sessions. Which module a file belongs to is inferred from `sources`, a module-named folder or the registry's entity prefix — set `sources` in each overview for the most reliable match.
+- The security scan is pattern-based and deliberately small; it backs up the reviewer, it does not replace a dependency or penetration test.
+
 ## [4.2.0] — 2026-12-14
 
 Hooks now run (fixes [#1](https://github.com/Evyasys-Software-Solutions/EvyaGovernance/issues/1)), plus `/evyasys:Design`, 19 specialist agents, affected-only testing, a progress footer with time estimates, and per-project git operations. Backward compatible — one behaviour change for multi-story Build with pull requests (see Changed).

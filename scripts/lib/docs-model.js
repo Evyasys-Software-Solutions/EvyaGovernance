@@ -97,12 +97,14 @@ function lintDigest(info, meta, body, text, errors, warnings) {
   else if (text.length > DIGEST_WARN) warnings.push(`${text.length} characters — approaching the digest budget (${DIGEST_MAX})`);
 }
 
-function lintModule(info, body, text, errors, warnings) {
-  if (info.file !== `${info.name}.md`) return;
+function lintModule(info, meta, body, text, errors, warnings) {
+  const standard = require('./kb-standard');
+  if (info.file !== `${info.name}.md`) { standard.lintStandard(info, meta, body, errors, warnings); return; }
   const heads = headings(body);
   if (!heads.some(h => h.includes('CRITICAL BUSINESS RULES'))) errors.push('missing a "Critical Business Rules — MUST NOT BREAK" section');
-  if (!heads.some(h => h.includes('WHAT THIS MODULE DOES') || h.includes('MODULE OVERVIEW'))) warnings.push('missing a "What This Module Does" overview');
+  if (!heads.some(h => h.includes('WHAT THIS MODULE DOES') || h.includes('MODULE OVERVIEW') || h.includes('PURPOSE'))) warnings.push('missing a "What This Module Does" overview');
   if (text.length < MODULE_MIN_CHARS) warnings.push('very short — a module doc should capture entities, endpoints and the rules that must not break');
+  standard.lintStandard(info, meta, body, [], warnings);
 }
 
 function lintDirectory(info, meta, body, errors, warnings) {
@@ -137,7 +139,7 @@ function lintDoc(rel, text) {
   const { meta, body } = parseFrontmatter(text);
   if (info.kind === 'rule') lintRule(info, meta, body, errors, warnings);
   else if (info.kind === 'digest') lintDigest(info, meta, body, text, errors, warnings);
-  else if (info.kind === 'module') lintModule(info, body, text, errors, warnings);
+  else if (info.kind === 'module') lintModule(info, meta, body, text, errors, warnings);
   else if (info.kind === 'directory') lintDirectory(info, meta, body, errors, warnings);
   else if (info.kind === 'claims') lintClaims(text, errors);
   return { errors, warnings };

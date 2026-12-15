@@ -8,6 +8,10 @@
  *
  * Verdicts: SUCCESS (all gates pass) · PARTIAL (only Important issues) · BLOCKED (any Critical).
  *
+ * Two gates apply only when the caller supplies their evidence (the hook always does): `security` — the reviewer's open findings and the
+ * deterministic scan (build-security.js); open critical/high findings can never be accepted away — and `knowledge` — every module the
+ * change touches has its documents updated or a written reason why not (kb-update.js).
+ *
  * Pure and stateless — no I/O, no logging.
  */
 
@@ -109,6 +113,28 @@ function lintReview({ entry, issue }) {
   if ((entry.importantFindings || 0) > 0) issue(IMPORTANT, 'review', `${entry.importantFindings} Important review finding(s) remain`);
 }
 
+function lintSecurity({ security, issue }) {
+  if (!security) return;
+  const { review, scan } = security;
+  if (!review) {
+    issue(CRITICAL, 'security', 'no independent security review was recorded — run evyasys-security-reviewer on the final diff and emit its EVYASECURITY block');
+  } else {
+    review.blocking.forEach(f => issue(CRITICAL, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text} (fix it; this cannot be accepted)`));
+    review.open.filter(f => !review.blocking.includes(f)).forEach(f => issue(IMPORTANT, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text}`));
+  }
+  (scan || []).forEach(f => issue(f.severity === 'critical' ? CRITICAL : IMPORTANT, 'security', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}`));
+}
+
+function lintKnowledge({ knowledge, issue }) {
+  if (!knowledge) return;
+  const handled = name => knowledge.updated.includes(name) || knowledge.unchanged[name] !== undefined;
+  knowledge.affected.filter(name => !handled(name)).forEach(name => issue(CRITICAL, 'knowledge',
+    `module "${name}" is touched by this change but its knowledge documents were not updated — emit the EVYA_DOC blocks, or record in kb.unchanged why nothing changed (15+ characters)`));
+  if (knowledge.unmatched > 0 && !knowledge.anyDocs && Object.keys(knowledge.unchanged).length === 0) {
+    issue(IMPORTANT, 'knowledge', `${knowledge.unmatched} changed source file(s) belong to no documented module — add them to a module (or "shared") in the knowledge base, or record in kb.unchanged why not`);
+  }
+}
+
 /**
  * @param entry       the agent's per-story manifest object
  * @param evidence    project-checks.js evidence ({ checks: { name: result } })
@@ -128,6 +154,8 @@ function evaluateStory(input) {
   lintTests(ctx);
   lintIntegrity(ctx);
   lintReview(ctx);
+  lintSecurity(ctx);
+  lintKnowledge(ctx);
 
   const computed = issues.some(i => i.severity === CRITICAL) ? 'BLOCKED' : issues.length > 0 ? 'PARTIAL' : 'SUCCESS';
   const claimed  = RANK[input.entry.verdict] === undefined ? 'BLOCKED' : input.entry.verdict;
@@ -137,6 +165,8 @@ function evaluateStory(input) {
   for (const name of [...STATIC_CHECKS.filter(n => input.detected.includes(n)), 'tests', 'testQuality', 'acCoverage', 'integrity', 'review']) {
     gates[name] = gateStatus(issues, name);
   }
+  if (input.security)  gates.security  = gateStatus(issues, 'security');
+  if (input.knowledge) gates.knowledge = gateStatus(issues, 'knowledge');
   if (input.entry.testsMode !== 'write') { gates.tests = 'N/A'; gates.testQuality = 'N/A'; gates.acCoverage = 'N/A'; }
 
   const claims = {

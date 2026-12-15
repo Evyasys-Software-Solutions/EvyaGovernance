@@ -53,7 +53,8 @@ test('reviewers and scouts are read-only; only the test author and the UI design
 
 test('judgement roles run on the strongest model, scans on the smallest', () => {
   const model = name => frontmatter(agents.find(a => a.file === `${name}.md`).text).model;
-  for (const n of ['evyasys-plan-architect', 'evyasys-plan-reviewer', 'evyasys-spec-reviewer', 'evyasys-quality-reviewer', 'evyasys-pr-reviewer', 'evyasys-design-reviewer', 'evyasys-qa-designer', 'evyasys-workflow-designer']) assert.equal(model(n), 'opus', n);
+  for (const n of ['evyasys-plan-architect', 'evyasys-plan-reviewer', 'evyasys-spec-reviewer', 'evyasys-quality-reviewer', 'evyasys-pr-reviewer', 'evyasys-design-reviewer', 'evyasys-qa-designer', 'evyasys-workflow-designer', 'evyasys-security-reviewer']) assert.equal(model(n), 'opus', n);
+  assert.equal(model('evyasys-kb-writer'), 'sonnet');
   for (const n of ['evyasys-plan-scout', 'evyasys-reference-scout', 'evyasys-docs-mapper', 'evyasys-app-mapper', 'evyasys-claim-checker']) assert.equal(model(n), 'haiku', n);
 });
 
@@ -67,6 +68,22 @@ test('the roster names every agent file, and every prompt only spawns agents tha
     if (NOT_AGENTS.test(name)) continue;
     assert.ok(names.has(name), `prompt spawns unknown agent ${name}`);
   }
+});
+
+test('Build runs the security reviewer and the module knowledge writer, both read-only; intake and the technical checklist are wired in', () => {
+  const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
+  const build = read('.ai', 'workflows', 'build', 'PROMPT.md');
+  for (const name of ['evyasys-security-reviewer', 'evyasys-kb-writer']) {
+    assert.match(build, new RegExp(name), `${name} is spawned by Build`);
+    assert.ok(!frontmatter(agents.find(a => a.file === `${name}.md`).text).tools.split(',').some(t => ['Write', 'Edit'].includes(t.trim())), `${name} is read-only`);
+  }
+  assert.match(build, /EVYASECURITY/);
+  assert.match(build, /Phase 6b/);
+  assert.match(read('.ai', 'workflows', 'build', 'QUESTIONING.md'), /technical checklist/);
+  assert.match(read('.ai', 'core', 'question-routing.md'), /Concept read/);
+  assert.match(read('skills', 'evyasys-router', 'SKILL.md'), /core\/intake\.md/);
+  for (const kind of ['Ask', 'Tweak', 'Change', 'New', 'Discover']) assert.match(read('.ai', 'core', 'intake.md'), new RegExp(`\\*\\*${kind}\\*\\*`));
+  assert.match(read('.ai', 'workflows', 'docs', 'PROMPT.md'), /kb-standard\.js" audit/);
 });
 
 test('every command has a skill with a hook, is listed in command.json, and the router + hook runner are in place', () => {

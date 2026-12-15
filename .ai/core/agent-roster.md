@@ -10,10 +10,12 @@ the work, and return a short structured result. The hooks and libraries still co
 |---|---|---|
 | **Design** | `app-mapper` → questions (conductor) → `workflow-designer` → `ui-designer` ⇄ `design-reviewer` (loop, one person iterating) | haiku · opus · sonnet · opus |
 | **Plan** | `plan-scout` → `plan-architect` → `task-writer` (one per story, parallel) → `plan-reviewer` | haiku · opus · sonnet · opus |
-| **Build** | `reference-scout` → conductor implements → `test-author` (only with tests on) → `spec-reviewer` → `quality-reviewer` → (checks run by `project-checks.js`) → `pr-reviewer` | haiku · — · sonnet · opus · opus · opus |
+| **Build** | `reference-scout` → conductor implements → `test-author` (only with tests on) → `spec-reviewer` → `quality-reviewer` → `security-reviewer` (fix loop) → (checks run by `project-checks.js`) → `kb-writer` → `pr-reviewer` | haiku · — · sonnet · opus · opus · opus · sonnet · opus |
 | **Qa** | `qa-designer` → `qa-runner` → `failure-analyst` | opus · sonnet · sonnet |
 | **Docs** | `docs-mapper` → `docs-writer` (one per document group, parallel) → `claim-checker` | haiku · sonnet · haiku |
 | Setup · Update · Repair · Diagnose | conductor only — they are short, deterministic and need no specialist | — |
+
+Build also keeps the module knowledge current: `kb-writer` runs once the code is final and writes only the module documents the change affects (the hook validates and writes them after the confirmation); `security-reviewer` always runs, also on the light path, and every critical or high finding is fixed before the story can be delivered.
 
 ## How to spawn
 
@@ -34,6 +36,7 @@ the work, and return a short structured result. The hooks and libraries still co
 - **Test only what is affected** until the final run: lint / format only changed files, unit and integration tests the change can affect, e2e specs that touch the
   changed code (`project-checks.js --scope related`, `qa-specs.js affected`). The full suite runs once per story at the final step — the pull-request gate —
   and for an application-wide or epic-final Qa run. Never inside a fix loop.
+- **Test only the layers the change reaches** (`AGENT.md`, Build Phase 3c): unit for logic, integration for a changed boundary, e2e for a changed flow — update the existing test before adding one, never rewrite tests that still hold.
 - Skip a specialist when its work is trivial (the **light path**, decided by `light-path.js`, not by feel): a change of at most 3 files and 60 lines that touches nothing about data shape, access, money, secrets, dependencies or delivery skips the spec reviewer; the quality reviewer, the checks, the final full run and the hook's verification still run. Anything unknown is not light.
 
 ## Model suggestion (never blocks)
@@ -45,4 +48,4 @@ session model suits the work (for example "design review and planning benefit fr
 ## Free-form requests
 
 A user may name a command, give a story ID, or just describe what they want. All three follow the same architecture: the router skill (`evyasys-router`)
-picks the command, and the command runs the same gates, hooks, rules, memory and output contract. Nothing a command guarantees is skipped because it was reached by plain text.
+reads the request (question, tweak, change, new, discovery — `core/intake.md`), picks the command and only the agents that path needs, and the command runs the same gates, hooks, rules, memory and output contract. Nothing a command guarantees is skipped because it was reached by plain text.
