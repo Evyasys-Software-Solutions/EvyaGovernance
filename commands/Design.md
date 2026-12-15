@@ -37,7 +37,7 @@ Then follow `PROMPT.md` exactly. **Map what exists first, ask everything in one 
 
 ## Progress — show the whole picture
 
-Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0, update it at every phase and around every specialist, and end every message with the footer it prints
+Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0, update it at every phase and around every specialist, and end every message with the status board it prints (progress bar, agents, time left, what is next)
 (agents working, time taken, estimate, what is next).
 
 ## Final step — run the hook

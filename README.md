@@ -100,7 +100,7 @@ For large systems, the most useful thing is knowing where an answer lives. Every
 
 Code that belongs to no single module (shared validators, helpers, base components) goes in the same set under `shared/`.
 
-**You never name the module.** Evyasys works out which module a change belongs to from the files it touches and the words of your story, creates a new one (with a name and a free code) when nothing fits, and keeps each module's code locations up to date. It asks only when it is genuinely unsure — with its best guess first — and if you're unsure too, it takes a quick look at just the folders involved (never the whole repository) and decides like an expert.
+**You never name the module.** Evyasys works out which module a change belongs to from the files it touches and the words of your story, creates a new one (with a name and a free code) when nothing fits, and keeps each module's code locations up to date. Every message ends with a small status board (progress bar, who is working, time left, how many answers I still need from you), and the timeline is shown once your questions are answered so it fits the size of the work. When you start a design or discovery it also tells you the one folder where your documents and wireframes go (`.evyasys/knowledge/design/<id>/inputs/`). It asks only when it is genuinely unsure — with its best guess first — and if you're unsure too, it takes a quick look at just the folders involved (never the whole repository) and decides like an expert.
 
 Each file starts with a small header saying which module and code it describes, and each section opens with the question it answers. So a person can read it, and chat or an agent can pull out just the part they need.
 

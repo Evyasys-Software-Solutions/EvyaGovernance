@@ -11,7 +11,9 @@
  *
  * Stored under `.evyasys/knowledge/design/<id>/`: DESIGN_CONTRACT.md (latest, with a generated decision register), mockup-v<N>.html
  * (never overwritten), CHANGELOG.md, history/DESIGN_CONTRACT-<n>.md (every earlier contract, numbered, never overwritten) and
- * design.json (machine-readable state for Plan, Build and Qa). Saving the same output twice changes nothing (the hook runner replays hooks). Local files only — this pipeline never touches the PM tool or a notifier.
+ * design.json (machine-readable state for Plan, Build and Qa), plus `inputs/` — the folder the person drops requirement documents,
+ * wireframes, screenshots, specs and sample data into when a design or discovery starts (created with a README, never written by an agent, never indexed) — and
+ * a generated `design/README.md` that lists every design grouped by module. Saving the same output twice changes nothing (the hook runner replays hooks). Local files only — this pipeline never touches the PM tool or a notifier.
  *
  * Config source: none (pure apart from the files above). The baseline checklist is .ai/workflows/design/baseline.json,
  * extended or overridden per project by .evyasys/knowledge/design/baseline.json.
@@ -20,6 +22,7 @@
  *   node design-pipeline.js baseline [--types list,form]   the questions that apply, as JSON
  *   node design-pipeline.js status --id <design-id>         readiness for Plan, as JSON
  *   node design-pipeline.js list                            every design and its status, as JSON
+ *   node design-pipeline.js inputs --id <design-id>         creates the inputs folder (with its README) when missing and lists what is in it, as JSON
  *
  * API:
  *   loadBaseline(repoRoot)                      → items[]
@@ -44,6 +47,9 @@ const DRAFT_FILE        = 'draft-mockup.html';
 const ID_RE             = /^[a-z0-9][a-z0-9-]{1,60}$/;
 const FEATURE_TYPES     = ['list', 'form', 'detail', 'workflow', 'report', 'dashboard'];
 const DECISION_STATUSES = ['in', 'out', 'default'];
+const INPUTS_DIR         = 'inputs';
+const INDEX_FILE         = 'README.md';
+const MAX_LISTED_INPUTS  = 60;
 const MOCKUP_RE         = /^mockup-v(\d+)\.html$/;
 // A mockup must work offline and phone nothing home. Checked on the text with numeric entities decoded, plus a Content-Security-Policy as a second layer.
 const REMOTE_VALUE      = '(?!data:)(?:[a-z][a-z0-9+.-]*:|//|\\\\)';
@@ -68,6 +74,63 @@ function designRoot(repoRoot) {
 
 function designDir(repoRoot, id) {
   return path.join(designRoot(repoRoot), id);
+}
+
+const INPUTS_README = [
+  '# Inputs for this design',
+  '',
+  'Drop anything that helps here — the design reads it before it asks you questions, so you answer less.',
+  '',
+  '| Put here | Examples |',
+  '|---|---|',
+  '| Requirements | the brief, an e-mail, meeting notes, a ticket export (`.md`, `.txt`, `.pdf`, `.docx`) |',
+  '| Wireframes and sketches | photos of a whiteboard, Figma exports, screenshots (`.png`, `.jpg`, `.svg`) |',
+  '| Specs and rules | a business-rules sheet, a policy, a regulation excerpt, an API description |',
+  '| Sample data | a spreadsheet or CSV with realistic rows, an example report or invoice |',
+  '| Links | a `links.txt` with one address per line — nothing is downloaded, the design only records them |',
+  '',
+  'Sub-folders are fine (`wireframes/`, `specs/`, `data/`). Nothing here is edited or sent anywhere; files stay yours.',
+  'The generated contract and the mockups live one level up, next to this folder.',
+  '',
+].join('\n');
+
+/** Create the inputs folder (with its README) when missing, and list what is in it — names and sizes only, never contents. */
+function inputsInfo(repoRoot, id) {
+  if (!ID_RE.test(String(id || ''))) return { error: 'a design id is lowercase letters, digits and hyphens' };
+  const dir = path.join(designDir(repoRoot, id), INPUTS_DIR);
+  fs.mkdirSync(dir, { recursive: true });
+  const readme = path.join(dir, 'README.md');
+  if (!fs.existsSync(readme)) fs.writeFileSync(readme, INPUTS_README, 'utf8');
+  const files = [];
+  const walkDir = (d, prefix) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (files.length >= MAX_LISTED_INPUTS) return;
+      const rel = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isDirectory()) walkDir(path.join(d, e.name), rel);
+      else if (rel !== 'README.md') files.push({ file: rel, bytes: fs.statSync(path.join(d, e.name)).size });
+    }
+  };
+  walkDir(dir, '');
+  return { id, folder: path.relative(repoRoot, dir).split(path.sep).join('/'), files, empty: files.length === 0 };
+}
+
+/** `design/README.md` — every design grouped by module, so a discovery or design is found by where it belongs. Generated. */
+function writeIndex(repoRoot, today) {
+  const designs = list(repoRoot);
+  if (designs.length === 0) return null;
+  const byModule = new Map();
+  for (const d of designs) {
+    const key = d.module || 'Not assigned to a module';
+    byModule.set(key, [...(byModule.get(key) || []), d]);
+  }
+  const body = ['# Designs and discoveries', '', `> Generated on ${today} — do not edit. Each design has its own folder: \`<id>/\` holds the contract, the mockups, the change log and an \`inputs/\` folder for your documents and wireframes.`, ''];
+  for (const [module, items] of [...byModule].sort(([a], [b]) => a.localeCompare(b))) {
+    body.push(`## ${module}`, '', '| Design | Status | Round | Updated |', '|---|---|---|---|', ...items.sort((a, b) => a.id.localeCompare(b.id)).map(d => `| [${d.title || d.id}](./${d.id}/DESIGN_CONTRACT.md) | ${d.status} | ${d.round} | ${d.updatedAt || ''} |`), '');
+  }
+  const file = path.join(designRoot(repoRoot), INDEX_FILE);
+  const text = `${body.join('\n')}`;
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text, 'utf8');
+  return file;
 }
 
 // ── Baseline questions ───────────────────────────────────────────────────────
@@ -284,6 +347,7 @@ function persist({ repoRoot, prepared, collected, today }) {
     decisions: prepared.decisions, openQuestions: prepared.openQuestions, unmet: prepared.readiness.unmet, updatedAt: today,
   }, null, 2));
   files.push(STATE_FILE);
+  writeIndex(repoRoot, today);
 
   return { dir, round, rev, files, changed, status: prepared.status, mockup };
 }
@@ -305,7 +369,7 @@ function list(repoRoot) {
   if (!fs.existsSync(root)) return [];
   return fs.readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory())
     .map(e => readJson(path.join(root, e.name, STATE_FILE))).filter(Boolean)
-    .map(s => ({ id: s.id, title: s.title, status: s.status, round: s.round, updatedAt: s.updatedAt }));
+    .map(s => ({ id: s.id, title: s.title, module: s.module || null, status: s.status, round: s.round, updatedAt: s.updatedAt }));
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
@@ -328,10 +392,11 @@ function main() {
   if (sub === 'baseline') return print(applicableItems(loadBaseline(repoRoot), args.types ? args.types.split(',').map(t => t.trim()) : FEATURE_TYPES));
   if (sub === 'status' && args.id) return print(status(repoRoot, args.id));
   if (sub === 'list') return print(list(repoRoot));
-  process.stderr.write('Usage: design-pipeline.js baseline [--types list,form] | status --id <design-id> | list\n');
+  if (sub === 'inputs' && args.id) return print(inputsInfo(repoRoot, args.id));
+  process.stderr.write('Usage: design-pipeline.js baseline [--types list,form] | status --id <design-id> | list | inputs --id <design-id>\n');
   process.exit(2);
 }
 
 if (require.main === module) main();
 
-module.exports = { designDir, FEATURE_TYPES, loadBaseline, applicableItems, collect, prepare, persist, status, list };
+module.exports = { designDir, FEATURE_TYPES, loadBaseline, applicableItems, collect, prepare, persist, status, list, inputsInfo };

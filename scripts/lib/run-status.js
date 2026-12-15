@@ -11,15 +11,16 @@
  *   history.json   durations of finished phases / agents / commands (last 20 each)
  *
  * CLI (run from the repository root):
- *   node run-status.js start --command Plan --phases "Load,Scan,Gate 1,Draft,Gate 2,Publish" [--next "text"]
+ *   node run-status.js start --command Plan --phases "Load,Scan,Gate 1,Draft,Gate 2,Publish" [--next "text"] [--scale 1.5]
  *   node run-status.js phase --name "Draft" [--next "text"]
  *   node run-status.js agent-start --name evyasys-task-writer [--model sonnet]
  *   node run-status.js agent-end --name evyasys-task-writer
- *   node run-status.js outlook --command Build --phases "A,B,Gate 1" [--agents "B=spec-reviewer,quality-reviewer;C=…"]   the whole plan up front
- *   node run-status.js footer           prints the footer (also what every other subcommand prints)
+ *   node run-status.js outlook --command Build --phases "A,B,Gate 1" [--agents "B=spec-reviewer,quality-reviewer;C=…"] [--scale 1.5]   the whole plan up front
+ *   (--scale sizes the estimate to the work once the questions are answered: 0.6 small · 1 normal · 1.6 large · 2.5 very large)
+ *   node run-status.js footer           prints the status board (also what every other subcommand prints)
  *   node run-status.js end              closes the run and records its durations
  *
- * API: begin, setPhase, agentStart, agentEnd, finish, footer, outlook, estimate, formatDuration
+ * API: begin, setPhase, agentStart, agentEnd, finish, footer, board, outlook, estimate, formatDuration
  */
 const fs   = require('fs');
 const path = require('path');
@@ -105,6 +106,14 @@ function formatDuration(ms) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+const MIN_SCALE = 0.3;
+const MAX_SCALE = 5;
+
+function sizeFactor(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.min(MAX_SCALE, Math.max(MIN_SCALE, n)) : 1;
+}
+
 function history(repoRoot) {
   return load(repoRoot, 'history.json') || { phases: {}, agents: {}, commands: {} };
 }
@@ -122,10 +131,10 @@ function phaseEstimate(hist, command, name) {
 
 // ── Recording ────────────────────────────────────────────────────────────────
 
-function begin(repoRoot, { command, phases, next = '', now = Date.now() }) {
+function begin(repoRoot, { command, phases, next = '', scale = 1, now = Date.now() }) {
   const names = (Array.isArray(phases) ? phases : String(phases || '').split(',')).map(p => p.trim()).filter(Boolean);
   const priorRuns = (history(repoRoot).commands[String(command).toLowerCase()] || []).length;
-  const state = { command, startedAt: now, phases: names, index: 0, phaseStartedAt: now, agents: [], next, priorRuns };
+  const state = { command, startedAt: now, phases: names, index: 0, phaseStartedAt: now, agents: [], next, priorRuns, scale: sizeFactor(scale) };
   save(repoRoot, 'current.json', state);
   return state;
 }
@@ -191,8 +200,9 @@ function estimate(repoRoot, state, now = Date.now()) {
   const hist    = history(repoRoot);
   const current = state.phases[state.index];
   const inPhase = now - state.phaseStartedAt;
-  const left    = Math.max(0, phaseEstimate(hist, state.command, current) - inPhase);
-  const after   = state.phases.slice(state.index + 1).reduce((sum, p) => sum + phaseEstimate(hist, state.command, p), 0);
+  const scale   = sizeFactor(state.scale);
+  const left    = Math.max(0, phaseEstimate(hist, state.command, current) * scale - inPhase);
+  const after   = state.phases.slice(state.index + 1).reduce((sum, p) => sum + phaseEstimate(hist, state.command, p) * scale, 0);
   const gatesAhead = state.phases.slice(state.index + 1).filter(p => GATE_RE.test(p)).length;
   return { remainingMs: left + after, gatesAhead, waiting: GATE_RE.test(current), basis: state.priorRuns > 0 ? 'from earlier runs' : 'rough estimate' };
 }
@@ -225,6 +235,36 @@ function footer(repoRoot, now = Date.now()) {
   ].join('\n');
 }
 
+const BAR_WIDTH = 16;
+
+function bar(fraction) {
+  const filled = Math.round(Math.max(0, Math.min(1, fraction)) * BAR_WIDTH);
+  return `[${'█'.repeat(filled)}${'░'.repeat(BAR_WIDTH - filled)}] ${Math.round(fraction * 100)}%`;
+}
+
+/**
+ * The status board: the two-line footer plus a progress bar with the phases ticked off, who has finished and who is working, and
+ * how many answers are still needed from the person. Four short lines, all from recorded data.
+ */
+function board(repoRoot, now = Date.now()) {
+  const state = load(repoRoot, 'current.json');
+  const base  = footer(repoRoot, now);
+  if (!state || state.finishedAt) return base;
+  const hist     = history(repoRoot);
+  const current  = state.phases[state.index];
+  const inPhase  = GATE_RE.test(current) ? 0 : Math.min(1, (now - state.phaseStartedAt) / Math.max(1, phaseEstimate(hist, state.command, current) * sizeFactor(state.scale)));
+  const steps    = state.phases.map((p, i) => `${i < state.index ? '✔' : (i === state.index ? '▶' : '○')} ${p}`).join('  ');
+  const done     = state.agents.filter(a => a.endedAt).map(a => `${a.name.replace(/^evyasys-/, '')} ${formatDuration(a.endedAt - a.startedAt)}`);
+  const working  = runningAgents(state, now).map(a => a.name.replace(/^evyasys-/, ''));
+  const gates    = state.phases.slice(state.index + (GATE_RE.test(current) ? 0 : 1)).filter(p => GATE_RE.test(p)).length;
+  return [
+    base,
+    `  Progress  ${bar((state.index + inPhase) / state.phases.length)}  ${steps}`,
+    `  Agents    ${working.length > 0 ? `working: ${working.join(', ')}` : 'none running'}${done.length > 0 ? ` · done ${done.length}: ${done.join(', ')}` : ''}`,
+    `  You       ${gates > 0 ? `${gates} more point${gates > 1 ? 's' : ''} where I need your answer` : 'nothing more needed from you'}`,
+  ].join('\n');
+}
+
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
 // "Scan=a,b;Review=c" → { scan: ['a','b'], review: ['c'] }
@@ -234,19 +274,20 @@ function parseAgents(text) {
 }
 
 /** The whole plan before work starts: each phase with its likely time and agents, the total, and a near-by finish time (never exact). */
-function outlook(repoRoot, { command, phases, agents = {}, now = Date.now() }) {
+function outlook(repoRoot, { command, phases, agents = {}, scale = 1, now = Date.now() }) {
+  const factor = sizeFactor(scale);
   const hist  = history(repoRoot);
   const names = (Array.isArray(phases) ? phases : String(phases || '').split(',')).map(p => p.trim()).filter(Boolean);
   const basis = (hist.commands[String(command).toLowerCase()] || []).length > 0 ? 'from earlier runs on this project' : 'rough estimate — improves after the first run';
   const rows  = names.map((name, i) => {
-    const ms = phaseEstimate(hist, command, name);
+    const ms = phaseEstimate(hist, command, name) * factor;
     const who = (agents[name.toLowerCase()] || []).join(', ');
     return `  ${String(i + 1).padStart(2)}. ${name.padEnd(14)} ${GATE_RE.test(name) ? 'your turn' : `~${formatDuration(ms)}`}${who ? `  · agents: ${who}` : ''}`;
   });
-  const total = names.reduce((sum, name) => sum + phaseEstimate(hist, command, name), 0);
+  const total = names.reduce((sum, name) => sum + phaseEstimate(hist, command, name) * factor, 0);
   const gates = names.filter(n => GATE_RE.test(n)).length;
   return [
-    `Run plan — /evyasys:${command} (${basis})`,
+    `Run plan — /evyasys:${command} (${basis}${factor !== 1 ? `, sized ×${factor} to your answers` : ''})`,
     ...rows,
     `  Total ≈ ${formatDuration(total)} of work${gates > 0 ? ` + your review at ${gates} gate${gates > 1 ? 's' : ''}` : ''} · finish around ${clock(now + total)} if you answer promptly (an estimate, not a promise)`,
   ].join('\n');
@@ -266,7 +307,7 @@ function main() {
   const args     = parseArgs(rest);
   const repoRoot = require('./config').resolveRepoRoot();
   const actions  = {
-    start:         () => args.command && args.phases && locked(begin)(repoRoot, { command: args.command, phases: args.phases, next: args.next }),
+    start:         () => args.command && args.phases && locked(begin)(repoRoot, { command: args.command, phases: args.phases, next: args.next, scale: args.scale }),
     phase:         () => args.name && locked(setPhase)(repoRoot, { name: args.name, next: args.next }),
     'agent-start': () => args.name && locked(agentStart)(repoRoot, { name: args.name, model: args.model }),
     'agent-end':   () => args.name && locked(agentEnd)(repoRoot, { name: args.name }),
@@ -275,13 +316,18 @@ function main() {
     outlook:       () => args.command && args.phases && true,
   };
   if (!actions[sub] || actions[sub]() === undefined) {
-    process.stderr.write('Usage: run-status.js start --command C --phases "A,B,Gate 1" | phase --name N | agent-start --name N [--model M] | agent-end --name N | end | footer | outlook --command C --phases "A,B" [--agents "B=x,y"]\n');
+    process.stderr.write('Usage: run-status.js start --command C --phases "A,B,Gate 1" [--scale 1.5] | phase --name N | agent-start --name N [--model M] | agent-end --name N | end | footer | outlook --command C --phases "A,B" [--agents "B=x,y"]\n');
     process.exit(2);
   }
-  if (sub === 'outlook') { process.stdout.write(`${outlook(repoRoot, { command: args.command, phases: args.phases, agents: parseAgents(args.agents) })}\n`); return; }
-  process.stdout.write(`${footer(repoRoot)}\n`);
+  if (sub === 'outlook' && args.scale) {
+    // The plan is sized to the answers; the running board then uses the same size for its estimate.
+    const state = load(repoRoot, 'current.json');
+    if (state && !state.finishedAt) locked((root) => save(root, 'current.json', { ...state, scale: sizeFactor(args.scale) }))(repoRoot);
+  }
+  if (sub === 'outlook') { process.stdout.write(`${outlook(repoRoot, { command: args.command, phases: args.phases, agents: parseAgents(args.agents), scale: args.scale })}\n`); return; }
+  process.stdout.write(`${board(repoRoot)}\n`);
 }
 
 if (require.main === module) main();
 
-module.exports = { begin: locked(begin), setPhase: locked(setPhase), agentStart: locked(agentStart), agentEnd: locked(agentEnd), finish: locked(finish), footer, outlook, estimate, formatDuration };
+module.exports = { begin: locked(begin), setPhase: locked(setPhase), agentStart: locked(agentStart), agentEnd: locked(agentEnd), finish: locked(finish), footer, board, outlook, estimate, formatDuration };

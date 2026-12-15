@@ -222,3 +222,33 @@ test('replaying a draft-based save is safe, the designer\'s draft survives an in
   }
   assert.match(await run(tmpRepo(), output({ mockup: '<!doctype html><html><head></head><body><img src="img/x.png"></body></html>' })), /self-contained/, 'a relative image would be blocked by the CSP');
 });
+
+test('inputs: the folder is created with its README, lists names only, is never indexed, and designs are grouped by module in a generated index', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-design-inputs-'));
+  const first = pipeline.inputsInfo(root, 'vendor-onboarding');
+  assert.equal(first.folder, '.evyasys/knowledge/design/vendor-onboarding/inputs');
+  assert.equal(first.empty, true);
+  assert.match(fs.readFileSync(path.join(root, first.folder, 'README.md'), 'utf8'), /Wireframes and sketches/);
+  fs.mkdirSync(path.join(root, first.folder, 'wireframes'), { recursive: true });
+  fs.writeFileSync(path.join(root, first.folder, 'wireframes', 'list.png'), 'png');
+  fs.writeFileSync(path.join(root, first.folder, 'brief.md'), '# Brief\n\nSecret detail the index must not show.\n');
+  const again = pipeline.inputsInfo(root, 'vendor-onboarding');
+  assert.deepEqual(again.files.map(f => f.file).sort(), ['brief.md', 'wireframes/list.png']);
+  assert.equal(again.empty, false);
+  assert.ok(pipeline.inputsInfo(root, '../escape').error);
+
+  const knowledge = require('../scripts/lib/knowledge-base');
+  knowledge.write(root, 'decisions/adr-1.md', '# ADR 1\n');
+  assert.doesNotMatch(fs.readFileSync(knowledge.rebuildIndex(root), 'utf8'), /brief\.md|inputs/);
+});
+
+test('a saved round writes design/README.md grouped by module, and keeps the inputs folder untouched', async () => {
+  const repo = tmpRepo();
+  pipeline.inputsInfo(repo, 'vendor-onboarding');
+  fs.writeFileSync(path.join(repo, '.evyasys/knowledge/design/vendor-onboarding/inputs/brief.txt'), 'brief');
+  await run(repo, output({ mockup: MOCKUP, manifest: { module: 'Vendor' } }));
+  const index = fs.readFileSync(path.join(repo, '.evyasys/knowledge/design/README.md'), 'utf8');
+  assert.match(index, /## Vendor\n[\s\S]*\| \[.*\]\(\.\/vendor-onboarding\/DESIGN_CONTRACT\.md\) \| draft \| 1 \|/);
+  assert.equal(fs.readFileSync(path.join(repo, '.evyasys/knowledge/design/vendor-onboarding/inputs/brief.txt'), 'utf8'), 'brief');
+  assert.deepEqual(pipeline.list(repo).map(d => d.module), ['Vendor']);
+});

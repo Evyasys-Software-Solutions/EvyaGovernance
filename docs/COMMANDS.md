@@ -50,11 +50,26 @@ Then it **wires them into Claude Code** so nothing is skipped: a managed block i
 ## `/evyasys:Design`
 The step before Plan, for a feature with a screen or a workflow. Usually one person iterates until it is right.
 
+0. **Asks where your documents go.** Everything for a design lives in `.evyasys/knowledge/design/<id>/`. When you start, it creates that folder's `inputs/` sub-folder (with a short README) and asks you to drop requirement documents, wireframes, screenshots, specs or sample data there — or say "none". It reads what you put there before asking questions, so you answer less. The generated `.evyasys/knowledge/design/README.md` lists every design grouped by module.
 1. **Maps what exists** — screens, workflow, rules and roles of the module, and what the code already answers.
 2. **Asks every question in one batch**, each with a default — including the standard behaviour that is easy to forget: sorting, search, filters, paging, export, validation, empty / loading / error states, permissions, data lifecycle, QA needs and what is out of scope. Add your own domain questions in `.evyasys/knowledge/design/baseline.json`.
 3. **Builds a design contract and a clickable mockup** using only your application's own tokens and components (from `/evyasys:Docs`), so it looks and behaves like the real app.
 4. **Iterates with you** — change what you want, only that changes; every mockup version and contract is kept in `.evyasys/knowledge/design/<id>/`. An independent reviewer checks it against the existing UI and rules.
 5. **Ready is computed**: the reviewer says READY, every question has a decision (in scope / out of scope with a reason / default) and nothing is open. Then `/evyasys:Plan` derives the acceptance criteria from the contract, Build checks the diff against it and Qa derives test cases from it.
+
+### Seeing where it is
+
+Every Design, Plan, Build, Qa and Docs message ends with a small status board, computed from recorded times (never guessed):
+
+```
+▸ /evyasys:Build · phase 6 of 11: Review · elapsed 11m · working: quality-reviewer (opus, 1m)
+  ~14m remaining (from earlier runs) + your review at 2 gates · done ≈ 15:42 · next: Verify
+  Progress  [██████░░░░░░░░░░] 38%  ✔ Load  ✔ Gate 1  ✔ Code  ▶ Review  ○ Verify  ○ Gate 3
+  Agents    working: quality-reviewer · done 2: reference-scout 40s, spec-reviewer 3m
+  You       2 more points where I need your answer
+```
+
+It reads only what the work needs, asks its questions, and **then** shows the full timeline sized to your answers (a one-screen change is planned shorter than a whole module). The estimate says "rough" until the command has run before on your project.
 
 ### Just describe it
 

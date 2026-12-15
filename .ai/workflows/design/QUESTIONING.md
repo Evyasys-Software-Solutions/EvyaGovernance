@@ -7,6 +7,7 @@ The goal is a design with **no unknowns**, at the lowest cost to the user. The u
 
 ## Rules
 
+00. **Module and documents are never parameters.** The module comes from `kb-standard.js resolve --files <screens found> --text "<request>"` (free; ask only on `next: ask`, and when the user is unsure use `survey`, never a repository scan). The user's own documents are the ones in `inputs/` — read them before asking, ask only what they leave open.
 0. **Concept read first, conclusion last.** The first message restates in 4–6 lines what you understood (goal, users, what exists, what changes, what is out) and then asks. The contract and the mockup are produced only when the functional coverage check in `question-routing.md` has no open dimension — a screen is never drawn from a guess.
 1. **Code first.** After the app map, every baseline item the code already answers is shown as *"Today: <what exists> (`path:line`) — keep? (Y / change)"*, not asked.
 2. **Only the applicable items.** Run `node "$EVYA_AI/../scripts/lib/design-pipeline.js" baseline --types <featureTypes>` for the list that applies to this feature
