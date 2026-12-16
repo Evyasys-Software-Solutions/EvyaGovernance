@@ -512,7 +512,8 @@ decision, not drift. Anything not listed below is a defect.
 - **Replay-safe by contract.** Before its first confirmation a hook does only local, repeatable work; every confirmation is asked before the action it guards. A hook must keep this property.
 - It writes `.evyasys/.cache/.gitignore` (`*`) when the agent's output file lives there. It never answers a confirmation itself.
 - **Secrets never touch a file.** Setup's output holds credentials, so it is piped on standard input (`--result -`); the other utility commands use `--delete-result`.
-- **Session start.** `hooks/hooks.json` registers `hooks/session-start-cli.js`, which shows the onboarding / readiness line only. It does not inject the workflow or rule files (commands load those on demand, which keeps sessions lean) and always exits 0.
+- **Session start.** `hooks/hooks.json` registers `hooks/session-start-cli.js`, which shows the onboarding / readiness line and prunes `.evyasys/.cache/` (`scripts/lib/cache-prune.js`). It does not inject the workflow or rule files (commands load those on demand, which keeps sessions lean) and always exits 0.
+- **Cache pruning deletes files without `ctx.confirm`, by design.** `cache-prune.js` removes only files inside `.evyasys/.cache/` (git-ignored, rebuildable): temporary files after 1 day, anything unlisted after 14, run status after 30, check evidence after 90, then the oldest unlisted files first while over 20 MB (never one touched in the last day; run state is never evicted by size). It never removes `.gitignore`, `build/baseline.json`, `run/history.json`, `hook/*` (a pending confirmation's replay needs it; only the manual `--all` clears it) or any folder, re-checks a file's modified time before deleting, never follows a symbolic link and never throws. `EVYASYS_CACHE_PRUNE=off` switches off the automatic run at session start (the command-line run always runs).
 - **Run status** (`scripts/lib/run-status.js`, `.ai/core/progress-footer.md`): every delivery command ends its messages with a footer (phase, agents working, elapsed, estimate, next). Numbers come from recorded timestamps and the median of earlier runs; gates are never counted. The estimate is labelled rough until a command has run before.
 - **Git operations** — `git-policy.json` may list `blocked_operations` (chosen in Setup); the guard refuses them for Claude and, for `push`, in the pre-push hook. Defaults block nothing.
 - **Design storage** — `.evyasys/knowledge/design/<id>/`, indexed with the rest of the knowledge base (`history/` archives are not index entries).
@@ -602,7 +603,7 @@ guarded in code (see "QA safety" below). The Qa prompt discloses them before the
   artefacts are unchanged and no other name can be written (whitelisted in `build-verify.js`).
 - **`.evyasys/knowledge/`** — committed planning knowledge base (epic notes, data model, API contracts, decisions,
   glossary) with a generated `index.md`. Separate from `.evyasys/docs/`, which /evyasys:Docs regenerates.
-- **`.evyasys/.cache/`** — git-ignored (it ships its own `.gitignore`); holds Build's check evidence.
+- **`.evyasys/.cache/`** — git-ignored (it ships its own `.gitignore`); holds Build's check evidence and baseline, run status (`run/`) and the hook result files (`hook/`); pruned at session start by `cache-prune.js` (see "Hook runner").
 - **`tests/`** — `node --test` suites for the Plan, Build and Qa libraries and hooks.
 - **`.evyasys/qa/`** — `QA_TestPlan.xlsx` (workbook), `environments.json`, `ledger.json`, `defects/<runId>.md` (bug drafts),
   `specs.json` (Playwright case → spec index) are committed; `runs/` (call logs) ships its own `.gitignore` because responses can contain data.
