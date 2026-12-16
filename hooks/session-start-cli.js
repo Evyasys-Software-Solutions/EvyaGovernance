@@ -5,11 +5,17 @@
  * evyasys-load-context.js hook with a `ctx` that only collects the status lines, and emits them as `additionalContext`. It deliberately does NOT
  * inject the plugin's workflow / rule files into the session: those are loaded on demand by each command, which keeps the session lean.
  *
+ * It also prunes stale files from `.evyasys/.cache` (scripts/lib/cache-prune.js; off with EVYASYS_CACHE_PRUNE=off).
+ *
  * Always exits 0 and prints nothing when there is nothing to say, so a problem here can never block a session.
  */
 const loadContext = require('./evyasys-load-context');
 
 async function main() {
+  try {
+    const cachePrune = require('../scripts/lib/cache-prune');
+    if (cachePrune.isEnabled()) cachePrune.prune(require('../scripts/lib/config').resolveRepoRoot());
+  } catch { /* housekeeping must never cost the user their status line, even if the module is missing */ }
   const lines = [];
   await loadContext({ statusOnly: true, send: message => lines.push(String(message)) });
   if (lines.length === 0) return;
