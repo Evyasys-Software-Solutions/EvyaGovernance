@@ -36,6 +36,7 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 | Register QA environments | `node scripts/lib/qa-env.js add --name dev --kind dev --url … --api-url …` (kinds: local, dev, test, staging, prod) |
 | Lower token use | `/evyasys:Setup` offers context compression (needs Python 3.8+); `EVYASYS_COMPRESS=0` bypasses it. Saved in `~/.evyasys/settings.json`, kept across updates |
 | Network timeout | Every outbound request times out after 30 s so a stalled connection cannot hang a run; change with `EVYASYS_HTTP_TIMEOUT_MS` (milliseconds) |
+| Cache housekeeping | Stale files in `.evyasys/.cache` are pruned at session start (files that are not run state are held under 20 MB); `EVYASYS_CACHE_PRUNE=off` disables the automatic run (the command line still works) |
 | Force a tool per run | `EVYASYS_PM_TOOL`, `EVYASYS_NOTIFY_TOOL`, `EVYASYS_REPO_ROOT` environment variables |
 
 **Notifications your channel receives** (after your approval). Teams cards share one layout — a coloured header band (blue planning · amber in flight · green done · red action required), 3–6 key facts, a table with real columns, a **Next:** line naming the command to run, and an **Open in Azure DevOps / Jira / GitHub** button. Board IDs are clickable.
@@ -52,7 +53,7 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 
 ## Command-line tools (for CI and power users)
 
-The slash commands call these; you can run them directly. Path: your plugin folder's `scripts/lib/` (for example `~/.claude/plugins/marketplaces/EvyaGovernance/scripts/lib/`). They honour `EVYASYS_REPO_ROOT` (default: current folder).
+The slash commands call these; you can run them directly. Path: your plugin folder's `scripts/lib/` (for example `~/.claude/plugins/marketplaces/EvyaGovernance/scripts/lib/`). They honour `EVYASYS_REPO_ROOT` (default: current folder), except `context-budget.js`, which always reports on the plugin it lives in.
 
 | Tool | Purpose |
 |---|---|
@@ -60,6 +61,7 @@ The slash commands call these; you can run them directly. Path: your plugin fold
 | `node docs-check.js [--json]` | Documentation health check (structure, links, measured facts, wiring, **folder-guide coverage**) — exit 1 on errors; ideal for CI |
 | `node docs-versions.js scan \| write` | Project inventory (name, version, framework, dependencies) / write version documents |
 | `node project-checks.js detect \| run \| evidence` | Detect and run your project's lint / type-check / build / test and record evidence |
+| `node cache-prune.js [--dry-run] [--all]` | Remove stale cache files now; `--all` removes every removable file at once, including pending hook result files, Build evidence and run status (not `.gitignore`, `build/baseline.json` or `run/history.json`) |
 | `node board-snapshot.js [--refresh] [--json]` | Read the epics and stories on your board once (cached) |
 | `node pm-state.js <StoryID> "<State>"` | Move a story using its numeric board ID |
 | `node qa-env.js list \| add \| check` | Manage QA environments and the production write guard |
@@ -67,6 +69,7 @@ The slash commands call these; you can run them directly. Path: your plugin fold
 | `node qa-workbook.js summary \| cases` | Read the QA workbook |
 | `node qa-specs.js sync \| run` | Keep Playwright specs in step with the plan; run them |
 | `node consistency-scan.js` | UI and back-end consistency findings as JSON |
+| `node context-budget.js [--command <Name>] [--json]` | The fixed instruction load of each command and its agents, from the markdown files whose names appear in them (no model tokens; leaves out briefs, code read and conversation) |
 | `python scripts/repo_scan.py --summary \| --hint "…" \| --story ID --diff` | Lightweight repository scan |
 
 ## Complete artefact map
@@ -127,7 +130,7 @@ The slash commands call these; you can run them directly. Path: your plugin fold
 │   └── runs/<runId>/calls.jsonl       ← API call log (git-ignored — responses can hold data)
 │
 ├── checks.json                        ← optional: your own lint/test/build commands for Build
-├── .cache/                            ← Build's check evidence (git-ignored automatically)
+├── .cache/                            ← Build's check evidence and baseline, run status, hook result files (pruned automatically) (git-ignored automatically)
 │
 └── releases/                          ← Qa release (output)
     ├── Release_v1.2.0_2026-05-21.md
