@@ -52,7 +52,7 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 
 ## Command-line tools (for CI and power users)
 
-The slash commands call these; you can run them directly. Path: your plugin folder's `scripts/lib/` (for example `~/.claude/plugins/marketplaces/EvyaGovernance/scripts/lib/`). They honour `EVYASYS_REPO_ROOT` (default: current folder).
+The slash commands call these; you can run them directly. Path: your plugin folder's `scripts/lib/` (for example `~/.claude/plugins/marketplaces/EvyaGovernance/scripts/lib/`). They honour `EVYASYS_REPO_ROOT` (default: current folder), except `context-budget.js`, which always reports on the plugin it lives in.
 
 | Tool | Purpose |
 |---|---|
@@ -67,6 +67,7 @@ The slash commands call these; you can run them directly. Path: your plugin fold
 | `node qa-workbook.js summary \| cases` | Read the QA workbook |
 | `node qa-specs.js sync \| run` | Keep Playwright specs in step with the plan; run them |
 | `node consistency-scan.js` | UI and back-end consistency findings as JSON |
+| `node context-budget.js [--command <Name>] [--json]` | The fixed instruction load of each command and its agents, from the markdown files whose names appear in them (no model tokens; leaves out briefs, code read and conversation) |
 | `python scripts/repo_scan.py --summary \| --hint "…" \| --story ID --diff` | Lightweight repository scan |
 
 ## Complete artefact map
