@@ -155,6 +155,7 @@ function setPhase(repoRoot, { name, next, now = Date.now() }) {
   closePhase(repoRoot, state, now);
   state.index          = target === -1 ? state.phases.length - 1 : target;
   state.phaseStartedAt = now;
+  state.steps          = [];
   if (next !== undefined) state.next = next;
   save(repoRoot, 'current.json', state);
   return state;
@@ -215,6 +216,28 @@ function clock(ms) {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+/** One line of sub-progress under the current phase (a test layer, a batch): { name, state: queued|running|done|failed|blocked|timeout, done, total, failed, note }. Replaced by name; never counted in the estimate. */
+function step(repoRoot, { name, state = 'running', done, total, failed = 0, note = '', now = Date.now() }) {
+  const run = load(repoRoot, 'current.json');
+  if (!run || !name) return null;
+  const steps = (run.steps || []).filter(s => s.name !== name);
+  const before = (run.steps || []).find(s => s.name === name);
+  steps.push({ name: String(name).slice(0, 24), state, done, total, failed, note: String(note).slice(0, 80), startedAt: before && before.state === state ? before.startedAt : now, at: now });
+  run.steps = steps.slice(-8);
+  save(repoRoot, 'current.json', run);
+  return run;
+}
+
+const STEP_MARK = { queued: '·', running: '…', done: '✔', failed: '✖', blocked: '⛔', timeout: '⏱' };
+function stepLines(run, now) {
+  return (run.steps || []).map(s => {
+    const counts = s.total ? ` ${s.done === undefined ? 0 : s.done}/${s.total}` : '';
+    const bad = s.failed ? ` ${s.failed} failing` : '';
+    const time = s.state === 'running' ? ` ${formatDuration(now - s.startedAt)}` : '';
+    return `    ${STEP_MARK[s.state] || '·'} ${s.name.padEnd(12)}${s.state}${counts}${bad}${time}${s.note ? ` — ${s.note}` : ''}`;
+  });
+}
+
 function footer(repoRoot, now = Date.now()) {
   const state = load(repoRoot, 'current.json');
   if (!state) return 'No Evyasys command is running.';
@@ -231,6 +254,7 @@ function footer(repoRoot, now = Date.now()) {
     : 'finishing';
   return [
     `▸ /evyasys:${state.command} · phase ${state.index + 1} of ${state.phases.length}: ${state.phases[state.index]} · elapsed ${elapsed} · ${working}`,
+    ...stepLines(state, now),
     `  ${remaining}${state.next ? ` · next: ${state.next}` : ''}`,
   ].join('\n');
 }
@@ -311,12 +335,13 @@ function main() {
     phase:         () => args.name && locked(setPhase)(repoRoot, { name: args.name, next: args.next }),
     'agent-start': () => args.name && locked(agentStart)(repoRoot, { name: args.name, model: args.model }),
     'agent-end':   () => args.name && locked(agentEnd)(repoRoot, { name: args.name }),
+    step:          () => args.name && locked(step)(repoRoot, { name: args.name, state: args.state, done: args.done === undefined ? undefined : Number(args.done), total: args.total === undefined ? undefined : Number(args.total), failed: Number(args.failed || 0), note: args.note }),
     end:           () => locked(finish)(repoRoot),
     footer:        () => true,
     outlook:       () => args.command && args.phases && true,
   };
   if (!actions[sub] || actions[sub]() === undefined) {
-    process.stderr.write('Usage: run-status.js start --command C --phases "A,B,Gate 1" [--scale 1.5] | phase --name N | agent-start --name N [--model M] | agent-end --name N | end | footer | outlook --command C --phases "A,B" [--agents "B=x,y"]\n');
+    process.stderr.write('Usage: run-status.js start --command C --phases "A,B,Gate 1" [--scale 1.5] | phase --name N | agent-start --name N [--model M] | agent-end --name N | step --name N --state running|done|failed|blocked [--done 3 --total 9 --failed 1 --note T] | end | footer | outlook --command C --phases "A,B" [--agents "B=x,y"]\n');
     process.exit(2);
   }
   if (sub === 'outlook' && args.scale) {
@@ -330,4 +355,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { begin: locked(begin), setPhase: locked(setPhase), agentStart: locked(agentStart), agentEnd: locked(agentEnd), finish: locked(finish), footer, board, outlook, estimate, formatDuration };
+module.exports = { step: locked(step), begin: locked(begin), setPhase: locked(setPhase), agentStart: locked(agentStart), agentEnd: locked(agentEnd), finish: locked(finish), footer, board, outlook, estimate, formatDuration };

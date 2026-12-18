@@ -21,6 +21,7 @@ const { acIdsOf }       = require('./md-sections');
 const { isFile }        = require('./fs-utils');
 const { verifyCodeParses } = require('./verifier');
 const { scanFiles }        = require('./build-security');
+const archScan            = require('./build-architecture');
 const { changedFiles, REQUIRED_ARTEFACTS, REPORT_ARTEFACT } = require('./build-entry');
 
 function checkIntegrity(repoRoot, files) {
@@ -59,12 +60,23 @@ function blockedResult(entry, message) {
   };
 }
 
+/** The security evidence. A scan or policy that cannot run is a visible note, never a failed verification: the security layer fails open. */
+function securityEvidence(repoRoot, security, safe) {
+  let policy = { gate: 'warn' };
+  try { policy = require('./sec-scan').policyFor(repoRoot); } catch { /* the default policy stands */ }
+  try {
+    return { review: security.review || null, scan: scanFiles(repoRoot, safe), policy };
+  } catch (err) {
+    return { review: security.review || null, scan: [], policy, unavailable: err.message };
+  }
+}
+
 /**
  * Evaluate one story. `testsMode` (when the user passed --tests / --no-tests) overrides the agent's claim.
- * `artefacts` is the { name: body } map the agent supplied. `security` ({ review }) and `knowledge` switch on the
- * security and module-knowledge gates; the scan of the changed files is run here, from disk. Never throws.
+ * `artefacts` is the { name: body } map the agent supplied. `security` ({ review }), `architecture` ({ review }) and `knowledge` switch on the
+ * security, architecture and module-knowledge gates; the scan of the changed files is run here, from disk. Never throws.
  */
-function verifyStory(repoRoot, entry, { testsMode, artefacts = {}, security, knowledge } = {}) {
+function verifyStory(repoRoot, entry, { testsMode, artefacts = {}, security, architecture, knowledge } = {}) {
   try {
     const effective = { ...entry, testsMode: testsMode || entry.testsMode };
     const files     = changedFiles(effective);
@@ -84,7 +96,8 @@ function verifyStory(repoRoot, entry, { testsMode, artefacts = {}, security, kno
       artefactsMissing: REQUIRED_ARTEFACTS.filter(name => !artefacts[name]),
       storyFound: !!storyDir,
       isRepo:     gitOps.isRepo(repoRoot),
-      security:   security ? { review: security.review || null, scan: scanFiles(repoRoot, safe) } : undefined,
+      security:   security ? securityEvidence(repoRoot, security, safe) : undefined,
+      architecture: architecture ? archScan.evidence(repoRoot, architecture, safe) : undefined,
       knowledge,
     });
     return { ...result, evidence, testTotals: quality.totals, testsMode: effective.testsMode };

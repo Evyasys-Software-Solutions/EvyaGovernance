@@ -222,7 +222,8 @@ function agentOutput(entry = {}, review = CLEAN_REVIEW) {
     prReport: GOOD_REPORT, kb: { unchanged: { shared: 'fixture change that documents no behaviour' } }, ...entry,
   };
   const art = (name) => `=== EVYA_ARTEFACT: S-1 :: ${name} ===\n# ${name}\nbody\n=== END_EVYA_ARTEFACT: S-1 :: ${name} ===`;
-  return [`<!-- EVYABUILD: S-1\n${JSON.stringify(meta)}\n-->`, ...['TechBrainstorm.md', 'DevSummary.md', 'CodeReview.md', 'TestPlan.md'].map(art), `<!-- EVYASECURITY: S-1\n${JSON.stringify({ summary: 'No issues.', rounds: 1, findings: [] })}\n-->`, ...(review ? [`<!-- EVYAPRREVIEW: S-1\n${JSON.stringify(review)}\n-->`] : [])].join('\n');
+  return [`<!-- EVYABUILD: S-1\n${JSON.stringify(meta)}\n-->`, ...['TechBrainstorm.md', 'DevSummary.md', 'CodeReview.md', 'TestPlan.md'].map(art), `<!-- EVYAARCH: S-1\n{"summary":"ok","rounds":1,"findings":[]}\n-->`,
+    `<!-- EVYASECURITY: S-1\n${JSON.stringify({ summary: 'No issues.', rounds: 1, findings: [] })}\n-->`, ...(review ? [`<!-- EVYAPRREVIEW: S-1\n${JSON.stringify(review)}\n-->`] : [])].join('\n');
 }
 
 async function runBuild(root, agentResult, args = 'S-1') {

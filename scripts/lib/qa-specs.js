@@ -38,7 +38,7 @@ const { caseHash } = require('./qa-model');
 const SPEC_ROOT   = ['tests', 'e2e', 'qa'];
 const INDEX_FILE  = ['.evyasys', 'qa', 'specs.json'];
 const FIXTURES    = '_fixtures.ts';
-const FIXTURE_VERSION = 2;
+const FIXTURE_VERSION = 3;
 const ANSI_RE     = /\u001b\[[0-9;]*[A-Za-z]/g;
 const TITLE_ID_RE = /\btest(?:\.(?:only|skip|fixme|fail))?\(\s*['"`]\[([A-Z]{2,6}-\d{3,})\]/g;
 const TEST_TITLE_RE = /\btest(?:\.(?:only|skip|fixme|fail))?\(\s*['"`]/g;
@@ -71,7 +71,25 @@ function refuse(method, url) {
   return new Error('[evyasys:qa] ' + method + ' ' + url + ' refused: this environment is read-only');
 }
 
+// Screenshots are a verification aid the person chose before the run (QA_SCREENSHOTS = on | failure | off, default off) — never for backend layers.
+// They are viewport-only, mask password fields and anything marked data-qa-mask, and never change a result: any failure here is ignored.
+const SHOTS = process.env.QA_SCREENSHOTS || 'off';
+const SHOT_DIR = process.env.QA_SHOT_DIR || '';
+
 export const test = base.extend({
+  // Overriding the page fixture (not an auto fixture) means a request-only API test never starts a browser for this.
+  page: async ({ page }, use, testInfo) => {
+    await use(page);
+    if (SHOTS === 'off' || !SHOT_DIR) return;
+    if (SHOTS === 'failure' && testInfo.status === testInfo.expectedStatus) return;
+    try {
+      const id = (testInfo.title.match(/[A-Z]{2,}-\\d+/) || ['case'])[0] + (testInfo.retry ? '-retry' + testInfo.retry : '');
+      const file = SHOT_DIR + '/' + id + '.png';
+      await require('fs').promises.mkdir(SHOT_DIR, { recursive: true });
+      await page.screenshot({ path: file, fullPage: false, animations: 'disabled', mask: [page.locator('input[type=password]'), page.locator('[data-qa-mask]')] });
+      await testInfo.attach('screenshot', { path: file, contentType: 'image/png' });
+    } catch { /* a screenshot never changes a result */ }
+  },
   // Routing on the context also covers pages the test opens (popups, new tabs).
   context: async ({ context }, use) => {
     await context.route('**/*', route => {

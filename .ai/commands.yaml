@@ -35,6 +35,34 @@ commands:
     teams_event: dev-finished
     output: .evyasys/board/**/<id>_DevSummary.md · _TechBrainstorm.md · _CodeReview.md · _TestPlan.md · _BuildReport.md
 
+  architecture:
+    trigger: /EvyaArchitecture
+    skill: evyasys-architecture
+    agent: workflows/architecture/AGENT.md
+    prompt: workflows/architecture/PROMPT.md
+    template: workflows/architecture/ARCHITECTURE_TEMPLATE.md
+    checklist: workflows/architecture/CHECKLIST.md
+    questioning: workflows/architecture/QUESTIONING.md
+    args:
+      - name: mode
+        required: false
+        hint: "--scan | --advise | --init | --check"
+    output: .evyasys/architecture/evyasys/ (client/ is never written)
+
+  security:
+    trigger: /EvyaSecurity
+    skill: evyasys-security
+    agent: workflows/security/AGENT.md
+    prompt: workflows/security/PROMPT.md
+    template: workflows/security/SECURITY_TEMPLATE.md
+    checklist: workflows/security/CHECKLIST.md
+    questioning: workflows/security/QUESTIONING.md
+    args:
+      - name: mode
+        required: false
+        hint: "--scan | --advise | --init | --check"
+    output: .evyasys/security/evyasys/ (client/ is never written)
+
   qa:
     trigger: /EvyaQa
     skill: evyasys-qa

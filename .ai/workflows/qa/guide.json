@@ -1,0 +1,119 @@
+{
+  "qa": [
+    {
+      "id": "qa-who",
+      "ask": "Who verifies a story — the QA team, the developers, or AI only?",
+      "options": [
+        "QA team",
+        "developers",
+        "AI only"
+      ],
+      "default": "QA team",
+      "feeds": "remembered for the Qa agents (project memory) — they word the sign-off ask for who reads it"
+    },
+    {
+      "id": "qa-test-db",
+      "ask": "Which environment variable holds your standalone test database URL (never the live one)?",
+      "default": "QA_TEST_DATABASE_URL",
+      "feeds": "which variable qa-db.js reads for the standalone test database; it is still verified every run"
+    },
+    {
+      "id": "qa-e2e-target",
+      "ask": "Where should E2E tests run — a local app we start, or a test environment you registered?",
+      "options": [
+        "local app",
+        "registered test environment"
+      ],
+      "default": "local app",
+      "feeds": "remembered for the Qa agents — where they point the E2E layer"
+    },
+    {
+      "id": "qa-roles",
+      "ask": "Which roles exist, and which environment variables hold their test logins?",
+      "default": "none yet",
+      "feeds": "remembered for the Qa agents — Permission scenarios and E2E sign-in"
+    },
+    {
+      "id": "qa-depth",
+      "ask": "How deep should the scenario review go — Lean (3 extra per feature), Standard (5) or Thorough (8)?",
+      "options": [
+        "Lean",
+        "Standard",
+        "Thorough"
+      ],
+      "default": "Standard",
+      "feeds": "the cap on missing scenarios the reviewer may propose per feature (3 / 5 / 8) — read by qa-module-workbook.js upsert --proposals"
+    },
+    {
+      "id": "qa-folders",
+      "ask": "Where do your frontend and backend unit tests live?",
+      "default": "detected from the project",
+      "feeds": "remembered for the Build and Qa agents — where each set of unit tests lives (FE and BE stay separate)"
+    },
+    {
+      "id": "qa-regression",
+      "ask": "When should the regression scenarios re-run — every story, every release, or only on request?",
+      "options": [
+        "every story",
+        "every release",
+        "on request"
+      ],
+      "default": "every release",
+      "feeds": "remembered for the Qa agents — how much they re-run"
+    }
+  ],
+  "design": [
+    {
+      "id": "design-users",
+      "ask": "Who uses this — which roles, and what is the top thing each wants to do?",
+      "default": "ask in the discussion",
+      "feeds": "the screens and flows /evyasys:Design drafts"
+    },
+    {
+      "id": "design-flows",
+      "ask": "What are the three most important flows from start to finish?",
+      "default": "ask in the discussion",
+      "feeds": "the contract and mockup"
+    },
+    {
+      "id": "design-states",
+      "ask": "Which states must be designed — empty, loading, error, no permission?",
+      "default": "all four",
+      "feeds": "the baseline questions of /evyasys:Design"
+    },
+    {
+      "id": "design-devices",
+      "ask": "Which devices and screen sizes must it work on?",
+      "default": "desktop and tablet",
+      "feeds": "the mockup viewports"
+    },
+    {
+      "id": "design-a11y",
+      "ask": "What accessibility level is expected?",
+      "options": [
+        "basic (labels, keyboard)",
+        "WCAG AA"
+      ],
+      "default": "basic (labels, keyboard)",
+      "feeds": "Accessibility scenarios in /evyasys:Qa"
+    },
+    {
+      "id": "design-data",
+      "ask": "Does the screen show personal or financial data that must be masked or restricted?",
+      "default": "no",
+      "feeds": "security notes and screenshot masking"
+    },
+    {
+      "id": "design-scope",
+      "ask": "What is explicitly out of scope for now?",
+      "default": "nothing stated",
+      "feeds": "the story split in /evyasys:Plan"
+    },
+    {
+      "id": "design-approver",
+      "ask": "Who approves the design before development starts?",
+      "default": "the requester",
+      "feeds": "the readiness gate of /evyasys:Design"
+    }
+  ]
+}

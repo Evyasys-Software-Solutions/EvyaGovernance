@@ -17,6 +17,8 @@
 
 const CRITICAL  = 'critical';
 const IMPORTANT = 'important';
+// A note is shown in the report and the pull request but holds nothing back: it is how security informs without stopping a delivery.
+const NOTE      = 'note';
 const RANK      = { SUCCESS: 0, PARTIAL: 1, BLOCKED: 2 };
 const MIN_SKIP_REASON = 15;
 const STATIC_CHECKS   = ['format', 'lint', 'typecheck', 'build'];
@@ -113,16 +115,46 @@ function lintReview({ entry, issue }) {
   if ((entry.importantFindings || 0) > 0) issue(IMPORTANT, 'review', `${entry.importantFindings} Important review finding(s) remain`);
 }
 
+/**
+ * Security never holds work for its own failure or for a judgement call. `security_gate` (client setting): `warn` (default) — everything is reported; only a high-confidence
+ * credential in code or a critical the reviewer confirmed and the change introduced stops the story; `block` — also an open high finding and a missing review; `off` — notes only.
+ */
 function lintSecurity({ security, issue }) {
   if (!security) return;
   const { review, scan } = security;
+  const strict = (security.policy || {}).gate === 'block';
+  const off    = (security.policy || {}).gate === 'off';
+  const stop   = strict ? CRITICAL : NOTE;
+  if (security.unavailable) issue(NOTE, 'security', `the security scan could not run (${security.unavailable}) — nothing was checked, so look at the change yourself`);
   if (!review) {
-    issue(CRITICAL, 'security', 'no independent security review was recorded — run evyasys-security-reviewer on the final diff and emit its EVYASECURITY block');
+    issue(strict ? CRITICAL : NOTE, 'security', 'no independent security review was recorded — run evyasys-security-reviewer on the final diff and emit its EVYASECURITY block');
   } else {
-    review.blocking.forEach(f => issue(CRITICAL, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text} (fix it; this cannot be accepted)`));
-    review.open.filter(f => f.severity === 'medium').forEach(f => issue(IMPORTANT, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text}`));
+    review.blocking.forEach(f => issue(strict || (f.severity === 'critical' && f.introduced !== false && !off) ? CRITICAL : stop, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text}${(strict || (f.severity === 'critical' && f.introduced !== false && !off)) ? ' (fix it; this cannot be accepted)' : ''}`));
+    review.open.filter(f => f.severity === 'medium').forEach(f => issue(strict ? IMPORTANT : NOTE, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text}`));
   }
-  (scan || []).forEach(f => issue(f.severity === 'critical' ? CRITICAL : IMPORTANT, 'security', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}`));
+  (scan || []).forEach(f => issue(f.severity === 'critical' && !off ? CRITICAL : (strict ? IMPORTANT : NOTE), 'security', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}${f.severity === 'critical' ? '' : ' (accept: evyasys:allow-security <reason> on the line, or rules_off in .evyasys/security/client/overrides.md)'}`));
+}
+
+/**
+ * The architecture gate never holds work for its own failure or for a judgement call. `architecture_gate` (client setting): `warn` (default) — a missing review, a scan that
+ * could not run and medium findings are *notes*; what still stops a story is a high / critical finding the reviewer confirmed and this change introduced, and a high / critical
+ * pattern the scan proved; `block` — a missing review and medium findings hold the story too; `off` — notes only.
+ */
+function lintArchitecture({ architecture, issue }) {
+  if (!architecture) return;
+  const { review, scan } = architecture;
+  const strict = (architecture.policy || {}).gate === 'block';
+  const off    = (architecture.policy || {}).gate === 'off';
+  const soft   = strict ? IMPORTANT : NOTE;
+  const where  = f => (f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : '');
+  if (architecture.unavailable) issue(NOTE, 'architecture', `the architecture scan could not run (${architecture.unavailable}) — nothing was checked, so look at the structure yourself`);
+  if (!review) {
+    issue(strict ? CRITICAL : NOTE, 'architecture', 'no independent architecture review was recorded — run evyasys-architect (review) on the final diff and emit its EVYAARCH block');
+  } else {
+    review.blocking.forEach(f => issue(strict || (f.introduced !== false && !off) ? CRITICAL : NOTE, 'architecture', `open ${f.severity} finding${where(f)} — ${f.text}${f.introduced === false ? ' (already in the code before this story)' : ' (fix it; this cannot be accepted)'}`));
+    review.open.filter(f => f.severity === 'medium').forEach(f => issue(soft, 'architecture', `open ${f.severity} finding${where(f)} — ${f.text}`));
+  }
+  (scan || []).filter(f => f.severity !== 'low').forEach(f => issue(f.severity === 'medium' ? soft : (off ? NOTE : CRITICAL), 'architecture', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}${f.severity === 'medium' ? ' (accept: evyasys:allow-architecture <reason> on the line, or rules_off in .evyasys/architecture/client/overrides.md)' : ''}`));
 }
 
 function lintKnowledge({ knowledge, issue }) {
@@ -155,9 +187,11 @@ function evaluateStory(input) {
   lintIntegrity(ctx);
   lintReview(ctx);
   lintSecurity(ctx);
+  lintArchitecture(ctx);
   lintKnowledge(ctx);
 
-  const computed = issues.some(i => i.severity === CRITICAL) ? 'BLOCKED' : issues.length > 0 ? 'PARTIAL' : 'SUCCESS';
+  const counted  = issues.filter(i => i.severity !== NOTE);
+  const computed = counted.some(i => i.severity === CRITICAL) ? 'BLOCKED' : counted.length > 0 ? 'PARTIAL' : 'SUCCESS';
   const claimed  = RANK[input.entry.verdict] === undefined ? 'BLOCKED' : input.entry.verdict;
   const verdict  = worst(claimed, computed);
 
@@ -166,6 +200,7 @@ function evaluateStory(input) {
     gates[name] = gateStatus(issues, name);
   }
   if (input.security)  gates.security  = gateStatus(issues, 'security');
+  if (input.architecture) gates.architecture = gateStatus(issues, 'architecture');
   if (input.knowledge) gates.knowledge = gateStatus(issues, 'knowledge');
   if (input.entry.testsMode !== 'write') { gates.tests = 'N/A'; gates.testQuality = 'N/A'; gates.acCoverage = 'N/A'; }
 

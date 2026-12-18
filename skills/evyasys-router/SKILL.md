@@ -20,6 +20,9 @@ Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do
 | epics, stories and tasks from a requirement or document | **Plan** | "plan", "break down", "write stories", "estimate", a requirement or a reference document |
 | code written for planned stories | **Build** | a story or epic ID with "build", "implement", "develop", "fix", "continue" |
 | testing, a QA workbook, bug filing, sign-off, release notes | **Qa** | "test", "QA", "sign off", "regression", "release notes" |
+| the project's structure, where things belong, reusable building blocks, constants / theme / naming | **Architecture** | "review the architecture", "where should this go", "is there something reusable for" |
+| security of the project: secrets, access, input handling | **Security** | "check security", "is this safe", "review security" |
+| how to use a command, what a command does, "help" | **any command with `--help`** | "how do I use Plan", "what does Qa do", "help" — run `/evyasys:<Command> --help` (or `node scripts/lib/command-help.js` for the list) |
 | project documentation, rules, module knowledge | **Docs** | "document", "learn the codebase", "update the docs", "the module docs are wrong" (a plain question such as "what does module X do" is an **Ask** — answered from the module knowledge, no command) |
 | install, configure, update, repair, health check | **Setup / Update / Repair / Diagnose** | "set up", "connect Azure DevOps", "something is broken" |
 

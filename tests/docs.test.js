@@ -442,10 +442,14 @@ test('guard: protected paths block any write, and real-looking secrets are block
 
   const secrets = [
     '-----BEGIN RSA PRIVATE KEY-----', `const k = "AKIA${'A1B2C3D4E5F6G7H8'}";`, `token = "ghp_${'a'.repeat(36)}"`, `slack = "xoxb-1234567890-abcdef"`,
-    `Server=x;AccountKey=${'A'.repeat(44)}==;`, `jwt = "eyJ${'a'.repeat(20)}.eyJ${'b'.repeat(20)}.${'c'.repeat(12)}"`,
+    `Server=x;AccountKey=${'A'.repeat(44)}==;`, `key = "sk-ant-api03-${'a'.repeat(30)}"`, `k = "sk_live_${'a'.repeat(24)}"`,
   ];
   for (const line of secrets) assert.equal(guard.checkText([], 'src/a.js', line).length, 1, line);
   assert.deepEqual(guard.checkText([], 'src/a.js', 'const id = "AKIAIOSFODNN7EXAMPLE";'), [], 'documented example keys are exempt');
+  const soft = [`jwt = "eyJ${'a'.repeat(20)}.eyJ${'b'.repeat(20)}.${'c'.repeat(12)}"`, `apiKey: "AIza${'a'.repeat(35)}"`];
+  for (const line of soft) assert.deepEqual(guard.checkText([], 'src/firebase.js', line), [], 'a public / low-confidence key never stops a write');
+  assert.deepEqual(guard.checkText([], '.env.example', `AWS=AKIA${'A1B2C3D4E5F6G7H8'}`), [], 'a sample file is not a leak');
+  assert.deepEqual(guard.checkText([], 'tests/a.test.js', `AWS=AKIA${'A1B2C3D4E5F6G7H8'}`), []);
   assert.deepEqual(guard.checkText([], 'src/a.js', `key = "AKIA${'A1B2C3D4E5F6G7H8'}" // evyasys:allow-secret (test fixture)`), []);
   assert.deepEqual(guard.checkText([], 'src/a.js', 'const password = process.env.DB_PASSWORD;'), []);
   assert.deepEqual(guard.checkText([], '.evyasys/docs/x.md', secrets[0]), [], 'documentation is never guarded');

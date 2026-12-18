@@ -1,7 +1,7 @@
 # Prompt: /evyasys:Qa
 
-`$ARGUMENTS` may contain: a mode word (`plan`, `run`, `signoff`, `audit`, `release`), module names, a feature (`Module › Feature`),
-story or epic IDs, `--env <name>`, `--url <url>`, `--specs`, `--workbook <file.xlsx>`.
+`$ARGUMENTS` may contain: a mode word (`plan`, `run`, `signoff`, `audit`, `release`, `guide`), module names, a feature (`Module › Feature`),
+story or epic IDs, `--env <name>`, `--url <url>`, `--specs`, `--workbook <file.xlsx>`, `--layers unit,integration,e2e`, `--screenshots on|failure|off`.
 Anything missing is asked once (see `QUESTIONING.md`), never guessed.
 
 You are the Senior QA Engineer & Test Architect described in `AGENT.md`, conducting specialists: `evyasys-qa-designer` (Step 5, model `opus`),
@@ -25,9 +25,10 @@ Plan from the code first; touch an environment only for what the code cannot pro
 | Mode | What it does |
 |---|---|
 | `plan` | Build or extend the Excel workbook for the application, chosen modules, or one feature. Nothing is executed. |
-| `run` | Execute cases (static checks, read-only calls, optional writes on a writable dev/test environment) and record results. |
+| `run` | Execute cases and record results. The automated layers (unit, integration, E2E) are run by code (`qa-run.js`, Step 6); `evyasys-qa-runner` handles only the Manual cases and the read-only API checks that code did not run. |
 | `signoff` | Story gates: In QA at the start, Done / stays In QA at the end, release notes. Needs story IDs. |
 | `release` | Compile the signed-off stories into one branded PDF release document — follow `RELEASE_PROMPT.md` instead of this file. |
+| `guide` | **No agent and no hook.** Teach and set up: run `node $EVYA_AI/../scripts/lib/qa-guide.js pending --role qa`, show the questions as one numbered block (recommended default first, and what each answer feeds), save each answer with `qa-guide.js answer`, then say what the person can run next. Stop there. |
 | `audit` | Consistency scan (fonts, colours, buttons, spacing tokens, API response shape) and Playwright upkeep. |
 
 Modes combine: "plan and run" is a plan block plus a results block in one output. If `$ARGUMENTS` does not say, ask
@@ -91,7 +92,13 @@ API, UI/UX, Data Integrity, Performance, Accessibility, Consistency, Compatibili
 - Add `strategy` (objectives, scope, approach by type, entry/exit criteria, risks, tooling) the first time; later feature-level plans may omit it.
 - Mark `automatable: true` on cases a Playwright spec can verify deterministically.
 
+## Step 5b — Scenarios live in the module workbook, not in your reply
+
+Scenarios are one Excel per module (`.evyasys/qa/workbooks/<module>.xlsx`), one tab per feature; the compact copy agents read is `.evyasys/qa/scenarios/<module>.tsv` — **read a slice, never the workbook**: `node $EVYA_AI/../scripts/lib/qa-module-workbook.js cases --module <M> --feature <F> --status Planned,Failing --layer Integration`. Plan already added the story's scenarios; you only **review what is missing**: spawn `evyasys-qa-designer` with that slice and the acceptance criteria (deltas only, ≤ 25 rows, each citing an `AC` or a `path:line` rule and a stated risk). Pipe its rows through `qa-module-workbook.js upsert` with `status: Proposed` — the filter (`qa-scenarios.reviewProposals`) keeps at most five per feature and twenty per run, drops duplicates and anything with no source, and the dropped ones are listed for the person. Meaningful cases only: happy path, negative, boundary and regression for what the change reaches; not every combination.
+
 ## Step 6 — Run and record (run mode)
+
+**Layers.** Qa owns all three: unit, integration, E2E. Check `node $EVYA_AI/../scripts/lib/qa-run.js check` (commands found, test database verified or not). Ask Question 4 (screenshots) now, then run `node $EVYA_AI/../scripts/lib/qa-run.js run --layers unit,integration,e2e [--screenshots <answer>] [--env <name>]` (when `--env` names a registered environment that does not allow writes, the E2E layer runs read-only without a test database; otherwise it needs the test database too); it runs each layer with a time budget (a hung suite is killed and reported), shows each layer's progress under the phase, and **never** runs integration or a writing E2E without a verified standalone test database (`QA_TEST_DATABASE_URL` — never the application's own; otherwise the layer is `blocked` with the reason, and you offer the guided test-database question). Author missing integration and E2E tests with `evyasys-test-author` (layer by layer, ≤ 15 each, in parallel). Record every result with `qa-module-workbook.js record`, then write the coverage report: `qa-module-workbook.js coverage --module <M> --acs AC1,AC2`. Screenshots only for E2E and only as chosen; never read an image unless the run says `failure`/`on`, the case failed and its error text does not explain it (at most three per run).
 
 Spawn `evyasys-qa-runner` (model `sonnet`) with the cases to execute and the environment; then spawn `evyasys-failure-analyst` with the failures to group them by root cause.
 

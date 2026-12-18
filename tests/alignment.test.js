@@ -37,7 +37,7 @@ test('one version everywhere', () => {
 
 test('every command has a skill, a workflow folder and a command file that name each other', () => {
   const commands = fs.readdirSync(path.join(ROOT, 'commands')).filter(f => f.endsWith('.md')).map(f => f.replace(/\.md$/, ''));
-  const withWorkflow = new Set(['Design', 'Plan', 'Build', 'Qa', 'Docs', 'Diagnose', 'Setup']);
+  const withWorkflow = new Set(['Architecture', 'Design', 'Plan', 'Build', 'Qa', 'Docs', 'Diagnose', 'Setup']);
   for (const name of commands) {
     const lower = name.toLowerCase();
     assert.ok(fs.existsSync(path.join(ROOT, 'skills', `evyasys-${lower}`, 'SKILL.md')), `skill for ${name}`);
@@ -91,7 +91,7 @@ test('every agent file a prompt names exists, and the roster lists every agent f
 
 test('the standards file discloses every script an agent runs outside a confirmation that the prompts tell it to run', () => {
   const standards = read('CLAUDE.md');
-  for (const script of ['context-pack.js', 'inputs.js', 'kb-standard.js', 'board-snapshot.js', 'pm-state.js', 'qa-http.js']) assert.ok(standards.includes(script), `${script} is disclosed in CLAUDE.md §13`);
+  for (const script of ['arch-scan.js', 'arch-registry.js', 'arch-stories.js', 'arch-decide.js', 'sec-scan.js', 'sec-registry.js', 'build-architecture.js', 'context-pack.js', 'inputs.js', 'kb-standard.js', 'board-snapshot.js', 'pm-state.js', 'qa-http.js', 'qa-db.js', 'qa-run.js', 'qa-guide.js', 'qa-module-workbook.js']) assert.ok(standards.includes(script), `${script} is disclosed in CLAUDE.md §13`);
 });
 
 test('the README, the docs and llms.txt all tell the same story about inputs, the context pack and the status board', () => {

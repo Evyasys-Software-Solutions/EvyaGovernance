@@ -9,8 +9,8 @@
  * Every external call goes through runIntegration (dry-run parity); git is skipped in dry-run.
  *
  * API:
- *   collectStories(output)                    → { stories, artefacts, batch, reviews, securityReviews, kb, warnings, unterminated }
- *   verifyAll({ repoRoot, stories, artefacts, flags, securityReviews, kb }) → { deliver, blocked }
+ *   collectStories(output)                    → { stories, artefacts, batch, reviews, securityReviews, architectureReviews, kb, warnings, unterminated }
+ *   verifyAll({ repoRoot, stories, artefacts, flags, securityReviews, architectureReviews, kb }) → { deliver, blocked }
  *   persistKnowledge({ cfg, prepared, today }) → the module-knowledge write result (after the confirmation, never before)
  *   assessAll(cfg, deliver, reviews)                   → attaches the pull-request readiness to every delivered story
  *   finaliseAll({ cfg, deliver, commitEnabled, prMode, labels }) → per-story result entries
@@ -26,6 +26,7 @@ const report       = require('./build-report');
 const { parseManifest, parseStoryMeta, parseArtefactBlocks } = require('./parse-blocks');
 const { collectReviews } = require('./build-review');
 const { collectSecurity } = require('./build-security');
+const { collectArchitecture } = require('./build-architecture');
 const kbUpdate     = require('./kb-update');
 const { verifyStory, writeArtefacts } = require('./build-verify');
 const { changedFiles, REPORT_ARTEFACT } = require('./build-entry');
@@ -57,7 +58,7 @@ function collectStories(output) {
   }
   const good = stories.filter(s => !s._parseError);
   return {
-    stories: good, artefacts, batch: manifest || {}, reviews: collectReviews(output), securityReviews: collectSecurity(output),
+    stories: good, artefacts, batch: manifest || {}, reviews: collectReviews(output), securityReviews: collectSecurity(output), architectureReviews: collectArchitecture(output),
     kb: kbUpdate.collect(output, good), warnings, unterminated,
   };
 }
@@ -70,11 +71,12 @@ function saveBlockedReport(repoRoot, entry) {
 }
 
 /** Verify every story; the user's flags override what the agent claims. */
-function verifyAll({ repoRoot, stories, artefacts, flags, securityReviews, kb }) {
+function verifyAll({ repoRoot, stories, artefacts, flags, securityReviews, architectureReviews, kb }) {
   const verified = stories.map(story => {
     const bodies  = artefacts[story.storyId] || {};
     const options = { testsMode: flags.testsMode, artefacts: bodies };
     if (securityReviews) options.security  = { review: securityReviews[story.storyId] || null };
+    if (architectureReviews) options.architecture = { review: architectureReviews[story.storyId] || null };
     if (kb)              options.knowledge = kbUpdate.storyInput(repoRoot, story, kb);
     return { story, artefacts: bodies, result: verifyStory(repoRoot, story, options) };
   });
@@ -95,7 +97,7 @@ function commitStory({ cfg, story, files, r, extraPaths = [] }) {
     if (branch.error) { r.errors.branch = branch.error; return; }
 
     const message = story.commitMessage || `feat(${story.storyId}): ${story.title || 'build'}`;
-    const commit  = gitOps.commitSourceChanges(cfg.repoRoot, [...files.map(f => f.path), ...extraPaths], message);
+    const commit  = gitOps.commitSourceChanges(cfg.repoRoot, [...files.map(f => f.path), ...gitOps.dropIgnored(cfg.repoRoot, extraPaths)], message);
     if (commit.sha)   r.commitSha  = commit.sha;
     if (commit.empty) r.commitNote = 'Nothing to commit (no source-file changes in the working tree)';
     if (commit.error) r.errors.commit = commit.error;

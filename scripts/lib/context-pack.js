@@ -11,7 +11,7 @@
  *   node context-pack.js --command Build --story EVYA-1042 [--files a,b] [--text "request"]
  *   node context-pack.js --command Design --design vendor-onboarding [--files a,b] [--text "request"]
  *   node context-pack.js --command Plan --epic EP-001 | --requirement vendor-onboarding [--text "request"]
- *   commands: Design | Plan | Build | Qa | Docs | Diagnose | Ask (a plain-words question: only the module documents that can answer it)
+ *   commands: Design | Plan | Build | Qa | Docs | Architecture | Diagnose | Ask (a plain-words question: only the module documents that can answer it)
  *
  * API: build(repoRoot, { command, story, design, epic, requirement, files, text }) → { command, read[], modules, inputs, decisions, design, notes[], skip[], approxTokens, fingerprint }
  */
@@ -36,6 +36,8 @@ const MODULE_DOCS = {
   diagnose: ['history', 'business-rules', 'linked-modules'],
   ask:      ['overview', 'business-rules', 'validations', 'calculations', 'fields', 'how-to-use'],
   docs:     [],
+  architecture: ['overview', 'reuse', 'linked-modules'],
+  security: ['overview', 'business-rules', 'validations', 'linked-modules'],
 };
 const STORY_ARTEFACTS = {
   plan:     ['UserStory'],
@@ -45,6 +47,8 @@ const STORY_ARTEFACTS = {
   ask:      [],
   design:   [],
   docs:     [],
+  architecture: [],
+  security: [],
 };
 
 function bytesOf(file) {
@@ -69,9 +73,40 @@ function firstHeading(file) {
   try { const m = fs.readFileSync(file, 'utf8').match(/^#\s+(.+)$/m); return m ? m[1].trim() : ''; } catch { return ''; }
 }
 
+// Only the commands that decide structure read the architecture documents; Ask, Qa, Design, Diagnose and Docs stay as lean as they were.
+const ARCHITECTURE_COMMANDS = new Set(['plan', 'build', 'architecture']);
+const SECURITY_COMMANDS     = new Set(['plan', 'build', 'security']);
+
+/** Security travels the same way as architecture: the client's file only until the generated RULES.md carries it, then RULES (+ CONTROLS for Build and Security). */
+function addSecurity(add, repoRoot, key) {
+  const arch = require('./arch-model');
+  const sec  = require('./sec-model');
+  const ours = arch.resolveDoc(repoRoot, 'RULES.md', sec.DOMAIN);
+  if (!ours || ours.source === 'client') add(path.join(arch.clientDir(repoRoot, sec.DOMAIN), arch.OVERRIDES_FILE), 'the CLIENT\'s security decisions — they win over everything else here');
+  for (const doc of sec.discoverExisting(repoRoot)) add(path.join(repoRoot, doc.path), 'the project\'s own security document — wins over ours');
+  for (const name of key === 'plan' ? ['RULES.md'] : ['RULES.md', 'CONTROLS.md']) {
+    const found = arch.resolveDoc(repoRoot, name, sec.DOMAIN);
+    if (found) add(found.file, `security (${found.source === 'client' ? 'client\'s own, replaces ours' : 'ours'}) — ${name}`);
+  }
+}
+
+/** The client's decisions first (they win), then ours — a client document of the same name replaces ours, so ours is not listed. */
+function addArchitecture(add, repoRoot, key) {
+  const arch = require('./arch-model');
+  // The generated RULES.md already carries the client's decisions word for word; their file is listed on its own only until RULES.md exists.
+  const ours = arch.resolveDoc(repoRoot, 'RULES.md');
+  if (!ours || ours.source === 'client') add(path.join(arch.clientDir(repoRoot), arch.OVERRIDES_FILE), 'the CLIENT\'s architecture decisions — they win over everything else here');
+  for (const doc of arch.discoverExisting(repoRoot)) add(path.join(repoRoot, doc.path), 'the project\'s own architecture document — wins over ours');
+  const wanted = key === 'plan' ? ['RULES.md', 'RECIPES.md'] : key === 'architecture' ? ['RULES.md', 'REGISTRY.md', 'RECIPES.md'] : ['RULES.md', 'REGISTRY.md'];
+  for (const name of wanted) {
+    const found = arch.resolveDoc(repoRoot, name);
+    if (found) add(found.file, `architecture (${found.source === 'client' ? 'client\'s own, replaces ours' : 'ours'}) — ${name}`);
+  }
+}
+
 function build(repoRoot, { command, story, design, epic, requirement, files = [], text = '' } = {}) {
   const key   = String(command || '').toLowerCase();
-  if (!(key in MODULE_DOCS)) return { error: `unknown command "${command}" — use Design, Plan, Build, Qa, Docs, Diagnose or Ask` };
+  if (!(key in MODULE_DOCS)) return { error: `unknown command "${command}" — use Design, Plan, Build, Qa, Docs, Architecture, Security, Diagnose or Ask` };
   const read  = [];
   const notes = [];
   const seen  = new Set();
@@ -88,6 +123,8 @@ function build(repoRoot, { command, story, design, epic, requirement, files = []
   if (!add(path.join(evya, 'CONTEXT.md'), 'project ground truth — read first')) notes.push('No .evyasys/CONTEXT.md yet — /evyasys:Docs creates it; continue on the code and the knowledge index.');
   add(path.join(evya, 'knowledge', 'index.md'), 'knowledge index — open only the entries the work touches');
   add(path.join(evya, 'memory', 'MEMORY.md'), 'project memory index — one line per remembered fact');
+  if (ARCHITECTURE_COMMANDS.has(key)) addArchitecture(add, repoRoot, key);
+  if (SECURITY_COMMANDS.has(key)) addSecurity(add, repoRoot, key);
 
   // ── The work itself ──
   let storyDir = null;

@@ -9,7 +9,7 @@ const ROOT       = path.join(__dirname, '..');
 const AGENTS_DIR = path.join(ROOT, 'agents');
 const MODELS     = new Set(['haiku', 'sonnet', 'opus']);
 // Command / skill names, and the two skills /evyasys:Docs generates into a project — none of them is a specialist agent.
-const NOT_AGENTS = /^evyasys-(plan|build|qa|docs|design|router|setup|update|repair|diagnose|project-map|modules)$/;
+const NOT_AGENTS = /^evyasys-(plan|build|qa|docs|architecture|design|router|setup|update|repair|diagnose|project-map|modules)$/;
 
 function frontmatter(text) {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -41,7 +41,7 @@ test('reviewers and scouts are read-only; only the test author and the UI design
     const meta  = frontmatter(text);
     const tools = meta.tools.split(',').map(t => t.trim());
     const writes = tools.some(t => t === 'Write' || t === 'Edit');
-    if (/reviewer|scout|mapper|analyst|designer\b|architect|checker/.test(meta.name) && !['evyasys-ui-designer', 'evyasys-test-author'].includes(meta.name)) {
+    if (/reviewer|scout|mapper|analyst|designer\b|architect|advisor|checker/.test(meta.name) && !['evyasys-ui-designer', 'evyasys-test-author'].includes(meta.name)) {
       assert.ok(!writes, `${file} must be read-only`);
     }
     if (writes) assert.ok(['evyasys-test-author', 'evyasys-ui-designer'].includes(meta.name), `${file} must not write`);
@@ -53,7 +53,7 @@ test('reviewers and scouts are read-only; only the test author and the UI design
 
 test('judgement roles run on the strongest model, scans on the smallest', () => {
   const model = name => frontmatter(agents.find(a => a.file === `${name}.md`).text).model;
-  for (const n of ['evyasys-plan-architect', 'evyasys-plan-reviewer', 'evyasys-spec-reviewer', 'evyasys-quality-reviewer', 'evyasys-pr-reviewer', 'evyasys-design-reviewer', 'evyasys-qa-designer', 'evyasys-workflow-designer', 'evyasys-security-reviewer']) assert.equal(model(n), 'opus', n);
+  for (const n of ['evyasys-plan-architect', 'evyasys-plan-reviewer', 'evyasys-spec-reviewer', 'evyasys-quality-reviewer', 'evyasys-pr-reviewer', 'evyasys-design-reviewer', 'evyasys-qa-designer', 'evyasys-workflow-designer', 'evyasys-security-reviewer', 'evyasys-architect']) assert.equal(model(n), 'opus', n);
   assert.equal(model('evyasys-kb-writer'), 'sonnet');
   for (const n of ['evyasys-plan-scout', 'evyasys-reference-scout', 'evyasys-docs-mapper', 'evyasys-app-mapper', 'evyasys-claim-checker']) assert.equal(model(n), 'haiku', n);
 });
@@ -63,7 +63,7 @@ test('the roster names every agent file, and every prompt only spawns agents tha
   const names  = new Set(agents.map(a => frontmatter(a.text).name));
   for (const name of names) assert.ok(roster.includes(name.replace('evyasys-', '')), `${name} missing from the roster`);
 
-  const prompts = ['design', 'plan', 'build', 'qa', 'docs'].map(c => fs.readFileSync(path.join(ROOT, '.ai', 'workflows', c, 'PROMPT.md'), 'utf8'));
+  const prompts = ['design', 'plan', 'build', 'qa', 'docs', 'architecture', 'security'].map(c => fs.readFileSync(path.join(ROOT, '.ai', 'workflows', c, 'PROMPT.md'), 'utf8'));
   for (const text of prompts) for (const [, name] of text.matchAll(/`(evyasys-[a-z-]+)`/g)) {
     if (NOT_AGENTS.test(name)) continue;
     assert.ok(names.has(name), `prompt spawns unknown agent ${name}`);

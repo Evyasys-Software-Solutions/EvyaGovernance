@@ -27,6 +27,7 @@ const report             = require('../../scripts/lib/plan-report');
 const { syncPlan }       = require('../../scripts/lib/plan-sync');
 const { previewSync }    = require('../../scripts/lib/plan-payloads');
 const { collectPlan, checkPlan, savePlan, verifyRemoteIds, announce } = require('../../scripts/lib/plan-pipeline');
+const { recordScenarios } = require('../../scripts/lib/plan-scenarios');
 
 module.exports = async function (ctx) {
   // 1. Load config + parse
@@ -54,6 +55,9 @@ module.exports = async function (ctx) {
   // 3. Save locally
   const saved = savePlan({ cfg, collected, map });
   ctx.send(`Saved ${saved.savedFiles} file(s) locally (${saved.unchangedFiles} unchanged) and ${saved.knowledgeChanged} knowledge file(s).`);
+  const scenarios = await recordScenarios({ cfg, blocks: collected.blocks, stories: saved.plan.stories });
+  for (const r of scenarios.recorded.filter(x => x.added + x.changed > 0)) ctx.send(`🧪 Scenarios — ${r.module}: ${r.added} added, ${r.changed} updated in the module workbook.`);
+  for (const note of scenarios.notes) ctx.send(`⚠ ${note}`);
   if (cfg.pmTool === 'local') {
     ctx.send(`Plan saved locally: ${lint.stats.epics} epic(s), ${lint.stats.stories} stories, ${lint.stats.tasks} tasks (${lint.stats.hours}h). PM tool is "local" — nothing to publish.`);
     return;

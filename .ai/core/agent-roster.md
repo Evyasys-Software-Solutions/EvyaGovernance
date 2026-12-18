@@ -9,11 +9,17 @@ the work, and return a short structured result. The hooks and libraries still co
 | Command | Sequence (in order) | Model |
 |---|---|---|
 | **Design** | `app-mapper` → questions (conductor) → `workflow-designer` → `ui-designer` ⇄ `design-reviewer` (loop, one person iterating) | haiku · opus · sonnet · opus |
-| **Plan** | `plan-scout` → `plan-architect` → `task-writer` (one per story, parallel) → `plan-reviewer` | haiku · opus · sonnet · opus |
-| **Build** | `reference-scout` → conductor implements → `test-author` (only with tests on) → `spec-reviewer` → `quality-reviewer` → `security-reviewer` (fix loop) → (checks run by `project-checks.js`) → `pr-reviewer` (only with a pull request) → `kb-writer` | haiku · — · sonnet · opus · opus · opus · opus · sonnet |
+| **Plan** | `plan-scout` → `plan-architect` → `architect` (enablers) → `security-advisor` (enablers) → `task-writer` (one per story, parallel) → `plan-reviewer` | haiku · opus · opus · opus · sonnet · opus |
+| **Build** | `reference-scout` → `architect` (plan) → `security-advisor` (plan) → conductor implements → `test-author` (only with tests on) → `spec-reviewer` → `architect` (review) → `quality-reviewer` → `security-reviewer` (fix loop) → (checks run by `project-checks.js`) → `pr-reviewer` (only with a pull request) → `kb-writer` | haiku · opus · opus · — · sonnet · opus · opus · opus · opus · opus · sonnet |
 | **Qa** | `qa-designer` → `qa-runner` → `failure-analyst` | opus · sonnet · sonnet |
+| **Security** | `sec-scan.js brief` (free) → `security-advisor` (advise / init) → hook writes `.evyasys/security/evyasys/` documents (`client/` always wins) | — · opus |
+| **Architecture** | `arch-scan.js brief` (free) → `architect` (advise / init) → hook writes `evyasys/` documents (`client/` always wins) | — · opus |
 | **Docs** | `docs-mapper` → `docs-writer` (one per document group, parallel) → `claim-checker` | haiku · sonnet · haiku |
 | Setup · Update · Repair · Diagnose | conductor only — they are short, deterministic and need no specialist | — |
+
+The `security-advisor` is the architect's counterpart for security: it names, before any code, the controls a story must use and the permissions and input schemas it must declare, and drafts enabler stories for missing controls (`arch-stories.js --security`); the independent `security-reviewer` still judges the final diff. Both read the security rules (`.evyasys/security/evyasys/RULES.md`, the client's decisions on top).
+
+The `architect` also drafts **enabler stories before development**: in Plan (before the story table) and in Build's plan, as business-language drafts with the technical shape in developer notes; `arch-stories.js` decides in code whether they come first (`story-first`: this story waits) or are built `inline`. Build's `architect` runs twice. **Plan** (before any code) says where each piece belongs, what to reuse and what to create once for everyone; **review** (after the spec review, before quality) judges the diff against the effective standard — ours with the client's `.evyasys/architecture/client/` decisions on top — and the hook scans only what the change added. A missing review or an open critical / high finding blocks the story and cannot be accepted away. `/evyasys:Architecture` runs the same agent over the whole project.
 
 Build also keeps the module knowledge current: `kb-writer` runs last, once the code is final and writes only the module documents the change affects (the hook validates and writes them after the confirmation); `security-reviewer` always runs, also on the light path, and every critical or high finding is fixed before the story can be delivered.
 

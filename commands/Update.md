@@ -6,6 +6,8 @@ skill: evyasys-update
 
 You are running **/evyasys:Update**.
 
+**Help first.** If the arguments are `--help`, `-h` or `help`, run `D=$(find "$HOME/.claude/plugins" -maxdepth 6 -type d -name ".ai" 2>/dev/null | grep -i "EvyaGovernance" | head -1); node "${D:-.ai}/../scripts/lib/command-help.js" Update`, show its output exactly and stop — load nothing, write nothing, send nothing.
+
 ## Step 1 — Explain what will happen
 
 Tell the user:
