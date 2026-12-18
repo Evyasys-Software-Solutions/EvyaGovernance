@@ -1,11 +1,13 @@
 ---
 description: All of QA in one command — builds and maintains the Excel QA workbook (strategy, every module's test cases, role matrix, data rules, findings, run history with when/where each case passed) for the whole application, chosen modules or one feature, derived from the code first and a URL second; runs the cases with a hard no-writes-on-production guard; groups failures into bug drafts you approve one by one; signs off stories (In QA → Done, release notes); audits UI/BE consistency; compiles branded PDF release notes from signed-off stories (`release`); and keeps Playwright specs in step on request. Shows CLI tables alongside the workbook. Replaces StartQa and FinishQa.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
-argument-hint: "[plan|run|signoff|audit|release] [modules | Module › Feature | StoryID… | EpicID] [--env <name>] [--url <url>] [--specs]"
+argument-hint: "[plan|run|signoff|audit|release|guide] [modules | Module › Feature | StoryID… | EpicID] [--env <name>] [--url <url>] [--specs] [--layers unit,integration,e2e] [--screenshots on|failure|off]"
 skill: evyasys-qa
 ---
 
 You are running **/evyasys:Qa $ARGUMENTS**.
+
+**Help first.** If the arguments are `--help`, `-h` or `help`, run `D=$(find "$HOME/.claude/plugins" -maxdepth 6 -type d -name ".ai" 2>/dev/null | grep -i "EvyaGovernance" | head -1); node "${D:-.ai}/../scripts/lib/command-help.js" Qa`, show its output exactly and stop — load nothing, write nothing, send nothing.
 
 ## Step 0 — Load workflow
 

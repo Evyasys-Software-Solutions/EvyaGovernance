@@ -37,6 +37,8 @@ const { userFlags }   = require('../../scripts/lib/build-entry');
 const buildPr         = require('../../scripts/lib/build-pr');
 const gitInstall      = require('../../scripts/lib/git-install');
 const kbUpdate        = require('../../scripts/lib/kb-update');
+const archRegistry    = require('../../scripts/lib/arch-registry');
+const secRegistry    = require('../../scripts/lib/sec-registry');
 const { collectStories, verifyAll, persistKnowledge, assessAll, finaliseAll } = require('../../scripts/lib/build-pipeline');
 
 const READY_STATE = 'Ready for QA';
@@ -80,7 +82,7 @@ module.exports = async function (ctx) {
 
   // 2. Independent verification
   const { deliver, blocked } = verifyAll({
-    repoRoot: cfg.repoRoot, stories: parsed.stories, artefacts: parsed.artefacts, flags, securityReviews: parsed.securityReviews, kb: parsed.kb,
+    repoRoot: cfg.repoRoot, stories: parsed.stories, artefacts: parsed.artefacts, flags, securityReviews: parsed.securityReviews, architectureReviews: parsed.architectureReviews, kb: parsed.kb,
   });
   if (blocked.length > 0) ctx.send(report.renderBlocked(blocked));
   if (deliver.length === 0) {
@@ -92,7 +94,10 @@ module.exports = async function (ctx) {
   const wantsCommit   = prMode || (flags.known ? flags.commit : !!parsed.batch.commitEnabled);
   const commitEnabled = wantsCommit && buildPr.blockedFor(cfg, ['switch', 'commit']).length === 0;
   if (wantsCommit && !commitEnabled) ctx.send('ℹ️  No commit will be made: git commit / switch is switched off for this project (/evyasys:Setup → Git).');
-  deliver.forEach(entry => { entry.securityReview = parsed.securityReviews[entry.story.storyId] || null; });
+  deliver.forEach(entry => {
+    entry.securityReview     = parsed.securityReviews[entry.story.storyId] || null;
+    entry.architectureReview = parsed.architectureReviews[entry.story.storyId] || null;
+  });
   if (prMode) assessAll(cfg, deliver, parsed.reviews);
   const kb = kbUpdate.prepare({ cfg, collected: kbUpdate.scopeToDelivered(cfg.repoRoot, parsed.kb, deliver, blocked) });
   if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, labels, kb })))) {
@@ -106,11 +111,18 @@ module.exports = async function (ctx) {
   const knowledge = kb.plan.length > 0 ? persistKnowledge({ cfg, prepared: kb, today: new Date().toISOString().slice(0, 10) }) : null;
   if (knowledge && knowledge.error) ctx.send(`⚠️  Module knowledge could not be written: ${knowledge.error}`);
   const kbPaths = knowledge && knowledge.result ? [...kbUpdate.paths(cfg.repoRoot, knowledge.result), ...kbUpdate.syncSources(cfg.repoRoot, deliver)] : [];
-  const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths });
+  // Architecture documents follow the code by themselves: registry, rules and the decision log are regenerated here, after the confirmation, and ride in the same commit.
+  const archDocs = archRegistry.sync({ repoRoot: cfg.repoRoot, today: new Date().toISOString().slice(0, 10), entries: deliver.map(d => ({ storyId: d.story.storyId, review: d.architectureReview })) });
+  const secDocs = secRegistry.sync({ repoRoot: cfg.repoRoot, today: new Date().toISOString().slice(0, 10), entries: deliver.map(d => ({ storyId: d.story.storyId, review: d.securityReview ? { created: d.securityReview.created, decisions: d.securityReview.decisions } : null })) });
+  const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths: [...kbPaths, ...archDocs.paths, ...secDocs.paths] });
 
   // 5. Context + status report
   const refreshed = contextDoc.regenerate(cfg.repoRoot);
   if (!refreshed.ok && refreshed.error) ctx.send(`⚠️  Could not refresh CONTEXT.md: ${refreshed.error}`);
+  if (archDocs.error) ctx.send(`⚠️  ${archDocs.error}`);
+  if (secDocs.error) ctx.send(`⚠️  ${secDocs.error}`);
+  if (secDocs.written.length > 0) ctx.send(`🔐 Security documents updated automatically: ${secDocs.written.join(', ')}${secDocs.adopted.length > 0 ? ` (${secDocs.adopted.length} edit(s) of yours kept in client/overrides.md)` : ''}`);
+  if (archDocs.written.length > 0) ctx.send(`🏗️  Architecture documents updated automatically: ${archDocs.written.join(', ')}${archDocs.adopted.length > 0 ? ` (${archDocs.adopted.length} edit(s) of yours kept in client/overrides.md)` : ''}`);
   if (kbPaths.length > 0) ctx.send(`📚 Module knowledge updated: ${knowledge.result.written.join(', ') || 'nothing changed'}`);
   results.forEach(r => ctx.send(report.renderStatus(r, labels)));
   ctx.send(report.renderFinal({ results, blockedCount: blocked.length, commitEnabled, pmLabel: labels.pmLabel }));

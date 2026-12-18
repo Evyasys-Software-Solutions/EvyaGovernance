@@ -3,7 +3,7 @@
 **Plan, design, build, test and release software with AI, from the first idea to sign-off, inside [Claude Code](https://docs.anthropic.com/en/docs/claude-code).**
 It's an open-source plugin that connects Claude Code to **Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email**. Nothing leaves your machine without your approval.
 
-[![Version](https://img.shields.io/badge/version-4.3.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.4.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.anthropic.com/en/docs/claude-code)
 [![Commands](https://img.shields.io/badge/slash%20commands-9-orange)](#the-9-commands)
@@ -68,19 +68,45 @@ You don't have to remember commands. Describe the work and Evyasys works out wha
 
 When a design is ready, it offers to split it into epics, stories and tasks and publish them to your board. Even then, nothing reaches the board until you confirm. After any step that wrote something, it asks "Is this what you wanted?" so you can fix things early.
 
-## The 9 commands
+## The commands
+
+Every command explains itself: `/evyasys:<Command> --help` (for example `/evyasys:Architecture --help`) shows what it does, its arguments, what it writes and never touches, and what to run next — without loading or changing anything.
 
 | Command | What it does |
 |---|---|
 | `/evyasys:Setup` | Choose board, notifications and Git rules; enter credentials |
 | `/evyasys:Docs` | Generate docs, rules, guides and module knowledge; bring old module docs up to the standard |
+| `/evyasys:Architecture` | Scan the structure, write the architecture documents, advise generics, module layout, queries and theme, design a core where none exists. **Your `client/` folder always wins over ours** |
+| `/evyasys:Security` | Scan for what is proven (not for what is merely imaginable), find the security controls that exist and the ones missing, write the security documents, draft stories for gaps. Works with Architecture. **Your `client/` folder always wins over ours** |
 | `/evyasys:Design` | Understand the idea, ask every feature question up front, then produce a contract and a mockup in your app's own style |
 | `/evyasys:Plan` | Requirement → epic → stories → tasks, with no duplicates and a quality check before anything is published |
 | `/evyasys:Build` | Code (and only the tests the change needs), spec, quality and security review, real checks, module docs, pull request |
-| `/evyasys:Qa` | Excel test plan, safe test runs, grouped bugs, GO / NO-GO, sign-off, release notes |
-| `/evyasys:Update` · `Repair` · `Diagnose` | Get the newer version · clean reinstall · 20-point health check |
+| `/evyasys:Qa` | One Excel of test scenarios per module (a tab per feature), unit + integration + E2E runs with progress and coverage, safe runs (never production, never the live database), grouped bugs, GO / NO-GO, sign-off, release notes. `/evyasys:Qa guide` teaches as it asks |
+| `/evyasys:Update` | Get the newer version |
+| `/evyasys:Repair` | Clean reinstall of a broken plugin state |
+| `/evyasys:Diagnose` | 20-point read-only health check |
 
 Each command runs a fixed team of specialist agents (scout, architect, writer, reviewers…) that you don't have to pick. The roster is in [.ai/core/agent-roster.md](.ai/core/agent-roster.md); each command is explained in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
+
+## Architecture and security: written once, kept by themselves
+
+Both standards work the same way, so there is one thing to learn:
+
+```
+.evyasys/architecture/   (and .evyasys/security/)
+├── README.md        the map — start here (what each file is, how to change something)
+├── client/          YOURS. overrides.md: settings and "## Decided" lines. Always wins. Never overwritten.
+└── evyasys/         OURS, regenerated:  RULES.md (one page, read before writing)
+                                         REGISTRY.md / CONTROLS.md (what exists — reuse it)
+                                         RECIPES.md · DECISIONS.md · the advisor's documents
+```
+
+- **Nothing to update by hand.** After every Build the rules, registry and decision log are regenerated from the code and committed with the change. `/evyasys:Architecture --check` (or `Security --check`) says whether they match.
+- **Decide once, never again.** Say it in plain words ("always store money as integer cents") or add a line under `## Decided` in `client/overrides.md`. It gets an id (`D-007`), appears in `RULES.md` and is never asked again or overridden. A story draft you decline is never offered again. To replace one of our documents, put a file with its name in `client/`; to switch a rule off, `rules_off: R-naming` (security: `S-web`); to stop the automation, `auto_docs: off`.
+- **Compact for AI and people.** `RULES.md` stays around 700 tokens (it shows your 25 most recent decisions and points to the file for the rest); `REGISTRY.md` lists every name (a long list points to `registry-names.txt`, never "+N more"); the decision log keeps the last 50 stories and archives the rest. Commands that do not decide structure never load them.
+- **Before development.** In Plan and in Build the architect and the security advisor name what must exist once (a generic list engine, a permission check, an input schema layer) and draft it as a story in business words. A blocking or large one is built first; a few small ones are built inside the story and logged.
+- **Calm security.** Only credentials in code, switched-off certificate checks and switched-off token checks are critical. Other proven patterns keep a story PARTIAL until fixed or decided. Only what a change *adds* is charged to it.
+- **Help.** `/evyasys:<Command> --help` explains any command.
 
 ## Module knowledge: the same nine documents everywhere
 
@@ -116,6 +142,7 @@ You never edit these by hand. `/evyasys:Docs` creates them the first time (and r
 
 - **Module by module.** Code goes in its module's folder. Shared behaviour is written once as a generic part, found through `reuse.md` before anything new is written, and extended through its extension points instead of being copied.
 - **One round of technical questions.** Module placement, reuse, data, API, security, performance, rollout and tests are all settled at the start. After that the run is hands-off.
+- **Plans before code.** The architect and the security advisor each say, before anything is written, where it belongs, what to reuse and which permissions and input checks it needs.
 - **Three reviews.** Spec (does it do what the story says?), quality (does it follow your standards?), and security (can it be exploited?). The security reviewer's critical and high findings are fixed in up to two rounds. A story with one still open is blocked.
 - **Targeted tests.** Unit tests for logic, integration tests for a changed boundary, end-to-end specs only for a changed flow. Existing tests are updated before new ones are added, and the full suite runs once, at the end.
 
@@ -127,7 +154,7 @@ You never edit these by hand. `/evyasys:Docs` creates them the first time (and r
 | Protected branches change only through a pull request | A Claude hook, git hooks and optional server protection. Nothing is ever merged for you |
 | Git operations you choose are switched off | Setup can disable `push`, `pull`, `switch` and others per project |
 | No pull request without proof | The verdict, pass rate and a complete delivery report are computed from evidence |
-| No open critical or high security finding gets through | The review is required, a scan checks the changed files, and nobody can accept one away |
+| A leaked credential or a confirmed new critical flaw never ships — and nothing else is held up by security | The review and a scan inform every story; only those stop it — a credential in code, disabled certificate or token verification, or a reviewer-confirmed critical flaw this change introduced (`security_gate: warn`, the default; `block` is stricter, `off` is notes only), and a failure of the security layer itself never blocks delivery |
 | Nothing is sent without approval | Every board update, notification, bug and overwrite asks first |
 | Secrets stay local | Encrypted on your machine, never committed or logged |
 

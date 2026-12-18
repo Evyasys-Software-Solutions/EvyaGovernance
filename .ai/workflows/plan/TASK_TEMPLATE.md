@@ -113,13 +113,17 @@ _Confidence that every acceptance criterion holds in a running system._
 | AC1 | TC-001, TC-004 |
 
 ### Test coverage
-| ID | Category | Scenario | Expected |
-|---|---|---|---|
-| TC-001 | Happy path | _primary flow, all ACs_ | _result_ |
-| TC-002 | Positive | _additional valid input_ | _result_ |
-| TC-003 | Negative | _invalid input / wrong state_ | _fails gracefully_ |
-| TC-004 | Edge | _boundary, empty set, max length, concurrency_ | _result_ |
-| TC-005 | Regression | _one row per shared file — adjacent behaviour unaffected_ | _unchanged_ |
+**Module › Feature:** _<Module> › <Feature>_
+
+| ID | Category | Layer | Scenario | Expected |
+|---|---|---|---|---|
+| TC-001 | Happy path | E2E | _primary flow, all ACs_ | _result_ |
+| TC-002 | Positive | Unit-BE | _additional valid input_ | _result_ |
+| TC-003 | Negative | Unit-BE | _invalid input / wrong state_ | _fails gracefully_ |
+| TC-004 | Edge | Integration | _boundary, empty set, max length, concurrency_ | _result_ |
+| TC-005 | Regression | Integration | _one row per shared file — adjacent behaviour unaffected_ | _unchanged_ |
+
+_Layer is one of `Unit-FE`, `Unit-BE`, `Integration`, `E2E`, `Manual`. Only meaningful scenarios — one per distinct behaviour, not every combination. Once the plan is saved, the hook records these scenarios in the module workbook by itself (idempotent; a failure is only a note) — do not run anything for it._
 
 UI-facing ACs: spec `tests/e2e/{{STORY_ID}}.spec.ts`, `data-testid` or ARIA locators only.
 

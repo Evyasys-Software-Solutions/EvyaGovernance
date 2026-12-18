@@ -74,7 +74,7 @@ function evaluateReadiness({ verdict, story, baseline }) {
   const tests    = testsFrom(verdict);
 
   if (verdict.verdict !== 'SUCCESS') {
-    const open = verdict.issues.slice(0, 5).map(i => `${i.gate}: ${i.message}`).join('; ');
+    const open = verdict.issues.filter(i => i.severity !== 'note').slice(0, 5).map(i => `${i.gate}: ${i.message}`).join('; ');
     blockers.push(`The build verdict is ${verdict.verdict}, not SUCCESS — resolve every finding first${open ? ` (${open})` : ''}.`);
   }
 

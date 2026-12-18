@@ -6,6 +6,8 @@ skill: evyasys-repair
 
 You are running **/evyasys:Repair**.
 
+**Help first.** If the arguments are `--help`, `-h` or `help`, run `D=$(find "$HOME/.claude/plugins" -maxdepth 6 -type d -name ".ai" 2>/dev/null | grep -i "EvyaGovernance" | head -1); node "${D:-.ai}/../scripts/lib/command-help.js" Repair`, show its output exactly and stop — load nothing, write nothing, send nothing.
+
 1. Tell the user clearly what will happen:
    - Plugin cache (`~/.claude/plugins/cache/EvyaGovernance`) will be cleared
    - Marketplace source (`~/.claude/plugins/marketplaces/EvyaGovernance`) will be cleared

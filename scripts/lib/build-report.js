@@ -101,6 +101,13 @@ function securityLines(deliver) {
   });
 }
 
+function architectureLines(deliver) {
+  return deliver.filter(v => v.architectureReview).map(v => {
+    const arch = v.architectureReview;
+    return `    · ${v.story.storyId}: architecture ${arch.decision} — ${arch.fixed} fixed in ${arch.rounds || 1} round(s), ${arch.open.length} open`;
+  });
+}
+
 /** The module-knowledge plan: what will be created or updated, and what was refused. */
 function kbLines(kb) {
   if (!kb || (kb.plan.length === 0 && kb.rejected.length === 0)) return [];
@@ -130,6 +137,7 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels, kb })
     ...(claims.length > 0 ? ['Claimed by the agent on your behalf — decline if you did not agree to these:', ...claims, ''] : []),
     ...(reviewGates.length > 0 ? ['Review gates (agent-reported):', ...reviewGates, ''] : []),
     ...(securityLines(deliver).length > 0 ? ['Security (computed from the findings still open):', ...securityLines(deliver), ''] : []),
+    ...(architectureLines(deliver).length > 0 ? ['Architecture (computed from the findings still open; the registry, rules and decision log refresh automatically after you confirm):', ...architectureLines(deliver), ''] : []),
     ...kbLines(kb),
     testsModeLine(deliver, flagMode),
     `Docs flagged for retrain: ${docs.length > 0 ? docs.join(', ') : 'none'}`,

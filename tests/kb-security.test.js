@@ -132,13 +132,13 @@ test('security review: the decision is computed from the open findings, whatever
   assert.equal(blocked.decision, 'Blocked');
   assert.equal(blocked.blocking.length, 1);
   assert.equal(security.normaliseSecurity({ findings: [{ severity: 'medium', text: 'x' }] }).decision, 'Findings');
-  assert.equal(security.normaliseSecurity({ findings: [{ text: 'no severity given' }] }).decision, 'Blocked', 'an unknown severity is treated as high');
+  assert.equal(security.normaliseSecurity({ findings: [{ text: 'no severity given' }] }).decision, 'Findings', 'an unknown severity is medium — a word we do not know never blocks a delivery');
   const found = security.collectSecurity('<!-- EVYASECURITY: S-1\n{"findings":[]}\n-->\n<!-- EVYASECURITY: S-2\n{oops}\n-->');
   assert.deepEqual(Object.keys(found), ['S-1']);
 });
 
-test('gate: a missing security review or an open critical / high finding blocks and cannot be accepted away; medium is Important', () => {
-  const gate = (review, scan = [], entry = {}) => evaluateStory(baseInput({ security: { review, scan }, entry: { ...baseInput().entry, ...entry } }));
+test('gate (security_gate: block): a missing security review or an open critical / high finding blocks and cannot be accepted away; medium is Important', () => {
+  const gate = (review, scan = [], entry = {}) => evaluateStory(baseInput({ security: { review, scan, policy: { gate: 'block' } }, entry: { ...baseInput().entry, ...entry } }));
   assert.equal(gate(null).verdict, 'BLOCKED');
   assert.match(gate(null).issues[0].message, /no independent security review/);
 
@@ -152,6 +152,18 @@ test('gate: a missing security review or an open critical / high finding blocks 
   assert.equal(gate(security.normaliseSecurity({ findings: [] }), [{ severity: 'critical', rule: 'secret', file: 'a.js', line: 1, message: 'secret' }]).verdict, 'BLOCKED');
 });
 
+test('gate (default, warn): security holds a story only for a credential or a confirmed critical the change introduced; everything else — a missing review, an open high, a scan that could not run — is a note', () => {
+  const gate = (review, extra = {}) => evaluateStory(baseInput({ security: { review, scan: [], policy: { gate: 'warn' }, ...extra } }));
+  assert.equal(gate(null).verdict, 'SUCCESS', 'a missing review is a note');
+  assert.equal(gate(null).issues[0].severity, 'note');
+  assert.equal(gate(security.normaliseSecurity({ findings: [{ severity: 'high', text: 'x' }] })).verdict, 'SUCCESS');
+  assert.equal(gate(security.normaliseSecurity({ findings: [{ severity: 'critical', text: 'old code', introduced: false }] })).verdict, 'SUCCESS', 'older code is not this story\'s blocker');
+  assert.equal(gate(security.normaliseSecurity({ findings: [{ severity: 'critical', text: 'new auth bypass' }] })).verdict, 'BLOCKED');
+  assert.equal(gate(security.normaliseSecurity({ findings: [] }), { unavailable: 'boom' }).verdict, 'SUCCESS', 'a scan that crashed is a visible note, not a failed delivery');
+  assert.equal(gate(null, { policy: { gate: 'off' }, scan: [{ severity: 'critical', rule: 'secret', file: 'a', line: 1, message: 'm' }] }).verdict, 'SUCCESS', 'off: notes only');
+  assert.equal(security.normaliseSecurity({ findings: [{ severity: 'info', text: 'x' }] }).blocking.length, 0);
+});
+
 test('scan: credentials and disabled TLS are critical; injection shapes are important; tests are only scanned for secrets', () => {
   const root = tmp();
   const live = ['sk', 'x'.repeat(40)].join('-');
@@ -160,7 +172,7 @@ test('scan: credentials and disabled TLS are critical; injection shapes are impo
     'const agent = { rejectUnauthorized: false };',
     "db.query(`SELECT * FROM users WHERE id = ${id}`);",
     'el.innerHTML = value;',
-    "const h = require('crypto').createHash('md5');",
+    "const h = require('crypto').createHash('md5').update(password);",
     "const ok = process.env.API_KEY;",
     "const sample = 'sk-EXAMPLE'; // EXAMPLE",
   ].join('\n'));
@@ -195,6 +207,7 @@ function output({ security: sec = { summary: 'ok', rounds: 1, findings: [] }, kb
   };
   const art = name => `=== EVYA_ARTEFACT: S-1 :: ${name} ===\n# ${name}\nbody\n=== END_EVYA_ARTEFACT: S-1 :: ${name} ===`;
   return [`<!-- EVYABUILD: S-1\n${JSON.stringify(meta)}\n-->`, ...['TechBrainstorm.md', 'DevSummary.md', 'CodeReview.md', 'TestPlan.md'].map(art),
+    '<!-- EVYAARCH: S-1\n{"summary":"ok","rounds":1,"findings":[]}\n-->',
     ...(sec ? [`<!-- EVYASECURITY: S-1\n${JSON.stringify(sec)}\n-->`] : []), ...docs].join('\n');
 }
 
@@ -251,8 +264,10 @@ test('hook: a touched module with no document update and no reason blocks the st
   assert.match(delivered.out, /Build complete/);
 });
 
-test('hook: a story with no security review, or with an open high finding, is blocked and nothing is asked', async () => {
+test('hook (security_gate: block): a story with no security review, or with an open high finding, is blocked and nothing is asked', async () => {
   const root = await prepared();
+  fs.mkdirSync(path.join(root, '.evyasys', 'security', 'client'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.evyasys', 'security', 'client', 'overrides.md'), '---\nsecurity_gate: block\n---\n');
   const reason = { unchanged: { login: 'new internal helper, no documented behaviour' } };
 
   const none = await runHook(root, output({ security: null, kb: reason }));
@@ -275,7 +290,7 @@ test('security: a finding is never dropped for a missing field; low findings hol
   assert.equal(odd.open.length, 2);
   assert.match(odd.open[0].text, /SQL injection/);
 
-  const gate = review => evaluateStory(baseInput({ security: { review, scan: [] } }));
+  const gate = review => evaluateStory(baseInput({ security: { review, scan: [], policy: { gate: 'block' } } }));
   assert.equal(gate(security.normaliseSecurity({ findings: [{ severity: 'low', text: 'add a header' }] })).verdict, 'SUCCESS');
   assert.equal(gate(security.normaliseSecurity({ findings: [{ severity: 'medium', text: 'weak header' }] })).verdict, 'PARTIAL');
 
@@ -299,8 +314,9 @@ test('review fixes: no regex blow-up, no fail-open on a long or malformed review
 
   const flood = [...Array(45)].map(() => ({ severity: 'low', text: 'hardening' })).concat([{ severity: 'critical', text: 'auth bypass' }]);
   assert.equal(security.normaliseSecurity({ findings: flood }).decision, 'Blocked', 'the critical finding survives the cap');
-  assert.equal(security.normaliseSecurity({ findings: 'none' }).decision, 'Blocked');
-  assert.equal(security.normaliseSecurity({ findings: ['junk'] }).decision, 'Blocked');
+  assert.equal(security.normaliseSecurity({ findings: 'none' }).decision, 'Findings', 'an unreadable list is a note to fix, not a blocker');
+  assert.equal(security.normaliseSecurity({ findings: ['junk'] }).decision, 'Findings');
+  assert.equal(security.normaliseSecurity({ findings: [{ severity: 'Moderate', text: 'x' }, { severity: 'info', text: 'y' }] }).blocking.length, 0);
   assert.equal(security.normaliseSecurity({}).decision, 'Clear');
 
   assert.deepEqual(security.scanText('verify = False', 'a.py'), []);

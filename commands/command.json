@@ -8,6 +8,14 @@
     "description": "Build and maintain the whole documentation layer in one command (replaces TrainDocs and CreateFunctionalDocs) — core quality-gate documents, one-concern rule files, per-stage digests with machine-checked claims, architecture and project boundaries, module knowledge with the rules that must not break, a module registry and per-project version documents under .evyasys/ — then wires it into Claude Code (CLAUDE.md block, .claude/rules, .claude/skills) and checks it. Modes: --learn, --update, --retrain, --modules, --check."
   },
   {
+    "name": "Architecture",
+    "description": "Keep the architecture sound — scans the structure (layers, modules, core and shared code, constants, enums, API paths, queries, theme, UI components), writes the architecture documents, advises generic methods, module-wise structure, query optimisation and a themed UI, designs a core structure where none exists, and proposes stories for fixes. The client's own decisions in .evyasys/architecture/client/ always win over ours. Modes: --scan, --advise, --init, --check."
+  },
+  {
+    "name": "Security",
+    "description": "Keep the project secure without making noise — scans for what a pattern can prove (credentials, switched-off checks, injection shapes, unsafe cookies and tokens), finds the security controls that exist and the ones that are missing, writes the security documents (rules, controls, decisions, map) that update themselves after every Build, and drafts business-language stories for gaps. Works with the architecture; your own decisions in .evyasys/security/client/ always win over ours."
+  },
+  {
     "name": "Plan",
     "description": "End-to-end planning in one command — reads the live board once and decides whether to attach to an existing epic or create a new one, plans and drafts multiple stories, then writes expert-level tasks per story (architecture decisions, DB schema with migration + rollback, API contract, FE design, security, performance, failure modes) grounded in the real code. Five gates: epic decision, story plan, story drafts, task drafts, publish. A deterministic quality gate rejects incomplete plans; publishing is idempotent and top-down (Epic → Stories → Tasks → dependency links) so re-runs update and never duplicate. Builds a project knowledge base in .evyasys/knowledge/. Pass an optional reference-document path."
   },

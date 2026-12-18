@@ -34,6 +34,13 @@ function gitSafe(repoRoot, args, input) {
   }
 }
 
+/** The paths git would refuse to stage because the project ignores them — tool documents under an ignored .evyasys/ must never stop the code commit. */
+function dropIgnored(repoRoot, paths) {
+  return paths.filter(p => {
+    try { git(repoRoot, ['check-ignore', '-q', '--', p]); return false; } catch (err) { return err.status !== 0 && err.status !== 1 ? true : err.status === 1; }
+  });
+}
+
 function isRepo(repoRoot) {
   return gitSafe(repoRoot, ['rev-parse', '--is-inside-work-tree']).out === 'true';
 }
@@ -168,6 +175,7 @@ function commitSourceChanges(repoRoot, filePaths, commitMessage) {
 }
 
 module.exports = {
+  dropIgnored,
   isRepo, dirtyFiles, detectDefaultBranch, validateStagingPath, validateBranchName,
   ensureFeatureBranch, commitSourceChanges, currentBranch, protectedReason, remoteUrl, pushBranch,
 };

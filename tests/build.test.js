@@ -259,6 +259,7 @@ function buildOutput(storyId, entry = {}) {
   };
   const art = (name) => `=== EVYA_ARTEFACT: ${storyId} :: ${name} ===\n# ${name}\nbody\n=== END_EVYA_ARTEFACT: ${storyId} :: ${name} ===`;
   return [`<!-- EVYABUILD: ${storyId}\n${JSON.stringify(meta)}\n-->`, ...['TechBrainstorm.md', 'DevSummary.md', 'CodeReview.md', 'TestPlan.md'].map(art),
+    `<!-- EVYAARCH: ${storyId}\n{"summary":"ok","rounds":1,"findings":[]}\n-->`,
     `<!-- EVYASECURITY: ${storyId}\n${JSON.stringify({ summary: 'No issues.', rounds: 1, findings: [] })}\n-->`,
     `<!-- EVYABUILDBATCH\n${JSON.stringify({ inputMode: 'story', commitEnabled: false })}\n-->`].join('\n');
 }

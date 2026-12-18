@@ -23,9 +23,11 @@ The estimate is labelled *rough estimate* on a project's first runs and *from ea
 |---|---|
 | Design | `Load,Gate Docs,Map,Gate 1,Specify,Mockup,Review,Gate 2,Hook` |
 | Plan | `Load,Snapshot,Gate 1,Story plan,Gate 2,Story drafts,Gate 3,Task drafts,Gate 4,Hook,Gate 5` |
-| Build | `Load,Gate 1,Reference,Gate 2,Code,Review,Verify,Knowledge,Gate 3,Hook,Gate 4` |
+| Build | `Load,Gate 1,Reference,Architecture,Gate 2,Code,Review,Verify,Knowledge,Gate 3,Hook,Gate 4` |
 | Qa | `Load,Scan,Design cases,Run,Report,Hook,Gate 1` |
 | Docs | `Load,Map,Write,Check,Gate 1,Hook` |
+| Architecture | `Load,Scan,Architect,Gate 1,Hook` |
+| Security | `Load,Scan,Advisor,Gate 1,Hook` |
 
 Rename nothing: the names are keys for the history. A phase you skip is simply not entered; an extra phase is appended.
 

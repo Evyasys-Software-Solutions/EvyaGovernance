@@ -103,7 +103,7 @@ test('pack: each command asks for different module documents; missing ones and m
   assert.deepEqual(qa.modules.decided[0].missingDocs, ['validations', 'business-rules', 'calculations', 'how-to-use']);
   assert.ok(qa.notes.some(n => /No \.evyasys\/CONTEXT\.md/.test(n)));
   assert.ok(qa.notes.some(n => /billing lacks validations/.test(n)));
-  assert.deepEqual(Object.keys(pack.MODULE_DOCS).sort(), ['ask', 'build', 'design', 'diagnose', 'docs', 'plan', 'qa']);
+  assert.deepEqual(Object.keys(pack.MODULE_DOCS).sort(), ['architecture', 'ask', 'build', 'design', 'diagnose', 'docs', 'plan', 'qa', 'security']);
   assert.deepEqual(pack.build(root, { command: 'Docs' }).read.length, 0, 'Docs regenerates, so it reads nothing in advance');
   assert.match(pack.build(root, { command: 'Build', story: 'EVYA-404' }).notes.join(' '), /not on the board/);
   assert.ok(pack.build(root, { command: 'Nope' }).error);

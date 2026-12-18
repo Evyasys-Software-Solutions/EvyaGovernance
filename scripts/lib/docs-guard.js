@@ -42,11 +42,17 @@ const SECRET_PATTERNS = [
   /\bgh[pousr]_[A-Za-z0-9]{36,}\b/,
   /\bxox[baprs]-[A-Za-z0-9-]{10,}/,
   /\bsk-[A-Za-z0-9]{32,}\b/,
+  /\bsk-(?:proj|ant|svcacct)-[A-Za-z0-9_-]{20,}/,
+  /\b[rs]k_live_[A-Za-z0-9]{20,}/,
   /\bAIza[0-9A-Za-z_-]{35}\b/,
   /AccountKey=[A-Za-z0-9+/=]{40,}/,
   /\beyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/,
 ];
 const SECRET_EXEMPT = /EXAMPLE|evyasys:allow-secret/;
+// Low-confidence shapes (a public Firebase / Maps key, any JWT) and credentials in sample, template or test files are reported by the scan but never stop a write:
+// stripping a required config value out of a file would break the application, and a sample key is not a leak.
+const SOFT_SECRET  = [/\bAIza[0-9A-Za-z_-]{35}\b/, /\beyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/];
+const SAMPLE_FILE = /(\.(?:example|sample|template|dist)(?:\.\w+)?$)|(^|\/)(?:tests?|__tests__|spec|e2e|fixtures?|mocks?|samples?|examples?|templates?)\//i;
 const SECRET_MESSAGE = 'this looks like a real credential — read it from configuration or a secret store instead of writing it into code';
 
 function parseFrontmatter(text) {
@@ -110,7 +116,7 @@ function checkText(rules, relFile, text) {
     const at = lines.findIndex(l => r.forbid.test(l));
     if (at !== -1) found.push({ rule: r.rule, message: r.message, line: at + 1 });
   }
-  const secretAt = lines.findIndex(l => !SECRET_EXEMPT.test(l) && SECRET_PATTERNS.some(p => p.test(l)));
+  const secretAt = SAMPLE_FILE.test(relFile) ? -1 : lines.findIndex(l => !SECRET_EXEMPT.test(l) && SECRET_PATTERNS.some(p => p.test(l)) && !SOFT_SECRET.some(p => p.test(l)));
   if (secretAt !== -1) found.push({ rule: null, message: SECRET_MESSAGE, line: secretAt + 1 });
   return found;
 }
@@ -147,4 +153,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { collectRules, checkText, writtenText, parseFrontmatter, globToRegExp, SECRET_PATTERNS };
+module.exports = { collectRules, checkText, writtenText, parseFrontmatter, globToRegExp, SECRET_PATTERNS, SOFT_SECRET, SAMPLE_FILE };

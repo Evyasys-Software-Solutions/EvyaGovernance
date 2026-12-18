@@ -7,6 +7,8 @@ skill: evyasys-diagnose
 
 You are running **/evyasys:Diagnose**.
 
+**Help first.** If the arguments are `--help`, `-h` or `help`, run `D=$(find "$HOME/.claude/plugins" -maxdepth 6 -type d -name ".ai" 2>/dev/null | grep -i "EvyaGovernance" | head -1); node "${D:-.ai}/../scripts/lib/command-help.js" Diagnose`, show its output exactly and stop — load nothing, write nothing, send nothing.
+
 ## Step 0 — Load workflow
 
 **First — find the plugin's installed workflow directory:**

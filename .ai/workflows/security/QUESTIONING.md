@@ -1,0 +1,5 @@
+# /evyasys:Security — questioning
+
+Ask only when the brief cannot answer and a wrong guess would mislead: where authentication lives, whether a legacy area is out of scope (that becomes `ignore:` in `client/overrides.md` — the person writes it), whether a regulation applies. One question, recommended answer first, then carry on. If the person is unsure, decide as the expert and record it as a decision in the manifest. Never ask what `sec-scan.js brief` or the client's own files already say.
+
+**Before any question, check it was not decided:** `node "$EVYA_AI/../scripts/lib/arch-decide.js" find --security --topic <topic>` — exit 0 means decided: use that line and cite its `D-` id. When the person answers or states a lasting rule, record it with `arch-decide.js add --security --topic <topic> --rule "<one sentence>"` (add `--replaces S-<rule>` when it replaces one of our rules) and say so in one line. A recorded decision is never asked again, never overridden by our standard and appears in `RULES.md` automatically.
