@@ -10,7 +10,8 @@
  * as they read any other:
  *   epics/{epicId}/{epicId}_Epic.md
  *   epics/{epicId}/stories/{storyId}/{storyId}_UserStory.md
- *   epics/{epicId}/stories/{storyId}/subtasks/{storyId}_Subtasks.md
+ *   epics/{epicId}/stories/{storyId}/subtasks/{storyId}_Subtasks.md      (only when the story already has tasks)
+ *   stories/{storyId}/…                                                  (a story whose epic is not decided yet)
  *
  * Writes are skipped when the content is unchanged. No console output — callers
  * report from the returned structures.
@@ -59,7 +60,7 @@ function normalize({ manifest, blocks, repoRoot, map }) {
   const stories = manifest.stories.map(s => {
     const md  = blocks.stories[s.storyId];
     const mapped = map.lookupDir(s.storyId);
-    const dir    = mapped && inside(repoRoot, mapped) ? mapped : path.join(epicDir.get(s.epicId), 'stories', s.storyId);
+    const dir    = mapped && inside(repoRoot, mapped) ? mapped : path.join(epicDir.get(s.epicId) || boardPath(repoRoot), 'stories', s.storyId);
     const { sections } = splitSections(md);
     const ac = findSection(sections, 'Acceptance Criteria');
     return {
@@ -101,7 +102,7 @@ function saveLocal(plan, blocks) {
   }
   for (const story of plan.stories) {
     written.push({ file: story.file,      status: writeIfChanged(story.file, story.md) });
-    written.push({ file: story.tasksFile, status: writeIfChanged(story.tasksFile, blocks.tasks[story.storyId]) });
+    if (blocks.tasks[story.storyId]) written.push({ file: story.tasksFile, status: writeIfChanged(story.tasksFile, blocks.tasks[story.storyId]) });
   }
   return written;
 }

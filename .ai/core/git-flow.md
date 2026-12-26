@@ -4,6 +4,8 @@ Used by `/evyasys:Build` (before any code), and by the router when someone says 
 
 **Git is optional.** If Setup recorded that the project does not use Git, or the folder is no repository, the hook says so in at most one line (or nothing) and finishes normally. Carry on in the folder and do not mention Git again.
 
+**Not set up yet?** Before the first `start` or `save` of a session, `node "$EVYA_AI/../scripts/lib/setup-needs.js" check Save` lists what is missing (the team's Git rules, the sign-in for pull requests). Offer it once as `setup-needs.md` says; a "no" is remembered and the work goes on.
+
 ## Run it
 
 Write one block to `.evyasys/.cache/hook/git.md` and run the hook as in `run-the-hook.md` with skill `git`:

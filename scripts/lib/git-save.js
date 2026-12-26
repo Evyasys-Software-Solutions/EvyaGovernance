@@ -13,7 +13,8 @@
  *
  * API (cfg from loadConfig, map from adoMap.snapshot):
  *   inspectSave(cfg, map, request) → plan     request = { kind?: 'story'|'plan'|'design'|'qa', storyId?, ids?, title?, message?, details?, type?, base?,
- *                                                         withoutPlan?, identity? }     ids = epic, story or design ids for the other kinds
+ *                                                         withoutPlan?, identity?, stories? }     ids = epic, story or design ids for the other kinds;
+ *                                                         stories = the stories written from a design, saved with it
  *        plan.status: off | current | stop | choose | ready     (stop and choose carry `message`; nothing has changed)
  *   save(cfg, plan)                → { ok, error?, sha, pushed, pr?, state?, kept?, notes[] }   (async)
  */
@@ -37,6 +38,7 @@ const BELONGS = {
   design: ['.evyasys/knowledge/design/', '.evyasys/memory/'],
   qa:     ['.evyasys/qa/', '.evyasys/knowledge/qa/', '.evyasys/knowledge/index.md', '.evyasys/board/', '.evyasys/memory/', '.evyasys/CONTEXT.md', 'tests/e2e/qa/'],
 };
+const WITH_STORY     = ['.evyasys/.ado-map.json', '.evyasys/CONTEXT.md'];
 const KINDS          = ['story', ...Object.keys(BELONGS)];
 const INPUTS_RE      = /(?:^|\/)\.evyasys\/(?:[^/]+\/)*inputs\//;
 const ALLOWED_RE     = /EXAMPLE|evyasys:allow-secret/;
@@ -69,9 +71,15 @@ function addsCredential(top, file) {
   return found.some(line => !before.has(line));
 }
 
-function pickFiles(where, kind) {
+/** A story written from a design travels with it; whatever else is open on the board is somebody's other work. */
+function belongs(rel, kind, stories) {
+  if (BELONGS[kind].some(b => rel.startsWith(b))) return true;
+  return stories.length > 0 && (WITH_STORY.includes(rel) || stories.some(id => rel.startsWith('.evyasys/board/') && rel.includes(`/stories/${id}/`)));
+}
+
+function pickFiles(where, { kind, stories = [] }) {
   const project = where.recordsPrefix.slice(0, -'.evyasys/'.length);
-  const mine    = kind === 'story' ? () => true : p => p.startsWith(project) && BELONGS[kind].some(b => p.slice(project.length).startsWith(b));
+  const mine    = kind === 'story' ? () => true : p => p.startsWith(project) && belongs(p.slice(project.length), kind, stories);
   // A trailing slash is another repository inside this one; it is not ours to save.
   const wanted  = where.entries.filter(e => mine(e.path) && !INPUTS_RE.test(e.path) && !e.path.endsWith('/'));
   const secrets = wanted.filter(e => gitTask.SECRET_RE.test(e.path)).map(e => e.path);
@@ -99,6 +107,7 @@ function describeWork(cfg, map, request, current) {
   const details = Array.isArray(request.details) ? request.details : [];
   return {
     kind, owner, ids: kind === 'story' ? ids.slice(0, 1) : ids, boardId: story ? map.lookup(story) : null, storyFile: facts.file || null, details,
+    stories: Array.isArray(request.stories) ? request.stories.map(String) : [],
     title: request.title || facts.title || '', message: request.message || '', type: naming.typeFor(cfg.git, request.type) || facts.type || naming.typeOfBranch(cfg.git, current),
   };
 }
@@ -159,7 +168,7 @@ function inspectSave(cfg, map, request) {
   const [id]    = work.ids;
   if (inPlace && work.kind === 'story' && work.owner && work.owner !== id) return choose('branch', text.otherStory({ branch: where.current, story: work.owner, asked: id }));
 
-  const picked = pickFiles(where, work.kind);
+  const picked = pickFiles(where, work);
   if (picked.credentials.length > 0) return choose('credentials', text.credentials(picked.credentials));
   const server = inPlace ? gitTask.refresh(cfg, where.top) : null;
   if (picked.entries.length === 0 && !(inPlace && unshared(cfg, where.top, where.current))) {
@@ -262,7 +271,7 @@ async function save(cfg, plan) {
   const baseKey = `branch.${plan.branch}.evyasysbase`;
   if (plan.base !== plan.branch && read(top, ['config', '--local', '--get', baseKey]) === '') gitOps.gitSafe(top, ['config', '--local', baseKey, plan.base]);
 
-  const picked  = pickFiles(gitTask.context(cfg), plan.work.kind);
+  const picked  = pickFiles(gitTask.context(cfg), plan.work);
   // Records may have changed after the question (board numbers written back by Plan); of everything else only the files that were named are saved.
   const entries = plan.work.kind === 'story' ? picked.entries.filter(e => plan.files.includes(e.path)) : picked.entries;
   if (picked.credentials.length > 0) return { ...result, error: text.credentials(picked.credentials) };

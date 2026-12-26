@@ -6,6 +6,9 @@
 - [ ] The same job is done the same way as on existing screens (list behaviour, forms, dialogs, feedback — `docs/ui/INTERACTION_PATTERNS.md`)
 - [ ] Nothing in "must not break" (the app map's invariants) is contradicted
 
+- [ ] `matched` names what was taken (theme, components, layout), each with a real project file; the user saw it as a short "What I matched" list
+- [ ] No colour, font or spacing that the project's theme does not have; a project without screens was told so plainly
+
 ## Certainty
 - [ ] Every applicable baseline item has a decision with status `in`, `out` or `default`; every `out` has a reason
 - [ ] Domain questions beyond the checklist were asked or consciously dropped
@@ -21,6 +24,10 @@
 - [ ] One complete, self-contained HTML document: no external links, fonts, images, scripts or network calls
 - [ ] Every state in the contract can be switched on in the page (empty, loading, error, no permission, populated)
 - [ ] On a revision, only the requested change differs from the previous version, and the changelog says what changed
+
+## Story (only when the user said yes)
+- [ ] Business language throughout; acceptance criteria come from the contract and include something that goes wrong
+- [ ] ID from the board snapshot; the epic only if it is on the board; points agreed; the user saw the text before it was emitted
 
 ## Output contract
 - [ ] One `EVYADESIGN` manifest with `id`, `title`, `module`, `featureTypes`, `status`, `review`, `decisions`, `openQuestions`

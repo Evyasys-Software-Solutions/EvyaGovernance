@@ -1,5 +1,5 @@
 ---
-description: Run a 20-point health check across the plugin install, project config, PM/notification reachability, docs freshness, board consistency, and git state. Read-only — never changes state. Reports each check as PASS/WARN/FAIL/SKIP with an actionable fix. Target under 15 seconds end-to-end. Use before demos, after a plugin update, or when a command is behaving unexpectedly.
+description: Run a 21-point health check across the plugin install, project config, PM/notification reachability, docs freshness, board consistency, and git state. Read-only — never changes state. Reports each check as PASS/WARN/FAIL/SKIP with an actionable fix. Target under 15 seconds end-to-end. Use before demos, after a plugin update, or when a command is behaving unexpectedly.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
 argument-hint: (no arguments)
 skill: evyasys-diagnose

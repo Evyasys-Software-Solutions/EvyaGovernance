@@ -18,6 +18,7 @@ Design is the step before Plan. It removes guessing: Plan derives acceptance cri
 | 3 | Specify flow, states, roles, rules | `evyasys-workflow-designer` (opus) |
 | 4 | Build the clickable mockup from real components and tokens | `evyasys-ui-designer` (sonnet) |
 | 5 | **Gate 2** — independent review, show, revise; repeats until the user says ready | `evyasys-design-reviewer` (opus) ⇄ user |
+| 6 | No story yet: offer to write it from the design, in business language | conductor ⇄ user |
 | Hook | Validate, version, save, compute readiness | hook |
 
 ## What is stored (`.evyasys/knowledge/design/<id>/`)
@@ -27,9 +28,9 @@ Design is the step before Plan. It removes guessing: Plan derives acceptance cri
 
 ## Ready means
 
-The reviewer returned `READY`, every applicable baseline question has a decision (out-of-scope ones with a reason), no question is open, a contract and a mockup exist. The hook computes it; the agent cannot declare it.
+The reviewer returned `READY`, every applicable baseline question has a decision (out-of-scope ones with a reason), no question is open, a contract and a mockup exist, and — when the project has screens — the mockup names the project files it follows. The hook computes it; the agent cannot declare it.
 
 ## Hook
 
-`hooks.js` sequences `scripts/lib/design-pipeline.js` (collect → prepare → persist) and `design-report.js`. The design is written to local files only: no PM tool, no notifier, no confirmation (nothing is overwritten). A ready design in a project with Git is then offered for saving on a branch of its own, asked first.
+`hooks.js` sequences `scripts/lib/design-pipeline.js` (collect → prepare → persist), `design-story.js` (the story, with Plan's own checks) and `design-report.js`. Design and story are written to local files without a confirmation. Once the design is ready, putting the story on the board and saving with Git are each asked first.
 It is run by `hooks/run-skill-hook.js` — see `.ai/core/run-the-hook.md`.

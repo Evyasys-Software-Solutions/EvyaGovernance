@@ -3,7 +3,8 @@
  * and answer "is this design ready for Plan?" from recorded data, not from prose.
  *
  * The agent emits one `EVYADESIGN` manifest and up to three blocks (see .ai/workflows/design/PROMPT.md):
- *   <!-- EVYADESIGN { id, title, module, featureTypes, status, review, decisions[], openQuestions[] } -->
+ *   <!-- EVYADESIGN { id, title, module, featureTypes, status, review, decisions[], openQuestions[], matched[], stories[] } -->
+ *   (matched = what the mock-up takes from the project's own look, checked by design-ui.js; stories = a story made from the design, design-story.js)
  *   === EVYA_DESIGN: CONTRACT ===   the design contract body (Markdown)
  *   === EVYA_DESIGN: MOCKUP ===     one self-contained HTML mockup — or, to keep the conductor's context small, the UI designer writes
  *                                    .evyasys/knowledge/design/<id>/draft-mockup.html and the manifest sets "mockupDraft": true
@@ -37,6 +38,7 @@ const fs   = require('fs');
 const path = require('path');
 const { parseManifest, parseDelimitedBlocks } = require('./parse-blocks');
 const { readJson } = require('./fs-utils');
+const { matchUi } = require('./design-ui');
 
 const DESIGN_DIR        = ['.evyasys', 'knowledge', 'design'];
 const BASELINE_FILE     = 'baseline.json';
@@ -188,12 +190,13 @@ function withCsp(html) {
   return `<head>${CSP_META}</head>\n${html}`;
 }
 
-function readiness({ manifest, missing, openQuestions, hasContract, hasMockup }) {
+function readiness({ manifest, missing, openQuestions, hasContract, hasMockup, look }) {
   const unmet = [];
   if (!hasContract)                 unmet.push('no design contract yet');
   if (!hasMockup)                   unmet.push('no mockup yet');
   if (missing.length > 0)           unmet.push(`${missing.length} baseline question(s) unanswered: ${missing.join(', ')}`);
   if (openQuestions.length > 0)     unmet.push(`${openQuestions.length} open question(s)`);
+  if (look.hasUi && hasMockup && look.matched.length === 0) unmet.push('it is not shown which of the project\'s own colours, components and layouts the mockup follows');
   if (manifest.review !== 'READY')  unmet.push('the consistency review has not returned READY');
   return { ready: unmet.length === 0, unmet };
 }
@@ -218,15 +221,19 @@ function prepare({ repoRoot, collected }) {
 
   const state         = readJson(path.join(designDir(repoRoot, manifest.id), STATE_FILE)) || {};
   const openQuestions = Array.isArray(manifest.openQuestions) ? manifest.openQuestions.map(String) : [];
+  const storedMockup  = state.mockup ? readIfExists(path.join(designDir(repoRoot, manifest.id), state.mockup)) : null;
+  const look          = matchUi({ repoRoot, matched: Array.isArray(manifest.matched) ? manifest.matched : state.matched, mockupHtml: mockupHtml || storedMockup });
+  if (look.notFound.length > 0) warnings.push(`named as matched, but the file is not in the project: ${look.notFound.map(m => `${m.what} (${m.source || 'no file given'})`).join('; ')}`);
+  if (look.offTheme.length > 0) warnings.push(`colours in the mockup that the project's theme does not have: ${look.offTheme.join(', ')}`);
   const verdict       = readiness({
-    manifest, missing, openQuestions,
+    manifest, missing, openQuestions, look,
     hasContract: !!collected.blocks.CONTRACT || fs.existsSync(path.join(designDir(repoRoot, manifest.id), CONTRACT_FILE)),
     hasMockup:   !!mockupHtml || !!state.mockup,
   });
   if (manifest.status === 'ready' && !verdict.ready) warnings.push(`kept as draft — not ready for Plan: ${verdict.unmet.join('; ')}`);
 
   return {
-    ok: true, problems, warnings, manifest, items, decisions, openQuestions, mockupHtml, fromDraft: !!draft,
+    ok: true, problems, warnings, manifest, items, decisions, openQuestions, mockupHtml, look, fromDraft: !!draft,
     coverage: { applicable: items.length, answered: covered, missing },
     readiness: verdict,
     status: manifest.status === 'ready' && verdict.ready ? 'ready' : 'draft',
@@ -310,7 +317,7 @@ function persist({ repoRoot, prepared, collected, today }) {
   writeText(path.join(dir, STATE_FILE), JSON.stringify({
     id: manifest.id, title: manifest.title, module: manifest.module || null, featureTypes: manifest.featureTypes,
     round, rev, status: prepared.status, review: manifest.review || 'none', mockup, lastChangelog: note || previous.lastChangelog || null,
-    decisions: prepared.decisions, openQuestions: prepared.openQuestions, unmet: prepared.readiness.unmet, updatedAt: today,
+    decisions: prepared.decisions, openQuestions: prepared.openQuestions, matched: prepared.look.matched, unmet: prepared.readiness.unmet, updatedAt: today,
   }, null, 2));
   files.push(STATE_FILE);
   writeIndex(repoRoot, today);

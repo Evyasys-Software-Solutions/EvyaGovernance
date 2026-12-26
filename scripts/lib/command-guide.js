@@ -8,8 +8,8 @@
  */
 const GUIDE = {
   Setup: {
-    where: 'Step 1 of the journey — once per project, before anything else.',
-    steps: ['Pick your board (Azure DevOps, Jira, GitHub, or none) and where team messages go.', 'Enter the credentials when asked — they are stored encrypted on this machine, never in the project.', 'Optionally set Git rules (which branches are protected, whether Claude may push).', 'Review what will be written; nothing is saved until you confirm.'],
+    where: 'Step 1 of the journey — once per project. Optional: every command also works without it, in the project folder only.',
+    steps: ['Pick your board (Azure DevOps, Jira, GitHub, or none) and where team messages go.', 'Enter the credentials when asked — they are stored encrypted on this machine, never in the project. Do not have one yet? Skip it; the command that needs it asks again.', 'Optionally set Git rules (which branches are protected, whether Claude may push).', 'Said "no" to an offer earlier? Running Setup switches it back on.', 'Review what will be written; nothing is saved until you confirm.'],
     asks: ['Which board and project? Which notification channel? Which Git rules, if any?'],
   },
   Docs: {
@@ -29,8 +29,8 @@ const GUIDE = {
   },
   Design: {
     where: 'Before Plan — only for new or unclear features.',
-    steps: ['It looks at the existing app and its components.', 'It asks every feature question up front, in one short round, with a recommended answer for each.', 'It writes a design contract and a clickable mockup built from your own components.', '"Ready" is computed from the answers, not declared — then Plan can split it into stories.'],
-    asks: ['Users and roles, the main flows, states (empty / loading / error), devices, accessibility, data sensitivity, what is out of scope, who approves.'],
+    steps: ['It looks at the existing app and its components.', 'It asks every feature question up front, in one short round, with a recommended answer for each — and wants to hear your own ideas.', 'It writes a design contract and a clickable mockup in the look of your app, with a short list of what it matched. No screens yet? It says so and asks for your colours.', 'You change it as often as you like; every version is kept.', '"Ready" is computed from the answers, not declared. Then it offers to write the story, or Plan splits a bigger design into several.'],
+    asks: ['Users and roles, the main flows, states (empty / loading / error), devices, accessibility, data sensitivity, what is out of scope, who approves.', 'At the end: shall I write the story? Put it on the board? Save it?'],
   },
   Plan: {
     where: 'Step 3 — turn a requirement or a ready design into work.',
@@ -59,7 +59,7 @@ const GUIDE = {
   },
   Diagnose: {
     where: 'Any time something seems off — it only reads.',
-    steps: ['It runs a 20-point health check: plugin, project config, integrations, documents, memory, board consistency, Git.', 'Each result is PASS, WARN, FAIL or SKIP, with the fix next to it.', 'It changes nothing.'],
+    steps: ['It runs a 21-point health check: plugin, project config, integrations, documents, memory, board consistency, Git.', 'Each result is PASS, WARN, FAIL or SKIP, with the fix next to it.', 'It changes nothing.'],
     asks: ['Nothing.'],
   },
 };

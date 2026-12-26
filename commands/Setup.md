@@ -1,10 +1,13 @@
 ---
 description: Configure Evyasys for this project — choose PM tool (Local / Azure DevOps / JIRA / GitHub Projects) and notification channel (None / Teams / Slack / WhatsApp / Email), then collect and validate credentials. Also asks your role and whether the project uses Git (optional); if so it detects branches, naming and commit style, and sets up a guard that stops any commit, push or merge straight into main / release / develop (Claude hook + git hooks + optional server-side protection), and the pull-request settings /evyasys:Build uses. Safe to re-run to update config or rotate secrets.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
+argument-hint: "[board | messages | git | pull-requests]"
 skill: evyasys-setup
 ---
 
-You are running **/evyasys:Setup**.
+You are running **/evyasys:Setup $ARGUMENTS**.
+
+With one of `board`, `messages`, `git` or `pull-requests`, set up only that part (first section of `PROMPT.md`); without an argument, everything.
 
 **Help first.** If the arguments are `--help`, `-h` or `help`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lib/command-help.js" Setup`, show its output exactly and stop — load nothing, write nothing, send nothing.
 
@@ -33,4 +36,4 @@ Once you have read both files, follow the PROMPT.md wizard exactly — one quest
 ## Final step — run the hook
 
 Nothing is saved until the hook has run. Follow `<plugin-ai>/core/run-the-hook.md` with skill `setup`: **the output holds credentials, so never write it to a file** — pipe the `EVYACONFIG` block to the runner on standard input:
-`node "<plugin>/hooks/run-skill-hook.js" setup --result -` (Bash: a `<<'EVYA_EOF'` here-document; PowerShell: an `@'…'@` here-string piped to `node`). It asks no confirmation, except one: applying GitHub branch protection (Git step) exits 3 with the question. Ask the user, then run the **same command again, piping the same block again**, with `--answers yes` (or `no`) — standard input is empty on a re-run unless you pipe it. In PowerShell 5.1 set `$OutputEncoding = [Text.UTF8Encoding]::new($false)` first so non-ASCII characters survive. Show the user what it prints.
+`node "<plugin>/hooks/run-skill-hook.js" setup --result -` (Bash: a `<<'EVYA_EOF'` here-document; PowerShell: an `@'…'@` here-string piped to `node`). It asks no confirmation, except for two things that reach further (Git step): applying GitHub branch protection and adding the delivery automation exit 3 with the question. Ask the user, then run the **same command again, piping the same block again**, with `--answers yes` (or `no`) — standard input is empty on a re-run unless you pipe it. In PowerShell 5.1 set `$OutputEncoding = [Text.UTF8Encoding]::new($false)` first so non-ASCII characters survive. Show the user what it prints.

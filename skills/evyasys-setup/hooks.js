@@ -6,11 +6,13 @@
  *   - Sensitive credentials (tokens and Teams / Slack webhooks) encrypted to ~/.evyasys/credentials  (never committed)
  *   - The person's role to ~/.evyasys/settings.json  (this computer only)
  *
- * Merges into existing config — never clobbers values not present in the block.
+ * Merges into existing config — never clobbers values not present in the block: a part that was not discussed is left "" and keeps what is saved.
+ * Whatever the person had said no to (setup-needs.js) is offered again after a full run; after a run for one part, only that part is.
  *
  * Config block format (all fields present, unused ones as ""):
  * <!-- EVYACONFIG
  * {
+ *   "only": "",                         "board|messages|git|pull-requests" when just that part was set up; "" for a full run
  *   "pm_tool": "local|devops|jira|github",
  *   "azure_org": "", "azure_project": "", "azure_pat": "",
  *   "jira_domain": "", "jira_project_key": "", "jira_email": "", "jira_api_token": "",
@@ -79,16 +81,16 @@ module.exports = async function (ctx) {
     return;
   }
 
-  const pmTool           = (config.pm_tool || 'local').toLowerCase();
-  const notificationTool = (config.notification_tool || 'none').toLowerCase();
+  const savedTools       = cfg.project.raw;
+  const only             = userSettings.FEATURES.includes(config.only) ? config.only : null;
+  const pmTool           = String(config.pm_tool || savedTools.pm_tool || (savedTools.azure_devops ? 'devops' : 'local')).toLowerCase();
+  const notificationTool = String(config.notification_tool || savedTools.notification_tool || (cfg.teams.webhook ? 'teams' : 'none')).toLowerCase();
 
   // ── Write project.yaml (non-sensitive — safe to commit) ──────────────────────
-  const yamlUpdates = {
-    _top: {
-      pm_tool:           pmTool,
-      notification_tool: notificationTool,
-    },
-  };
+  // A run for one part must not record a default for a question nobody was asked.
+  const yamlUpdates = { _top: {} };
+  if (!only || config.pm_tool)           yamlUpdates._top.pm_tool           = pmTool;
+  if (!only || config.notification_tool) yamlUpdates._top.notification_tool = notificationTool;
 
   if (pmTool === 'devops') {
     yamlUpdates.azure_devops = {};
@@ -144,10 +146,11 @@ module.exports = async function (ctx) {
 
   // ── Write ~/.evyasys/credentials (sensitive — encrypted) ─────────────────────
   const creds = {};
-  if (pmTool === 'devops' && config.azure_pat)           creds.AZURE_PAT           = config.azure_pat;
+  // These two also open pull requests, whichever board is used.
+  if (config.azure_pat)                                  creds.AZURE_PAT           = config.azure_pat;
   if (pmTool === 'jira'   && config.jira_email)          creds.JIRA_EMAIL          = config.jira_email;
   if (pmTool === 'jira'   && config.jira_api_token)      creds.JIRA_API_TOKEN      = config.jira_api_token;
-  if (pmTool === 'github' && config.github_token)        creds.GITHUB_TOKEN        = config.github_token;
+  if (config.github_token)                               creds.GITHUB_TOKEN        = config.github_token;
   if (notificationTool === 'teams' && config.teams_webhook) creds[webhookKey('teams', cfg.repoRoot)] = config.teams_webhook;
   if (notificationTool === 'slack' && config.slack_webhook) creds[webhookKey('slack', cfg.repoRoot)] = config.slack_webhook;
   if (notificationTool === 'whatsapp') {
@@ -172,6 +175,9 @@ module.exports = async function (ctx) {
   const role = String(config.role || '').trim().toLowerCase();
   if (role && !userSettings.writeRole(cfg.repoRoot, role)) ctx.send(`⚠️  Your role was not saved (choose one of ${userSettings.ROLES.join(', ')}).`);
 
+  // ── Offers the person had said no to — switched back on by running Setup ─────
+  userSettings.writeDeclined(cfg.repoRoot, Object.keys(cfg.declined).filter(f => !only || f === only), false);
+
   // ── Git — the protected-branch guard and pull-request settings ───────────────
   if (gitSettings && git.enabled)  await setupGit.applyGit({ ctx, cfg, config, git, before: cfg.git });
   if (gitSettings && git.enabled)  await setupGit.applyAutomation({ ctx, cfg: { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } } });
@@ -190,13 +196,13 @@ module.exports = async function (ctx) {
 
   const releaseConfigured = !!(config.release_company_name || config.release_brand_color);
   ctx.send(
-    `Setup complete for **${cfg.project.name || path.basename(cfg.repoRoot)}**.\n\n` +
+    `${only ? `Saved (${only})` : 'Setup complete'} for **${cfg.project.name || path.basename(cfg.repoRoot)}**.\n\n` +
     `  PM Tool:           ${PM_LABELS[pmTool]           || pmTool}\n` +
     `  Notification Tool: ${N_LABELS[notificationTool]  || notificationTool}\n` +
     (releaseConfigured ? `  PDF Branding:      ${config.release_company_name || '(configured)'}\n` : '') +
     (role ? `  Your role:         ${role} (saved on this computer only)\n` : '') +
     (gitSettings ? `  Git:               ${git.enabled ? setupGit.summary(git) : 'not used'}\n` : '') +
-    `\n**Next step:** Run \`/evyasys:Docs\` to scan your codebase and generate the documentation layer (rules, digests, architecture, module knowledge) that all delivery commands depend on, and wire it into Claude Code.`
+    (only ? '\nNothing else was changed. Go on with what you were doing.' : `\n**Next step:** Run \`/evyasys:Docs\` to scan your codebase and generate the documentation layer (rules, digests, architecture, module knowledge) that all delivery commands depend on, and wire it into Claude Code.`)
   );
 
   // ── Context compression — act on user's explicit preference ─────────────────

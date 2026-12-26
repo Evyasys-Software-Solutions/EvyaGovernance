@@ -1,6 +1,6 @@
 # Evyasys — documentation index
 
-Evyasys is an AI delivery pipeline for Claude Code: **9 commands** — Setup, Docs, Design, Plan, Build, Qa, Update, Repair, Diagnose. The former single reference has been split by topic so each page stays short and current.
+Evyasys is an AI delivery pipeline for Claude Code: **11 commands** — Setup, Docs, Architecture, Security, Design, Plan, Build, Qa, Update, Repair, Diagnose. The former single reference has been split by topic so each page stays short and current.
 
 | I want to… | Read |
 |---|---|

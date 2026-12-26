@@ -75,13 +75,14 @@ async function readCurrent({ cfg, planned, warnings }) {
   }
 }
 
+// `parentOf` returns null for an item that has no parent, undefined for one whose parent did not make it to the board.
 function planLevel({ rows, entryFor, parentOf }) {
   return rows.map(({ source, payload }) => {
     const entry       = entryFor(source);
     const mappedId    = adoIdOf(entry);
     const parentAdoId = parentOf(source);
     const item        = { kind: payload.kind, id: payload.evyaId, adoId: mappedId, action: 'unchanged' };
-    if (!parentAdoId) return { item: { ...item, action: 'skipped', error: 'parent was not synced' } };
+    if (parentAdoId === undefined) return { item: { ...item, action: 'skipped', error: 'parent was not synced' } };
 
     const hash = hashOf({ payload, parent: parentAdoId });
     if (mappedId && storedHash(entry) === hash) return { item };
@@ -184,14 +185,14 @@ async function syncUpsert({ cfg, plan, map }) {
 
   const storyRun = await syncLevel({
     rows: levels.stories, cfg, known, warnings, save: (s, id, hash) => ({ adoId: id, dir: s.dir, hash }),
-    entryFor: s => raw[s.storyId], parentOf: s => epicAdoId.get(s.epicId) || null,
+    entryFor: s => raw[s.storyId], parentOf: s => (s.epicId ? epicAdoId.get(s.epicId) : null),
   });
   if (Object.keys(storyRun.saved).length > 0) map.save(storyRun.saved);
   const storyAdoId = new Map(storyRun.results.filter(r => r.adoId).map(r => [r.id, r.adoId]));
 
   const taskRun = await syncLevel({
     rows: levels.tasks, cfg, known, warnings, save: (t, id, hash) => ({ adoId: id, hash }),
-    entryFor: t => raw[t.taskId], parentOf: t => storyAdoId.get(t.storyId) || null,
+    entryFor: t => raw[t.taskId], parentOf: t => storyAdoId.get(t.storyId),
   });
   if (Object.keys(taskRun.saved).length > 0) map.save(taskRun.saved);
 
@@ -227,13 +228,21 @@ async function syncCreateOnly({ cfg, plan, map }) {
   }
 
   for (const story of plan.stories) {
-    const mapped = adoIdOf(raw[story.storyId]);
-    if (mapped) { record('story', story.storyId, mapped, 'unchanged'); continue; }
-    try {
-      const created = await pm.createStory(cfg, { storyId: story.storyId, file: story.file, epicId: ids[story.epicId] || null });
-      map.save({ [story.storyId]: { adoId: created.id, dir: story.dir } });
-      record('story', story.storyId, created.id, 'created');
-    } catch (err) { record('story', story.storyId, null, 'failed', err.message); continue; }
+    const mapped   = adoIdOf(raw[story.storyId]);
+    const hasTasks = plan.tasks.some(t => t.storyId === story.storyId);
+    // `tasksPending` marks a story that went to the board before it had tasks; only then does a story that is already there still get some.
+    if (mapped) {
+      record('story', story.storyId, mapped, 'unchanged');
+      if (!hasTasks || !raw[story.storyId].tasksPending) continue;
+      map.save({ [story.storyId]: { adoId: mapped, dir: story.dir } });
+    } else {
+      try {
+        const created = await pm.createStory(cfg, { storyId: story.storyId, file: story.file, epicId: ids[story.epicId] || null });
+        map.save({ [story.storyId]: { adoId: created.id, dir: story.dir, ...(hasTasks ? {} : { tasksPending: true }) } });
+        record('story', story.storyId, created.id, 'created');
+      } catch (err) { record('story', story.storyId, null, 'failed', err.message); continue; }
+    }
+    if (!hasTasks) continue;
 
     try {
       const created = await pm.createSubtasks(cfg, { storyId: story.storyId, file: story.tasksFile, storyAdoId: ids[story.storyId] });

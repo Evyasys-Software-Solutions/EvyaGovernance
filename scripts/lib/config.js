@@ -22,7 +22,7 @@ const readline = require('readline');
 const crypto  = require('crypto');
 const { encrypt, decrypt }     = require('./encrypt');
 const { mergeYamlFile }        = require('./yaml-merge');
-const { projectKey, readRole } = require('./user-settings');
+const { projectKey, readRole, readDeclined } = require('./user-settings');
 const { parseTypes }           = require('./git-naming');
 
 function findPluginRoot(start) {
@@ -148,6 +148,23 @@ function gitConfig(section) {
   };
 }
 
+/** What the chosen board and channel still lack ON THIS COMPUTER, in words a person can act on. Empty lists: nothing is missing. */
+function setupGaps({ pmTool, notificationTool, azure, jira, github, teams, slack, whatsapp, email }) {
+  const lacking = pairs => pairs.filter(([value]) => !value).map(([, what]) => what);
+  const board = {
+    devops: () => lacking([[azure.org, 'the Azure DevOps organisation'], [azure.project, 'the Azure DevOps project'], [azure.pat || azure.accessToken, 'your Azure DevOps access token (PAT)']]),
+    jira:   () => lacking([[jira.domain, 'the Jira address'], [jira.projectKey, 'the Jira project key'], [jira.email, 'your Jira email address'], [jira.apiToken, 'your Jira API token']]),
+    github: () => lacking([[github.owner, 'the GitHub owner'], [github.repo, 'the GitHub repository'], [github.token, 'your GitHub access token']]),
+  };
+  const messages = {
+    teams:    () => lacking([[teams.webhook, 'the Teams webhook address']]),
+    slack:    () => lacking([[slack.webhook, 'the Slack webhook address']]),
+    whatsapp: () => lacking([[whatsapp.accountSid, 'the Twilio account SID'], [whatsapp.authToken, 'the Twilio auth token'], [whatsapp.from, 'the sending number'], [whatsapp.to, 'the receiving number']]),
+    email:    () => lacking([[email.smtpHost, 'the mail server'], [email.smtpUser, 'the mail user name'], [email.smtpPassword, 'the mail password'], [email.to, 'the receiving address']]),
+  };
+  return { board: board[pmTool] ? board[pmTool]() : [], messages: messages[notificationTool] ? messages[notificationTool]() : [] };
+}
+
 /** The project the command runs against: EVYASYS_REPO_ROOT, else EVYA_REPO_ROOT, else the working directory. */
 function resolveRepoRoot() {
   return process.env.EVYASYS_REPO_ROOT || process.env.EVYA_REPO_ROOT || process.cwd();
@@ -253,6 +270,12 @@ async function loadConfig({ ctx } = {}) {
   // ── Git — only a project that ran /evyasys:Setup's git step opts in to pull requests; others keep the older behaviour ──
   const git = gitConfig(project.git);
 
+  // ── What this person said no to — an incomplete feature they declined behaves as switched off, for them only ──
+  const declined = readDeclined(repoRoot);
+  const gaps     = setupGaps({ pmTool, notificationTool, azure, jira, github, teams, slack, whatsapp, email });
+  const off      = feature => !!declined[feature] && gaps[feature].length > 0;
+  if (declined['pull-requests']) git.prEnabled = false;
+
   const wit = project.work_item_types || {};
 
   // ── Project health flags (used by session-start for onboarding guidance) ─────
@@ -267,8 +290,10 @@ async function loadConfig({ ctx } = {}) {
     pluginRoot,
     repoRoot,
     dryRun,
-    pmTool,
-    notificationTool,
+    pmTool:           off('board') ? 'local' : pmTool,
+    notificationTool: off('messages') ? 'none' : notificationTool,
+    declined,
+    gaps,
     compress: {
       enabled: process.env.EVYASYS_COMPRESS !== '0',
     },

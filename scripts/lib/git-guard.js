@@ -5,7 +5,7 @@
  * ALWAYS (the built-in list cannot be shortened); a project may add more through `git.protected_branches` in `.evyasys/project.yaml`,
  * which Setup copies to `.evyasys/git-policy.json`.
  *
- * This file is COPIED into projects as `.claude/hooks/evyasys-git-guard.js` and must run with Node alone — no requires beyond the
+ * This file is COPIED into projects as `.claude/hooks/evyasys-git-guard.cjs` and must run with Node alone — no requires beyond the
  * standard library. It is one layer of three:
  *
  *   1. Claude Code PreToolUse hook (Bash / PowerShell)   — reads the command BEFORE it runs: stdin JSON, exit 2 blocks it
@@ -25,8 +25,8 @@
  * Fail-safe: a command that cannot be parsed never wedges a session (exit 0) unless it plainly contains a git write.
  *
  * CLI:
- *   node evyasys-git-guard.js                                  Claude hook protocol — JSON { tool_name, tool_input, cwd } on stdin
- *   node evyasys-git-guard.js --git-hook <pre-commit|pre-merge-commit|pre-push> [remote url]   git hook (pre-push reads ref lines on stdin)
+ *   node evyasys-git-guard.cjs                                  Claude hook protocol — JSON { tool_name, tool_input, cwd } on stdin
+ *   node evyasys-git-guard.cjs --git-hook <pre-commit|pre-merge-commit|pre-push> [remote url]   git hook (pre-push reads ref lines on stdin)
  *
  * API:
  *   isProtectedBranch(name, extra)            → boolean

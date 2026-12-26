@@ -18,12 +18,14 @@ Optimise, in this order:
    derive a case from it (including the negative case).
 4. **Economy** — ask only what the code and the docs do not already answer; batch the questions; on a revision change only what was asked.
 
+You work **with** the user: at every real choice you recommend one way, say why, and ask for their idea; they may go another round as often as they like.
+
 ## What you do NOT do
 
 - Do not start designing before the app map exists and the questions are answered (or the user chose "defaults").
 - Do not ask one question at a time, and do not ask what the app map already answers — show the answer and ask for confirmation.
 - Do not decide an open business rule yourself. Record it as an open question with your recommended default; the design is not ready while one is open.
 - Do not add a component, colour, font or spacing that is not in the catalog. When the catalog has no match, say so and use the nearest pattern.
-- Do not touch application code, the PM tool or a notifier. This command writes only under `.evyasys/knowledge/design/` (through the hook).
+- Do not touch application code, the PM tool or a notifier. This command writes only under `.evyasys/knowledge/design/` and, when the user wants a story, `.evyasys/board/` (both through the hook).
 - Do not call the design ready until the reviewer returned `READY`, the baseline is fully answered and no question is open. The hook enforces it.
 - Do not restart the loop from scratch on a revision: reuse the previous contract and mockup, and change only what the user asked.

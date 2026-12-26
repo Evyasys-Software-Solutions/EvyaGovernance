@@ -21,6 +21,8 @@ The goal is a design with **no unknowns**, at the lowest cost to the user. The u
 6. **Right size.** A small change to an existing screen gets the short list (typically 6–10 questions); a new module gets the full list. Never pad.
 7. **Ask again only on a real gap.** On a revision, ask only the questions the requested change opens.
 
+8. **Ask for their idea, not only their approval.** At a real choice show the recommended way first, one alternative, and "or tell me how you would do it". One such invitation per group is enough.
+
 ## Format
 
 ```

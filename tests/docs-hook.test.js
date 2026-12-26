@@ -58,8 +58,8 @@ test('learn: documents, generated indexes, registry, versions and the Claude Cod
     assert.match(read('.claude/agents/evyasys-backend.md'), /name: evyasys-backend/);
     assert.ok(fs.existsSync(path.join(t.repoRoot, '.claude/agents/evyasys-reviewer.md')));
     assert.match(read('src/handlers/CLAUDE.md'), /@\.\.\/\.\.\/\.evyasys\/docs\/directories\/src\/handlers\.md/);
-    assert.match(read('.claude/settings.json'), /evyasys-docs-guard\.js/);
-    assert.ok(fs.existsSync(path.join(t.repoRoot, '.claude/hooks/evyasys-docs-guard.js')));
+    assert.match(read('.claude/settings.json'), /evyasys-docs-guard\.cjs/);
+    assert.ok(fs.existsSync(path.join(t.repoRoot, '.claude/hooks/evyasys-docs-guard.cjs')));
     assert.match(read('.evyasys/docs/INDEX.md'), /Folder guides: 1/);
 
     const joined = t.out.join('\n');

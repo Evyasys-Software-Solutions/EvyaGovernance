@@ -9,6 +9,8 @@
  * Output: { errors, warnings, stats } — errors block the run, warnings do not.
  * Task and dependency rules live in plan-lint-tasks.js.
  *
+ * `storiesOnly` checks a story that is written before its tasks (/evyasys:Design): no tasks are expected and the epic may still be open.
+ *
  * Pure and stateless — no I/O, no logging.
  */
 const { splitSections, findSection, fencedBlocks, acIdsOf } = require('./md-sections');
@@ -55,10 +57,10 @@ function lintEpics({ manifest, blocks, known, err, warn }) {
 
 // ── Stories ───────────────────────────────────────────────────────────────────
 
-function lintStory({ story, md, epicIds, err, warn }) {
+function lintStory({ story, md, epicIds, epicOptional, err, warn }) {
   const where = story.storyId;
   if (!story.title)                    err('story-title', where, 'Story has no title.');
-  if (!epicIds.has(story.epicId))      err('story-epic', where, `Story references epic "${story.epicId}" that is not declared in the manifest.`);
+  if (!(epicOptional && !story.epicId) && !epicIds.has(story.epicId)) err('story-epic', where, `Story references epic "${story.epicId}" that is not declared in the manifest.`);
   if (!Number.isFinite(story.points) || story.points <= 0) err('story-points', where, 'Story needs numeric story points.');
   if (story.points > MAX_STORY_POINTS) err('story-size', where, `Story is ${story.points} points — split it (max ${MAX_STORY_POINTS}).`);
 
@@ -85,7 +87,7 @@ function lintStory({ story, md, epicIds, err, warn }) {
   return acs;
 }
 
-function lintStories({ manifest, blocks, err, warn }) {
+function lintStories({ manifest, blocks, storiesOnly, err, warn }) {
   const epicIds = new Set(manifest.epics.map(e => e.epicId));
   const acsByStory = {};
   const seen = new Set();
@@ -95,7 +97,7 @@ function lintStories({ manifest, blocks, err, warn }) {
     if (!ID_RE.test(story.storyId || '')) { err('story-id', where, `Story ID "${story.storyId}" is not in PREFIX-NUMBER form.`); continue; }
     if (seen.has(story.storyId))          { err('story-dup', where, 'Story declared twice in the manifest.'); continue; }
     seen.add(story.storyId);
-    acsByStory[story.storyId] = lintStory({ story, md: blocks.stories[story.storyId], epicIds, err, warn });
+    acsByStory[story.storyId] = lintStory({ story, md: blocks.stories[story.storyId], epicIds, epicOptional: storiesOnly, err, warn });
   }
 
   for (const epic of manifest.epics.filter(e => e.status === 'new')) {
@@ -119,7 +121,7 @@ function lintKnowledge({ manifest, blocks, err }) {
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
-function lintPlan({ manifest, blocks, known = {} }) {
+function lintPlan({ manifest, blocks, known = {}, storiesOnly = false }) {
   const errors   = [];
   const warnings = [];
   const err  = (code, where, message) => errors.push({ code, where, message });
@@ -136,13 +138,16 @@ function lintPlan({ manifest, blocks, known = {} }) {
     manifest,
     blocks: { epics: {}, stories: {}, tasks: {}, kb: {}, ...blocks },
     known:  { epics: new Set(), ...known },
+    storiesOnly,
     err, warn,
   };
 
   lintEpics(ctx);
   const acsByStory = lintStories(ctx);
-  lintTasks({ ...ctx, acsByStory });
-  lintDependencies(ctx);
+  if (!storiesOnly) {
+    lintTasks({ ...ctx, acsByStory });
+    lintDependencies(ctx);
+  }
   lintKnowledge(ctx);
 
   const stats = {

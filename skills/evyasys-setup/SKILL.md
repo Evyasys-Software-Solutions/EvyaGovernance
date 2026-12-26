@@ -43,7 +43,8 @@ Configuration is persisted by the post-agent hook. The agent does **not** write 
 ## Usage
 
 ```
-/evyasys:Setup
+/evyasys:Setup                  everything; also offers again what you once said no to
+/evyasys:Setup board            only the board (or: messages, git, pull-requests)
 ```
 
-No arguments needed.
+Nothing is compulsory: what is left out is offered again when a command needs it, and a "no" there is remembered on your computer (`.ai/core/setup-needs.md`).

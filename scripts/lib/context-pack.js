@@ -14,6 +14,7 @@
  *   commands: Design | Plan | Build | Qa | Docs | Architecture | Diagnose | Ask (a plain-words question: only the module documents that can answer it)
  *
  * API: build(repoRoot, { command, story, design, epic, requirement, files, text }) → { command, read[], modules, inputs, decisions, design, notes[], skip[], approxTokens, fingerprint }
+ *      The CLI adds setup[]: features this command could use and this person has not set up yet (setup-needs.js).
  */
 const fs     = require('fs');
 const path   = require('path');
@@ -202,8 +203,12 @@ function parseArgs(argv) {
 if (require.main === module) {
   const a   = parseArgs(process.argv.slice(2));
   const out = build(require('./config').resolveRepoRoot(), { command: a.command, story: a.story, design: a.design, epic: a.epic, requirement: a.requirement, files: a.files ? a.files.split(',').map(s => s.trim()).filter(Boolean) : [], text: a.text || '' });
-  process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
-  if (out.error) process.exit(2);
+  (async () => {
+    // What this person has not set up yet and this command could use; never a reason for the pack to fail (.ai/core/setup-needs.md).
+    try { out.setup = require('./setup-needs').needs(await require('./config').loadConfig(), a.command); } catch { out.setup = []; }
+    process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
+    if (out.error) process.exitCode = 2;
+  })();
 }
 
 module.exports = { build, MODULE_DOCS };

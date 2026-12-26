@@ -1,7 +1,8 @@
 # Evyasys — Quick-Start Guide
 
 > **One-page reference for new team members.**
-> Full details are in `README.md`. This card gets you running in under 10 minutes.
+> New to this, or not a developer? Start with [New here?](README.md#new-here-start-with-this) in the README.
+> This card gets you running in under 10 minutes.
 
 ---
 
@@ -44,11 +45,13 @@ When prompted, choose **Install for you (user scope)** so it works in every proj
 
 Then **fully quit Claude Code and reopen it** — commands appear after a fresh start.
 
-Type `/evya` — you should see 9 commands in autocomplete.
+Type `/evya` — you should see 11 commands in autocomplete.
 
 ---
 
 ## Step 2 — Configure your project (once per project, first user)
+
+*Optional: every command also works without it, in the project folder only, and offers what it could use.*
 
 **Inside Claude Code** from your project root:
 
@@ -64,15 +67,10 @@ Then collects and **validates credentials live** for your chosen tools — you'l
 
 Setup **automatically creates** `.evyasys/` in the current folder if it doesn't exist yet.
 Non-sensitive settings are saved to `.evyasys/project.yaml` (commit this).
+Only one part? `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`).
 Personal secrets are encrypted to `~/.evyasys/credentials` (never committed).
 
-Commit the project config so teammates inherit it:
-
-```bash
-git add .evyasys/project.yaml
-git commit -m "Add Evyasys config"
-git push
-```
+Share the project config so teammates inherit it: say **"save my work"**. It goes through a branch and a pull request, never straight into `main`.
 
 **Teammates:** just `git pull` to get the project config, then run `/evyasys:Setup` to enter their own credentials.
 
@@ -91,9 +89,10 @@ Re-run with `--retrain` after major architecture changes, stack upgrades, or des
 
 ---
 
-## The three-command path — from idea to signed-off
+## The path — from idea to signed-off
 
 ```
+/evyasys:Design "your idea"   ← optional: questions, clickable mockup in your app's look, and the story if there is none
 /evyasys:Plan                 ← epic decision → stories → expert tasks → published to your PM tool
 /evyasys:Build EVYA-1042      ← code (+ unit tests if you want) → review → your real lint/build/test → Ready for QA
 /evyasys:Qa plan | run | signoff | release   ← all of QA: workbook, runs, bug drafts, sign-off, PDF release notes
@@ -106,7 +105,7 @@ re-computes its verdict from the checks it actually ran.
 > `StartDev` + `ReviewDev` + `FinishDev` (and `Deliver`) are now `/evyasys:Build`, and `StartQa` + `FinishQa` are now `/evyasys:Qa`;
 > nothing in `.evyasys/` needs migrating.
 
-## The 9 commands — full delivery pipeline
+## The 11 commands — full delivery pipeline
 
 Open Claude Code from **inside your project folder**, then:
 
@@ -152,6 +151,8 @@ flowchart TD
 |---|---|---|---|
 | `/evyasys:Setup` | 👤 Any team member | — | — |
 | `/evyasys:Docs` | 🏗️ Tech Lead | — | — |
+| `/evyasys:Architecture` · `/evyasys:Security` | 🏗️ Tech Lead | — | — |
+| `/evyasys:Design` | 🎨 Designer · 👔 PO | One story, if you want it there | 📋 Story created |
 | `/evyasys:Plan` | 👔 PO + 🏗️ Architect | Epic + Stories + Tasks (idempotent) | 📂 Epics (new only) · 📝 Tasks |
 | `/evyasys:Build EVYA-1042` | 💻 Developer | **In Progress → Ready for QA** | ✅ Dev Finished |
 | `/evyasys:Qa signoff EVYA-1042` | 🔬 QA Engineer · 📦 Release Manager | **In QA → Done** ✅ | 🧪 QA Started · 🚢 Released · 🐛 Bugs found |

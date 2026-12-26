@@ -38,7 +38,7 @@ Do this **once per project** (the first teammate). Everyone else runs `git pull`
 | **Your role** | Design · Planning · Development · QA · All — kept on your computer, only changes the wording and which questions you get |
 | **Git** (optional) | One summary of what was detected — branches, naming, commit style — to accept or change; protected branches, switched-off operations, pull-request settings, optional server-side protection — see [Git, pull requests and protected branches](COMMANDS.md#git-pull-requests-and-protected-branches) |
 
-Credentials are **validated live** before they are saved. Non-secret settings go to `.evyasys/project.yaml` (commit it). Secrets (tokens and Teams / Slack webhooks) are saved **encrypted** to `~/.evyasys/credentials` and never committed.
+Every part is optional and can be done later or alone (`/evyasys:Setup board`, `messages`, `git`, `pull-requests`). Credentials are **validated live** before they are saved. Non-secret settings go to `.evyasys/project.yaml` (commit it). Secrets (tokens and Teams / Slack webhooks) are saved **encrypted** to `~/.evyasys/credentials` and never committed.
 
 ```yaml
 # .evyasys/project.yaml — written for you by /evyasys:Setup
@@ -93,6 +93,7 @@ git add .evyasys CLAUDE.md .claude .githooks .gitattributes && git commit -m "Ad
 ## Your first feature
 
 ```
+/evyasys:Design "your idea"      # optional: questions, clickable mockup, and the story if there is none
 /evyasys:Plan                    # describe the feature → epic, stories and tasks appear on your board (after you approve)
 /evyasys:Build EVYA-1042         # code, optional unit tests, review, your real checks → Ready for QA
 /evyasys:Qa signoff EVYA-1042    # test plan → In QA … then Done when every gate passes, plus release notes

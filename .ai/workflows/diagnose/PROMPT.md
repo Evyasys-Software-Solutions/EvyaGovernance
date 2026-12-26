@@ -83,8 +83,8 @@ Print one line per check, then a summary. Use these prefixes exactly:
 
 Plugin install
   ✅ 1  Plugin dir resolves — <path>
-  ✅ 2  14/14 commands present
-  ✅ 3  14/14 skills present
+  ✅ 2  11/11 commands present
+  ✅ 3  13/13 skills present
   ✅ 4  9/9 workflow dirs present
   ⚠️  5  Compression engine not installed — run /evyasys:Update to enable
 

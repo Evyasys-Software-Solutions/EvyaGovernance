@@ -105,9 +105,9 @@ function summary(git) {
 
 /** Git was answered "no": say so once, and mention a guard an earlier Setup left behind, because it keeps working. */
 function switchedOff(repoRoot) {
-  const left = fs.existsSync(path.join(repoRoot, gitInstall.GUARD_REL));
+  const left = [gitInstall.GUARD_REL, gitInstall.OLD_GUARD].find(rel => fs.existsSync(path.join(repoRoot, rel)));
   return 'Git is off for this project — everything else works the same, and nobody is asked about it again.' +
-    (left ? ` The protected-branch guard from an earlier Setup is still installed and keeps working; delete ${gitInstall.GUARD_REL} and ${gitInstall.HOOKS_DIR}/ if you want it gone.` : '');
+    (left ? ` The protected-branch guard from an earlier Setup is still installed and keeps working; delete ${left} and ${gitInstall.HOOKS_DIR}/ if you want it gone.` : '');
 }
 
 async function serverProtection({ ctx, cfg, config, git, extra }) {
@@ -151,6 +151,7 @@ async function applyGit({ ctx, cfg, config, git, before }) {
     `🔒 Protected branches — main, master, develop, development, dev, release*, production, prod, trunk${extra.length > 0 ? `, ${extra.join(', ')}` : ''} can only change through a pull request.`,
     ...(git.blockedOperations.length > 0 ? [`⛔ Switched off for this project: git ${git.blockedOperations.join(', git ')} — the guard refuses them for Claude and for the git hooks (push).`] : []),
     ...(result.written.length > 0 ? [`   Installed: ${result.written.join(', ')}`] : ['   Already installed — nothing changed.']),
+    ...(result.removed.length > 0 ? [`   Replaced the older copy: ${result.removed.join(', ')}`] : []),
     ...(result.problems.length > 0 ? ['', ...result.problems.map(p => `⚠️  ${p}`)] : []),
     '',
     'Commit the new files on a branch and merge them through a pull request (the guard also stops direct commits to main, so Setup\'s own files take the same road):',

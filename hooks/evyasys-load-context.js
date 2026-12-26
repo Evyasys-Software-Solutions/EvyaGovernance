@@ -13,6 +13,7 @@ const fs   = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { loadConfig } = require('../scripts/lib/config');
+const gitInstall = require('../scripts/lib/git-install');
 
 const PM_LABELS = {
   local:  'Local folder only',
@@ -39,32 +40,13 @@ function readDir(dir, exts = ['.md', '.json', '.yaml', '.yml']) {
   return out;
 }
 
-/** Returns a list of missing-credential descriptions for the configured tools. */
-function detectCredGaps(cfg) {
-  const gaps = [];
-  if (cfg.pmTool === 'devops' && !cfg.azure.pat)
-    gaps.push('Azure DevOps PAT (`AZURE_PAT`)');
-  if (cfg.pmTool === 'jira' && (!cfg.jira.email || !cfg.jira.apiToken))
-    gaps.push('JIRA email / API token');
-  if (cfg.pmTool === 'github' && !cfg.github.token)
-    gaps.push('GitHub personal access token');
-  if (cfg.notificationTool === 'teams' && !cfg.teams.webhook)
-    gaps.push('Teams webhook URL');
-  if (cfg.notificationTool === 'slack' && !cfg.slack.webhook)
-    gaps.push('Slack webhook URL');
-  if (cfg.notificationTool === 'whatsapp' && (!cfg.whatsapp.accountSid || !cfg.whatsapp.authToken))
-    gaps.push('Twilio Account SID / Auth Token');
-  if (cfg.notificationTool === 'email' && (!cfg.email.smtpHost || !cfg.email.smtpUser || !cfg.email.smtpPassword || !cfg.email.to))
-    gaps.push('Email SMTP credentials (host, username, password, recipient)');
-  return gaps;
-}
-
 module.exports = async function (ctx) {
   const cfg = await loadConfig({ ctx });
 
   // ── Onboarding check ─────────────────────────────────────────────────────────
   // Run before context injection so the user sees guidance even if nothing is set up.
-  if (typeof ctx.send === 'function') {
+  // Someone who answered "no" to an offer (setup-needs.js) is not reminded of it in every session.
+  if (typeof ctx.send === 'function' && (cfg.isConfigured || !cfg.declined.board)) {
     if (!cfg.hasEvyasysDir) {
       // Brand-new project — nothing exists yet.
       ctx.send(
@@ -94,17 +76,17 @@ module.exports = async function (ctx) {
       // Configured — check for credential gaps and missing docs.
       const pmLabel     = PM_LABELS[cfg.pmTool]     || cfg.pmTool;
       const notifLabel  = N_LABELS[cfg.notificationTool] || cfg.notificationTool;
-      const gaps        = detectCredGaps(cfg);
+      const gaps        = [...(cfg.declined.board ? [] : cfg.gaps.board), ...(cfg.declined.messages ? [] : cfg.gaps.messages)];
       const projName    = cfg.project.name || path.basename(cfg.repoRoot);
 
       if (gaps.length > 0) {
         ctx.send(
           `Evyasys — **${projName}** | PM: ${pmLabel} | Notifications: ${notifLabel}\n\n` +
-          `⚠️  Credentials missing for the configured tools:\n` +
+          `Not set up on this computer yet:\n` +
           gaps.map(g => `  • ${g}`).join('\n') + '\n\n' +
-          `Run \`/evyasys:Setup\` to enter the missing credentials (saved encrypted, per-machine).`
+          `Everything works without them; only that part is left out. \`/evyasys:Setup\` adds them (saved encrypted, on this computer).`
         );
-      } else if (!cfg.hasDocs) {
+      } else if (!cfg.hasDocs && !cfg.declined.docs) {
         ctx.send(
           `Evyasys — **${projName}** | PM: ${pmLabel} | Notifications: ${notifLabel}\n\n` +
           `📚 Quality-gate documents not generated yet.\n` +
@@ -118,6 +100,10 @@ module.exports = async function (ctx) {
         );
       }
     }
+  }
+
+  if (typeof ctx.send === 'function' && cfg.hasEvyasysDir && gitInstall.brokenAsModule(cfg.repoRoot)) {
+    ctx.send('The branch protection in this project is from an older version and cannot run here, so saving with Git may fail. Run `/evyasys:Setup` once to replace it.');
   }
 
   // The Claude Code SessionStart adapter only wants the status line above; the rest is a full read of every rule file and a repo scan.

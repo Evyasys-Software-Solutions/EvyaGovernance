@@ -4,6 +4,23 @@ Run once per project to configure Evyasys. Re-run at any time to change tools or
 
 ---
 
+## Only one part — `/evyasys:Setup <part>`
+
+When a command found something missing, the person may set up just that (`<plugin-ai>/core/setup-needs.md`). Ask only what that part needs, show the short confirmation, output the block with `"only": "<part>"`, every other field `""` (empty keeps what is saved) and go back to the work that was interrupted. Never lead them into the rest.
+
+| Part | Ask | Fields |
+|---|---|---|
+| `board` | Steps 1 and 1a. The tool is already chosen in `project.yaml` → only what is missing on this computer, usually the token | `pm_tool` and that tool's fields |
+| `messages` | Steps 2 and 2a | `notification_tool` and that channel's fields |
+| `git` | Step 3b, questions 2 to 4 | `git_enabled`, `git_*` |
+| `pull-requests` | GitHub: suggest `gh auth login` in their own terminal (nothing to paste here), or a token with the `repo` scope. Azure Repos: a token with "Code: Read & write" (plus "Work Items: Read & write" when the board is there too) | none after `gh auth login`, else `github_token` / `azure_pat` |
+
+Without a part, run everything below. A full run also switches back on whatever the person had said no to earlier; say so in one line if `node "<plugin>/scripts/lib/setup-needs.js" declined` lists anything.
+
+**Nothing here is compulsory.** Every question may be answered "skip" or "later": record what is known, leave the rest empty, finish. The command that needs it offers it again.
+
+---
+
 ## Step 0 — Check existing config
 
 Read `.evyasys/project.yaml` from the current working directory (not the plugin folder).
@@ -37,6 +54,8 @@ Wait for the user's answer.
 
 **If the user chose Local folder only:** no credentials or validation needed — skip directly to Step 2.
 
+**If a sign-in does not work**, show the `message` and ask: "**Try again · Leave it out for now** (recommended if you do not have it at hand) **· Save it unchecked**". *Leave it out* saves the choice of tool without the token: everything works in the project folder, and the first command that needs the board offers it again. *Save it unchecked* is for a computer that cannot reach the server; say that the first use will show whether it works.
+
 For Azure DevOps, JIRA, or GitHub Projects, collect credentials then validate before continuing.
 
 > **Finding the credential validator** (run once, then use `$VALIDATOR` in the commands below):
@@ -49,9 +68,7 @@ For Azure DevOps, JIRA, or GitHub Projects, collect credentials then validate be
 > $VALIDATOR = "<plugin>/scripts/lib/credential-validator.js"; if (-not (Test-Path $VALIDATOR)) { "VALIDATOR_NOT_FOUND" }
 > ```
 >
-> **If the output is `VALIDATOR_NOT_FOUND` or `$VALIDATOR` is empty**, stop and tell the user:
-> > "❌ Credential validator not found. Your plugin install may be incomplete. Run `/evyasys:Repair` and then re-run `/evyasys:Setup`. Setup cannot proceed without the validator — saving unverified credentials would cause silent failures in later commands."
-> Wait for the user to confirm before aborting.
+> **If the output is `VALIDATOR_NOT_FOUND` or `$VALIDATOR` is empty**, say once: "I cannot test the sign-in here (`/evyasys:Repair` would fix that); I will save it and we see at first use." Then go on without the checks.
 
 **If Azure DevOps:**
 - Ask: "Azure DevOps organisation name?" (e.g. `EvyaCorp`)
@@ -62,10 +79,7 @@ For Azure DevOps, JIRA, or GitHub Projects, collect credentials then validate be
   node "$VALIDATOR" ado --org "<org>" --pat "<pat>"
   ```
   - `ok: true`  → Show the `message` field verbatim (e.g. "✅ Azure DevOps connected…") and continue.
-  - `ok: false` → Show the `message` field. Ask: "Would you like to **(1) re-enter** the token, or **(2) skip** and proceed without validation?"
-    - If they choose **skip**, first show this warning and require an explicit "yes, proceed" response before continuing:
-      > "⚠️ Skipping validation means Azure DevOps commands (Plan, Build, Qa) will fail with 401/403 the first time they try to sync. You will need to re-run `/evyasys:Setup` to fix the credentials before any story sync works. Type **`yes, proceed unverified`** to confirm, or choose re-enter to try again."
-    - Only save unverified credentials if the user typed that exact confirmation phrase.
+  - `ok: false` → ask as in **If a sign-in does not work** (Step 1a).
 
 **If JIRA:**
 - Ask: "JIRA domain?" (e.g. `your-org.atlassian.net`)
@@ -77,7 +91,7 @@ For Azure DevOps, JIRA, or GitHub Projects, collect credentials then validate be
   node "$VALIDATOR" jira --domain "<domain>" --email "<email>" --token "<token>"
   ```
   - `ok: true`  → Show the `message` field and continue.
-  - `ok: false` → Show the `message` field. Ask: "**(1) re-enter** or **(2) skip** without validation?" If skip: warn that this credential will fail 401/403 on first use and require the exact confirmation phrase `yes, proceed unverified` before saving. Only save if the phrase matches.
+  - `ok: false` → ask as in **If a sign-in does not work** (Step 1a).
 
 **If GitHub Projects:**
 - Ask: "GitHub owner (user or org)?" (e.g. `acme-corp`)
@@ -89,7 +103,7 @@ For Azure DevOps, JIRA, or GitHub Projects, collect credentials then validate be
   node "$VALIDATOR" github --token "<token>"
   ```
   - `ok: true`  → Show the `message` field and continue.
-  - `ok: false` → Show the `message` field. Ask: "**(1) re-enter** or **(2) skip** without validation?" If skip: warn that this credential will fail 401/403 on first use and require the exact confirmation phrase `yes, proceed unverified` before saving. Only save if the phrase matches.
+  - `ok: false` → ask as in **If a sign-in does not work** (Step 1a).
 
 ---
 
@@ -133,7 +147,7 @@ For Teams, Slack, WhatsApp, or Email, collect credentials then validate before c
   node "$VALIDATOR" teams --webhook "<url>"
   ```
   - `ok: true`  → Show the `message` field. Tell the user: "A test card was posted to the channel — please confirm it appeared."
-  - `ok: false` → Show the `message` field. Ask to re-enter the URL or skip.
+  - `ok: false` → Show the `message` field. Ask as in **If a sign-in does not work** (Step 1a).
 
 **If Slack:**
 - Ask: "Slack incoming webhook URL?" — create at `https://api.slack.com/messaging/webhooks`. The URL is a secret: it is stored encrypted on this computer, never in `project.yaml`.
@@ -142,7 +156,7 @@ For Teams, Slack, WhatsApp, or Email, collect credentials then validate before c
   node "$VALIDATOR" slack --webhook "<url>"
   ```
   - `ok: true`  → Show the `message` field. Tell the user: "A test message was posted to the channel — please confirm it appeared."
-  - `ok: false` → Show the `message` field. Ask to re-enter the URL or skip.
+  - `ok: false` → Show the `message` field. Ask as in **If a sign-in does not work** (Step 1a).
 
 **If WhatsApp:**
 - Ask: "Twilio Account SID?" — from `https://console.twilio.com/`
@@ -154,7 +168,7 @@ For Teams, Slack, WhatsApp, or Email, collect credentials then validate before c
   node "$VALIDATOR" whatsapp --account-sid "<sid>" --auth-token "<token>"
   ```
   - `ok: true`  → Show the `message` field and continue.
-  - `ok: false` → Show the `message` field. Ask: "**(1) re-enter** or **(2) skip** without validation?" If skip: warn that this credential will fail 401/403 on first use and require the exact confirmation phrase `yes, proceed unverified` before saving. Only save if the phrase matches.
+  - `ok: false` → ask as in **If a sign-in does not work** (Step 1a).
 
 **If Email:**
 - Ask: "Recipient (To) address for notifications?" (team distribution list or individual — e.g. `dev-team@yourcompany.com`) — goes into `project.yaml`. This is the only required field for now.
@@ -165,7 +179,7 @@ For Teams, Slack, WhatsApp, or Email, collect credentials then validate before c
       node "$VALIDATOR" email --host "<host>" --port "<port>" --user "<user>" --password "<pass>"
       ```
       - `ok: true`  → Show the `message` field and continue.
-      - `ok: false` → Show the `message` field. Ask to re-enter SMTP details or skip.
+      - `ok: false` → Show the `message` field. Ask as in **If a sign-in does not work** (Step 1a).
   - **If no / skip:** Save just the recipient. The system will prompt for SMTP details the first time it needs to send an email.
 
 ---
@@ -320,6 +334,7 @@ Output **exactly one** block in this format. All fields are required even if emp
 ```
 <!-- EVYACONFIG
 {
+  "only": "",
   "pm_tool": "local",
   "azure_org": "",
   "azure_project": "",

@@ -71,7 +71,7 @@ test('setup: answering no is recorded, installs nothing and turns pull requests 
   assert.match(out, /Git is off for this project — everything else works the same/);
   assert.equal(cfg.git.prEnabled, false);
   assert.ok(!fs.existsSync(path.join(root, '.githooks')));
-  assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-git-guard.js')));
+  assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-git-guard.cjs')));
 });
 
 test('setup: PRs can be switched off while the guard stays on; re-running keeps everything and changes nothing', async () => {

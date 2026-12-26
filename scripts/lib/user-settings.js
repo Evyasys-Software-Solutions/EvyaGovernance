@@ -2,12 +2,17 @@
  * Settings that belong to the person, not the project — `~/.evyasys/settings.json`. Never committed, never reset by plugin updates.
  *
  * Shared by the compression preference (compress-settings.js) and the per-project choices below:
- *   { "compress": { … }, "projects": { "<project folder>": { "role": "developer" } } }
+ *   { "compress": { … }, "projects": { "<project folder>": { "role": "developer", "declined": { "board": true } } } }
  *
  * The role is asked once per person in /evyasys:Setup. It only changes how Git is worded and which questions are asked; it grants and
  * forbids nothing.
  *
+ * `declined` holds the optional features the person said no to in this project, so they are never asked about them again (setup-needs.js asks,
+ * /evyasys:Setup switches them back on).
+ *
  * API:
+ *   FEATURES                           board | messages | git | pull-requests | docs
+ *   readDeclined(repoRoot) → { [feature]: true }     writeDeclined(repoRoot, features[], declined) → boolean
  *   ROLES                              design | planner | developer | qa | all
  *   settingsFile() / readSettings() / writeSettings(updates) → boolean      (deep-merged, atomic)
  *   projectKey(repoRoot)               the key of this project folder on this computer
@@ -18,6 +23,8 @@ const os   = require('os');
 const path = require('path');
 
 const ROLES = ['design', 'planner', 'developer', 'qa', 'all'];
+
+const FEATURES = ['board', 'messages', 'git', 'pull-requests', 'docs'];
 
 function settingsFile() {
   return path.join(os.homedir(), '.evyasys', 'settings.json');
@@ -69,8 +76,10 @@ function projectKey(repoRoot) {
   return process.platform === 'win32' ? abs.toLowerCase() : abs;
 }
 
+const ofProject = repoRoot => (readSettings().projects || {})[projectKey(repoRoot)] || {};
+
 function readRole(repoRoot) {
-  const project = (readSettings().projects || {})[projectKey(repoRoot)] || {};
+  const project = ofProject(repoRoot);
   return ROLES.includes(project.role) ? project.role : null;
 }
 
@@ -78,4 +87,14 @@ function writeRole(repoRoot, role) {
   return ROLES.includes(role) && writeSettings({ projects: { [projectKey(repoRoot)]: { role } } });
 }
 
-module.exports = { ROLES, settingsFile, readSettings, writeSettings, projectKey, readRole, writeRole };
+function readDeclined(repoRoot) {
+  const saved = ofProject(repoRoot).declined || {};
+  return Object.fromEntries(FEATURES.filter(f => saved[f] === true).map(f => [f, true]));
+}
+
+function writeDeclined(repoRoot, features, declined) {
+  const known = features.filter(f => FEATURES.includes(f));
+  return known.length > 0 && writeSettings({ projects: { [projectKey(repoRoot)]: { declined: Object.fromEntries(known.map(f => [f, declined])) } } });
+}
+
+module.exports = { ROLES, FEATURES, readDeclined, writeDeclined, settingsFile, readSettings, writeSettings, projectKey, readRole, writeRole };

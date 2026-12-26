@@ -1,7 +1,7 @@
 /**
  * Post-agent hook for evyasys-plan.
  *
- * Flow (phases never reordered; all logic lives in scripts/lib/plan-*.js):
+ * Flow (phases never reordered; all logic lives in scripts/lib/plan-*.js; phases 5 and 6 are plan-publish.js, shared with /evyasys:Design):
  *  1. Load config; parse the EVYAPLAN manifest and the EPIC / STORY / TASKS / KB blocks
  *  2. Quality gate (deterministic lint + ID collisions against the LOCAL board) — any error stops
  *     the run before a single write
@@ -16,55 +16,17 @@
  * Planning gates 1–4 (epic decision, story plan, story drafts, task drafts) happen in the
  * conversation; this hook is the publish gate. If it is declined, the local files stay.
  */
-const { runIntegration } = require('../../scripts/lib/dryrun');
-const { reject, available } = require('../../scripts/lib/hook-ctx');
+const { reject }         = require('../../scripts/lib/hook-ctx');
 const { loadConfig }     = require('../../scripts/lib/config');
 const adoMap             = require('../../scripts/lib/ado-map');
 const pm                 = require('../../scripts/lib/pm-adapter');
 const notify             = require('../../scripts/lib/notify-adapter');
-const contextDoc         = require('../../scripts/lib/context-doc');
-const boardSnapshot      = require('../../scripts/lib/board-snapshot');
-const planStore          = require('../../scripts/lib/plan-store');
 const report             = require('../../scripts/lib/plan-report');
-const { syncPlan }       = require('../../scripts/lib/plan-sync');
 const { previewSync }    = require('../../scripts/lib/plan-payloads');
-const { collectPlan, checkPlan, savePlan, verifyRemoteIds, announce } = require('../../scripts/lib/plan-pipeline');
+const { collectPlan, checkPlan, savePlan } = require('../../scripts/lib/plan-pipeline');
+const { publishPlan }    = require('../../scripts/lib/plan-publish');
 const { recordScenarios } = require('../../scripts/lib/plan-scenarios');
 const { offerSave, runSave } = require('../../scripts/lib/save-step');
-
-/** Phases 5 and 6. Returns early whenever a step cannot go on; the local plan stays in every case. */
-async function publishPlan({ ctx, cfg, map, manifest, plan, known, preview, pmLabel, hasNotify }) {
-  // 5. PM integration — verify IDs, then publish
-  if (!(await available(ctx, `Publishing to ${pmLabel}`, () => pm.ensureCredentials(cfg)))) {
-    ctx.send('The plan is saved locally; run /evyasys:Plan with the same IDs to publish it later.');
-    return;
-  }
-  const ids = await verifyRemoteIds({ cfg, manifest, known });
-  if (!ids.ok) { ctx.send(ids.message); return; }
-
-  const run = await runIntegration({
-    name: `${cfg.pmTool}:publish-plan`, cfg, args: { epics: preview.epics, stories: preview.stories, tasks: preview.tasks },
-    live: () => syncPlan({ cfg, plan, map }),
-  });
-  if (run.dryRun) { ctx.send('Dry run — no PM or notification calls were made.'); return; }
-  if (run.error)  { ctx.send(`Publish failed: ${run.error}. Local files are intact; re-run to retry — completed items will not be duplicated.`); return; }
-
-  // 6. Back-write, refresh, announce
-  const { items, ids: pmIds, warnings } = run.result;
-  planStore.backWrite(plan, pmIds, pmLabel);
-  boardSnapshot.invalidate(cfg);
-  contextDoc.regenerate(cfg.repoRoot);
-  if (warnings.length > 0) ctx.send(`Sync warnings:\n${warnings.map(w => `  ⚠ ${w}`).join('\n')}`);
-
-  const payloads = report.notificationPayloads({ plan, items, ids: pmIds, pmLabel });
-  if (hasNotify && (payloads.epics.length > 0 || payloads.stories.length > 0)) {
-    const canNotify = await available(ctx, `The ${notify.toolLabel(cfg)} message`, () => notify.ensureCredentials(cfg));
-    const failures  = canNotify ? await announce({ cfg, payloads }) : [];
-    if (failures.length > 0) ctx.send(`⚠ Notification failed: ${failures.map(f => `${f.name} (${f.error})`).join('; ')}`);
-  }
-
-  ctx.send(report.renderSummary({ plan, items, ids: pmIds, pmLabel }));
-}
 
 module.exports = async function (ctx) {
   // 1. Load config + parse

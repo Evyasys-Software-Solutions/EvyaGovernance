@@ -1,10 +1,10 @@
-# Evyasys — the 9 commands in detail
+# Evyasys — the 11 commands in detail
 
 > Short version: [README](../README.md). Every command asks before it changes your board, sends a message or overwrites a file; `EVYASYS_DRY_RUN=1` previews all of it.
 > Every delivery command ends its messages with a footer — the command, phase, agents working, time taken, a near-by estimate of the time left and what is next.
 
 ## `/evyasys:Setup`
-First-run wizard described in [Set up your project](../README.md#set-up-your-project-once). Safe to re-run — it remembers earlier answers and only asks for changes. It also offers optional context compression (see [Configuration](CONFIGURATION.md)).
+First-run wizard described in [Set up your project](../README.md#set-up-your-project-once). Safe to re-run — it remembers earlier answers and only asks for changes. `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`) sets up one part only. Nothing is compulsory: a command that could use a missing part offers it once, says what happens without it, and remembers a "no" on your computer, for that project and that part. Running Setup switches it back on. It also offers optional context compression (see [Configuration](CONFIGURATION.md)).
 
 ## `/evyasys:Docs`
 **Builds the knowledge every other command works from.** It scans your code and writes, under `.evyasys/`:
@@ -79,9 +79,10 @@ The step before Plan, for a feature with a screen or a workflow. Usually one per
 0. **Asks where your documents go.** Everything for a design lives in `.evyasys/knowledge/design/<id>/`. When you start, it creates that folder's `inputs/` sub-folder (with a short README) and asks you to drop requirement documents, wireframes, screenshots, specs or sample data there — or say "none". It reads what you put there before asking questions, so you answer less. The generated `.evyasys/knowledge/design/README.md` lists every design grouped by module.
 1. **Maps what exists** — screens, workflow, rules and roles of the module, and what the code already answers.
 2. **Asks every question in one batch**, each with a default — including the standard behaviour that is easy to forget: sorting, search, filters, paging, export, validation, empty / loading / error states, permissions, data lifecycle, QA needs and what is out of scope. Add your own domain questions in `.evyasys/knowledge/design/baseline.json`.
-3. **Builds a design contract and a clickable mockup** using only your application's own tokens and components (from `/evyasys:Docs`), so it looks and behaves like the real app.
-4. **Iterates with you** — change what you want, only that changes; every mockup version and contract is kept in `.evyasys/knowledge/design/<id>/`. An independent reviewer checks it against the existing UI and rules.
+3. **Builds a design contract and a clickable mockup** using only your application's own tokens and components (from `/evyasys:Docs`), so it looks and behaves like the real app. You see a short *What I matched* list with the files it came from; the hook checks they exist and points out colours your theme does not have. A project without screens is told so, and asked for its colours.
+4. **Iterates with you** — at real choices it recommends one way and asks for your idea; as many rounds as you like. Change what you want, only that changes; every mockup version and contract is kept in `.evyasys/knowledge/design/<id>/`. An independent reviewer checks it against the existing UI and rules.
 5. **Ready is computed**: the reviewer says READY, every question has a decision (in scope / out of scope with a reason / default) and nothing is open. Then `/evyasys:Plan` derives the acceptance criteria from the contract, Build checks the diff against it and Qa derives test cases from it.
+6. **Writes the story, if there is none** — in business language, from the contract. It is saved in the project folder, goes to the board only after your yes, and is linked to the design. `/evyasys:Plan <StoryID>` then adds the developer tasks. A bigger design goes to `/evyasys:Plan` directly, which splits it into several stories.
 
 ### Memory
 
@@ -113,10 +114,10 @@ You do not have to name a command. Say what you want and the router reads it as 
 | "We need a vendor onboarding module" | **New requirement** | Design → Plan → Build |
 | "We are thinking about letting vendors self-register" | **Discovery** | Design only, until you say it is ready |
 
-When a design is ready it offers to split it into epics, stories and tasks and publish them to your board — and Plan still asks before anything reaches the board. After anything that wrote files it ends with *"Is this what you wanted?"* so you can correct it before moving on. Details: [.ai/core/intake.md](../.ai/core/intake.md).
+When a design is ready it offers to write the story from it, or to split a bigger one into epics, stories and tasks — and asks before anything reaches the board. After anything that wrote files it ends with *"Is this what you wanted?"* so you can correct it before moving on. Details: [.ai/core/intake.md](../.ai/core/intake.md).
 
 ## `/evyasys:Plan`
-Takes a path to a requirements document or the requirement as text. `--quick` plans one small change as a single story (attached to the epic you name or the closest one) with one batch of questions and one review instead of four gates; the publish confirmation is unchanged.
+Takes a path to a requirements document, the requirement as text, or the ID of a story that has no tasks yet (for example one written by Design). `--quick` plans one small change as a single story (attached to the epic you name or the closest one) with one batch of questions and one review instead of four gates; the publish confirmation is unchanged.
 
 1. Reads the **live board once** and recommends *attach to an existing epic* or *new epic*.
 2. Plans vertical-slice stories (IDs allocated from the board, points, order) and drafts them with labelled acceptance criteria.

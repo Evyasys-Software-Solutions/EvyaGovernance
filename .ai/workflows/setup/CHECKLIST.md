@@ -2,7 +2,8 @@
 
 ## Pre-flight
 - [ ] Existing `.evyasys/project.yaml` read (if present) — user shown "what I already know" summary
-- [ ] Credential validator located (`credential-validator.js`) — abort with clear error if not found
+- [ ] Credential validator located (`credential-validator.js`) — not found: say so once and go on without the checks
+- [ ] `/evyasys:Setup <part>` asked about that part only, set `only`, and went back to the interrupted work
 
 ## PM tool selection (Step 1)
 - [ ] User asked exactly once which of the 4 tools to use
@@ -13,8 +14,7 @@
 - [ ] All required fields for the chosen tool collected (Azure: org+project+PAT / JIRA: domain+key+email+token / GitHub: owner+repo+project#+token)
 - [ ] Validator called immediately with the collected credentials
 - [ ] Validator success message shown verbatim to user
-- [ ] On failure: user offered re-enter OR skip — with explicit confirmation phrase required for skip
-- [ ] Skip path only saves credentials after user typed the exact confirmation phrase
+- [ ] On failure: try again · leave it out for now · save it unchecked — nothing stops Setup
 
 ## Notification tool (Step 2)
 - [ ] User asked exactly once which of the 5 channels to use
@@ -23,7 +23,7 @@
 ## Notification credentials (Step 2a) — skip if Not needed
 - [ ] Validator called immediately with the collected credentials/webhook
 - [ ] Test message actually sent to the channel (for Teams/Slack) — user asked to confirm it appeared
-- [ ] Skip path: explicit confirmation phrase required before saving unverified credentials
+- [ ] On failure: the same three choices as for the board
 
 ## Release/PDF branding (Step 3) — optional
 - [ ] User offered clear skip path

@@ -10,7 +10,7 @@ Typing a command and describing the work in plain words must give the **same res
 
 ## 0. Read the request (before choosing a command)
 
-Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do you remember" is handled with `memory.js` at any time, in any client): classify the request as **Ask** (answer from the module knowledge base, no command, no agents), **Tweak**, **Change**, **New** or **Discover**; say the reading back in one line with the agents involved; ask one question only when it is genuinely ambiguous. When Design reports *ready*, offer to split it into epics, stories and tasks and publish them (Plan asks before the board changes). After a path that wrote something, close with "Is this what you wanted?".
+Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do you remember" is handled with `memory.js` at any time, in any client): classify the request as **Ask** (answer from the module knowledge base, no command, no agents), **Tweak**, **Change**, **New** or **Discover**; say the reading back in one line with the agents involved; ask one question only when it is genuinely ambiguous. When Design reports *ready*, offer the story from it, or the split into epics, stories and tasks (`intake.md` §4; both ask before the board changes). After a path that wrote something, close with "Is this what you wanted?".
 
 ## 1. Choose the command
 
@@ -50,4 +50,4 @@ Follow `<plugin-ai>/core/model-advice.md`: one line naming the session model tha
 
 - Typed `/evyasys:*` commands are handled by the command itself; do nothing extra.
 - Never answer a hook's confirmation on the user's behalf; ask the user.
-- If the project has no Evyasys setup (`.evyasys/project.yaml` missing), route to **Setup** first and say why.
+- If the project has no Evyasys setup (`.evyasys/project.yaml` missing), carry on in the project folder; the command itself offers what it could use (`<plugin-ai>/core/setup-needs.md`). Route to **Setup** only when they ask for it or accept the offer.

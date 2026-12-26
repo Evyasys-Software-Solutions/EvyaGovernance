@@ -1,7 +1,8 @@
 /**
  * Install (and verify) the three layers of the protected-branch guard in a project — what /evyasys:Setup's Git step runs.
  *
- *   .claude/hooks/evyasys-git-guard.js     copy of scripts/lib/git-guard.js — Claude Code runs it before every Bash / PowerShell command
+ *   .claude/hooks/evyasys-git-guard.cjs    copy of scripts/lib/git-guard.js — Claude Code runs it before every Bash / PowerShell command
+ *                                          (.cjs: a project whose package.json says "type": "module" cannot run it as .js)
  *   .claude/settings.json                  a PreToolUse entry for it, merged in (nothing else in the file is touched)
  *   .githooks/{pre-commit,pre-merge-commit,pre-push}   git hooks for EVERY tool, human or agent, activated by core.hooksPath
  *   .evyasys/git-policy.json               the protected branches the project added to the built-in list, switched-off operations, the branch-name rule
@@ -12,25 +13,29 @@
  * Idempotent: running it twice changes nothing.
  *
  * API:
- *   install(repoRoot, { extraProtected, dropProtected, blockedOperations, nameRule }) → { written, problems, hooksPathSet }
+ *   install(repoRoot, { extraProtected, dropProtected, blockedOperations, nameRule }) → { written, removed, problems, hooksPathSet }
  *                                           dropProtected: branches the person took off the list; any other entry in the policy file is kept
+ *   brokenAsModule(repoRoot)              → only an earlier .js copy is installed and Node cannot run it here: Claude is unguarded and git refuses every commit
  *   verify(repoRoot)                      → string[] of problems (empty = every layer is in place and current)
  */
 const fs   = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { mergeHookEntry, hasHookEntry } = require('./settings-merge');
+const { mergeHookEntry, hasHookEntry, removeOldCopy } = require('./settings-merge');
+const { readJson } = require('./fs-utils');
 const { DEFAULT_PROTECTED, POLICY_FILE, loadPolicy } = require('./git-guard');
 
 const MARKER       = 'evyasys-git-guard';
 const GUARD_SOURCE = path.join(__dirname, 'git-guard.js');
-const GUARD_REL    = '.claude/hooks/evyasys-git-guard.js';
+const GUARD_REL    = '.claude/hooks/evyasys-git-guard.cjs';
+const OLD_GUARD    = '.claude/hooks/evyasys-git-guard.js';
+const SIGNATURE    = 'Git guard — protected branches can only change through a pull request.';
 const SETTINGS     = '.claude/settings.json';
 const HOOKS_DIR    = '.githooks';
 const GIT_HOOKS    = ['pre-commit', 'pre-merge-commit', 'pre-push'];
 const ATTRIBUTES   = '.gitattributes';
 const ATTR_LINE    = `${HOOKS_DIR}/* text eol=lf`;
-const CLAUDE_CMD   = 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/evyasys-git-guard.js"';
+const CLAUDE_CMD   = 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/evyasys-git-guard.cjs"';
 const CLAUDE_MATCH = 'Bash|PowerShell';
 const SHELL_SAFE   = /^[A-Za-z0-9][A-Za-z0-9._/*-]*$/;
 
@@ -57,7 +62,7 @@ function hookScript(name, protectedList = DEFAULT_PROTECTED) {
     '#!/bin/sh',
     `# ${MARKER} — blocks commits, merges and pushes on protected branches. Installed by /evyasys:Setup; do not edit.`,
     'root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0',
-    'guard="$root/.claude/hooks/evyasys-git-guard.js"',
+    'guard="$root/.claude/hooks/evyasys-git-guard.cjs"',
     'if command -v node >/dev/null 2>&1 && [ -f "$guard" ]; then',
     `  exec node "$guard" --git-hook ${name} "$@"`,
     'fi',
@@ -128,23 +133,32 @@ function install(repoRoot, { extraProtected = [], dropProtected = [], blockedOpe
 
   const settingsFile = path.join(repoRoot, SETTINGS);
   const merged = mergeHookEntry(read(settingsFile), {
-    file: SETTINGS, event: 'PreToolUse', marker: 'evyasys-git-guard.js', what: 'git guard hook',
+    file: SETTINGS, event: 'PreToolUse', marker: `${MARKER}.`, what: 'git guard hook',
     entry: { matcher: CLAUDE_MATCH, hooks: [{ type: 'command', command: CLAUDE_CMD }] },
   });
   if (merged.error) problems.push(merged.error);
   else if (writeIfChanged(settingsFile, merged.text)) written.push(SETTINGS);
 
   installGitHooks(repoRoot, written, problems);
+  const removed = removeOldCopy(repoRoot, OLD_GUARD, SIGNATURE) ? [OLD_GUARD] : [];
   const hooksPathSet = activateHooksPath(repoRoot, problems);
-  return { written, problems, hooksPathSet };
+  return { written, removed, problems, hooksPathSet };
+}
+
+const ourOldCopy = repoRoot => (read(path.join(repoRoot, OLD_GUARD)) || '').includes(SIGNATURE);
+
+function brokenAsModule(repoRoot) {
+  if (!ourOldCopy(repoRoot) || read(path.join(repoRoot, GUARD_REL)) !== null) return false;
+  const nearest = ['.claude/hooks', '.claude', '.'].map(dir => path.join(repoRoot, dir, 'package.json')).find(file => fs.existsSync(file));
+  return Boolean(nearest) && (readJson(nearest) || {}).type === 'module';
 }
 
 function verify(repoRoot) {
   const problems = [];
   const copy = read(path.join(repoRoot, GUARD_REL));
-  if (copy === null) problems.push(`${GUARD_REL} is missing`);
+  if (copy === null) problems.push(ourOldCopy(repoRoot) ? `the branch guard is from an older version${brokenAsModule(repoRoot) ? ' and cannot run in this project (package.json says "type": "module")' : ''} — run /evyasys:Setup` : `${GUARD_REL} is missing`);
   else if (copy !== fs.readFileSync(GUARD_SOURCE, 'utf8')) problems.push(`${GUARD_REL} is out of date — run /evyasys:Setup`);
-  if (!hasHookEntry(read(path.join(repoRoot, SETTINGS)), 'PreToolUse', 'evyasys-git-guard.js')) problems.push(`the Claude PreToolUse guard is not registered in ${SETTINGS}`);
+  if (!hasHookEntry(read(path.join(repoRoot, SETTINGS)), 'PreToolUse', path.posix.basename(GUARD_REL))) problems.push(`the Claude PreToolUse guard is not registered in ${SETTINGS}`);
   for (const name of GIT_HOOKS) {
     const body = read(path.join(repoRoot, HOOKS_DIR, name));
     if (body === null || !body.includes(MARKER)) problems.push(`${HOOKS_DIR}/${name} is missing`);
@@ -154,4 +168,4 @@ function verify(repoRoot) {
   return problems;
 }
 
-module.exports = { install, verify, GUARD_REL, HOOKS_DIR, GIT_HOOKS };
+module.exports = { install, verify, brokenAsModule, GUARD_REL, OLD_GUARD, HOOKS_DIR, GIT_HOOKS };

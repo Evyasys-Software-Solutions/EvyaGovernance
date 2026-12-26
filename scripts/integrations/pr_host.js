@@ -308,7 +308,13 @@ async function publishPreRelease({ cfg, remoteUrl, tag, sha, name, body }) {
   return { url: made.html_url, existing: false };
 }
 
+/** Can this computer open pull requests on that server? Asks nobody and sends nothing. */
+function isSignedIn(cfg, remoteUrl) {
+  try { return !!resolveHost(cfg, remoteUrl); } catch { return false; }
+}
+
 module.exports = {
+  isSignedIn,
   findPullRequest, createPullRequest, updatePullRequest, markReady, commentOnPullRequest,
   mergedPullRequest, pullRequestCommits, pullRequestChecks, findOwnComment, saveOwnComment, publishPreRelease, releaseUrl,
 };
