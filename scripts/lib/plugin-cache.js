@@ -73,4 +73,4 @@ function removeVersions(dirs) {
   return { removed, kept };
 }
 
-module.exports = { staleVersions, removeVersions };
+module.exports = { staleVersions, removeVersions, isOlder };

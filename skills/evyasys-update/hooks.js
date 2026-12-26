@@ -9,7 +9,7 @@
  *      update  → upgrade headroom-ai[mcp] to latest, update ~/.evyasys/settings.json
  *      disable → mark disabled in ~/.evyasys/settings.json
  *      skip    → leave compression state unchanged
- * 6. Shows the 3 commands to complete the plugin update.
+ * 6. Shows the next update step only; scripts/lib/update-flow.js shows each following one after checking the last took effect.
  *
  * Old version folders in the plugin cache are deleted only when no newer version is known, and only after ctx.confirm.
  * Project config (.evyasys/project.yaml) and credentials (~/.evyasys/credentials)
@@ -22,6 +22,8 @@ const https = require('https');
 
 const { updateCompress, disableCompress } = require('../../scripts/lib/ensure-compress');
 const { staleVersions, removeVersions }   = require('../../scripts/lib/plugin-cache');
+const updateFlow                          = require('../../scripts/lib/update-flow');
+const { isOlder }                         = require('../../scripts/lib/plugin-cache');
 
 const RAW_BASE    = 'https://raw.githubusercontent.com/Evyasys-Software-Solutions/EvyaGovernance/main';
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
@@ -150,21 +152,22 @@ module.exports = async function (ctx) {
 
   let latestVersion = null;
   if (remotePluginRaw) {
-    try { latestVersion = JSON.parse(remotePluginRaw).version || null; } catch { /* */ }
+    try { latestVersion = String(JSON.parse(remotePluginRaw).version || '').match(/^\d+\.\d+\.\d+$/)?.[0] || null; } catch { /* */ }
   }
 
   if (latestVersion) {
-    if (latestVersion === currentVersion) {
+    // A copy ahead of GitHub's (a release still propagating, a local build) is up to date too.
+    if (latestVersion === currentVersion || isOlder(latestVersion, currentVersion)) {
       // Already on latest — build a proper confirmation banner so the user can
       // clearly see which version they're on and what it contains.
       const entry = extractVersionEntry(changelogRaw, currentVersion);
       const dateLine = entry.date ? ` · released ${entry.date}` : '';
       ctx.send(
         `╔══════════════════════════════════════════════════════╗\n` +
-        `║  ✅  You're on the latest version: **v${latestVersion}**${' '.repeat(Math.max(0, 12 - latestVersion.length))}║\n` +
+        `║  ✅  You're on the latest version: **v${currentVersion}**${' '.repeat(Math.max(0, 12 - currentVersion.length))}║\n` +
         `╚══════════════════════════════════════════════════════╝\n` +
         `\n` +
-        `Plugin: **evyasys v${latestVersion}**${dateLine}\n` +
+        `Plugin: **evyasys v${currentVersion}**${dateLine}\n` +
         `Source: \`main\` @ ${RAW_BASE.replace('https://raw.githubusercontent.com/', '')}`
       );
       if (entry.body) {
@@ -189,32 +192,7 @@ module.exports = async function (ctx) {
   // ── 2. Compression ──────────────────────────────────────────────────────────
   applyCompression(ctx, output);
 
-  // ── 3. Plugin update commands ───────────────────────────────────────────────
-  const targetVersionNote = latestVersion && latestVersion !== currentVersion
-    ? ` to **v${latestVersion}**`
-    : latestVersion ? ` (v${latestVersion})` : '';
-
-  ctx.send(
-    `✅ **Run these commands inside Claude Code — in order — to update${targetVersionNote}:**\n\n` +
-
-    '**Step 1 — Refresh the marketplace source**\n' +
-    '```\n/plugin marketplace update EvyaGovernance\n```\n\n' +
-
-    '**Step 2 — Install the latest version**\n' +
-    '```\n/plugin update evyasys@EvyaGovernance\n```\n' +
-    'If that is not recognised, run `claude plugin update evyasys@EvyaGovernance` in a terminal.\n\n' +
-
-    '**Step 3 — Reload plugin state**\n' +
-    '```\n/reload-plugins\n```\n\n' +
-
-    '**Step 4 — Fully quit Claude Code and reopen it.**\n\n' +
-
-    (latestVersion && latestVersion !== currentVersion
-      ? `> 🎯 **After reopening you will be on v${latestVersion}** (currently v${currentVersion}).\n` +
-        `> Run \`/evyasys:Update\` once more to confirm — it will show a "you're on the latest version" banner.\n> \n`
-      : '') +
-    '> Your `.evyasys/` docs, board artefacts, `project.yaml`, credentials, and\n' +
-    '> compression preferences (`~/.evyasys/settings.json`) were not changed.\n' +
-    '> If commands are still missing after this, run `/evyasys:Repair`.'
-  );
+  // ── 3. The next update step ─────────────────────────────────────────────────
+  const state = updateFlow.readState(PLUGIN_ROOT);
+  ctx.send(updateFlow.renderStep(updateFlow.nextStep(state, latestVersion), latestVersion, 0, state));
 };

@@ -509,6 +509,7 @@ decision, not drift. Anything not listed below is a defect.
 ### Plugin folder and cache (all commands, /evyasys:Update)
 - **Never search the disk for the plugin.** Old version folders stay in Claude Code's cache, so every command takes `${CLAUDE_PLUGIN_ROOT}` (filled in when the command loads), with one shared fallback that reads `installed_plugins.json` (`tests/plugin-root.test.js`). Files opened with Read are not filled in — they use `<plugin>` / `<plugin-ai>`.
 - **Old version folders** are deleted only by `/evyasys:Update` on the latest version, after `ctx.confirm` (`scripts/lib/plugin-cache.js`, fails closed). Never at session start.
+- **Guided update** (`scripts/lib/update-flow.js`): the /plugin commands are the user's to type, so one step is shown at a time and the next only when Claude Code's records show the last took effect (read only). After the restart the session-start hook says once that the new version is in place (`systemMessage`; it records the version in `~/.evyasys/last-version`).
 - **Runtime packages** install into `~/.evyasys/packages`, not the version folder (`ensure-package.js`).
 
 ### Hook runner (all commands that emit blocks)

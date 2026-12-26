@@ -36,15 +36,15 @@ Pick **Install for you (user scope)**, then quit and reopen Claude Code. Type `/
 
 ## Update to the latest version
 
-`/evyasys:Update` shows what is new and the steps below. Run them in Claude Code, one at a time:
+Run `/evyasys:Update`. It shows what is new, then guides you one step at a time: run the step, reply **done**, and it checks it and shows the next. The steps are:
 
 ```
 /plugin marketplace update EvyaGovernance
-/plugin update evyasys@EvyaGovernance
+claude plugin update evyasys@EvyaGovernance     (in a terminal)
 /reload-plugins
 ```
 
-Then quit and reopen Claude Code. Your project files, settings and credentials are not changed.
+Then quit and reopen Claude Code; a message confirms the new version. Your project files, settings and credentials are not changed.
 
 - **Coming from 4.4.0 or older?** Run the three steps directly this once: the older `/evyasys:Update` may report the wrong current version.
 - **Old versions in the cache** are never read. Once you are on the latest version, `/evyasys:Update` offers to delete them.

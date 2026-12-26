@@ -42,7 +42,7 @@ test('update: the compression choice is applied whether or not a newer version e
     for (const marker of ['update', 'disable', 'skip']) {
       const text = await runUpdate(t, { latest, marker });
       assert.deepEqual(calls, marker === 'skip' ? [] : [marker], `latest=${latest} marker=${marker}`);
-      assert.equal(text.includes('/reload-plugins'), latest !== VERSION, `latest=${latest} marker=${marker}`);
+      assert.equal((text.match(/\*\*Step \d of 4/g) || []).length, latest === VERSION ? 0 : 1, `one step at a time: latest=${latest} marker=${marker}`);
       t.mock.restoreAll();
     }
   }
@@ -73,4 +73,71 @@ test('runner: --delete-result keeps the output while a confirmation waits, and r
   write();
   assert.equal(run('--answers', 'no').status, 0);
   assert.ok(!fs.existsSync(file), 'removed when declined');
+});
+
+const flow = require('../scripts/lib/update-flow');
+
+test('guided update: each step appears only when the one before it has taken effect', () => {
+  const at = (loaded, installed, source, after) => flow.nextStep({ loaded, installed, source }, '4.5.0', after);
+  assert.equal(at('4.4.1', '4.4.1', '4.4.1', 0), 1);
+  assert.equal(at('4.4.1', '4.4.1', '4.4.1', 1), 1, 'the marketplace did not refresh: ask again');
+  assert.match(flow.renderStep(1, '4.5.0', 1), /has not taken effect/);
+  assert.equal(at('4.4.1', '4.4.1', '4.5.0', 1), 2);
+  assert.equal(at('4.4.1', '4.4.1', '4.5.0', 2), 2, 'the plugin did not update: ask again');
+  assert.equal(at('4.4.1', '4.5.0', '4.5.0', 2), 3);
+  assert.equal(at('4.4.1', '4.5.0', '4.5.0', 3), 4);
+  assert.equal(at('4.5.0', '4.5.0', '4.5.0', 0), 0);
+  assert.equal(at('4.4.1', null, null, 1), 2, 'records unreadable: follow what the user did');
+  assert.equal(at('4.4.1', null, null, 2), 3);
+  assert.equal(flow.nextStep({ loaded: '4.4.1' }, null, 1), 2);
+  for (let step = 1; step <= 3; step++) assert.equal((flow.renderStep(step, '4.5.0').match(/```/g) || []).length, 2, `step ${step} has one command`);
+});
+
+test('after an update the user is told once, and a first install says nothing', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'evya notice '));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const plugins = path.join(home, '.claude', 'plugins');
+  const install = v => {
+    const dir = path.join(plugins, 'cache', 'EvyaGovernance', 'evyasys', v);
+    fs.mkdirSync(path.join(dir, '.claude-plugin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: v }));
+    fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ plugins: { 'evyasys@EvyaGovernance': [{ scope: 'user', version: v, installPath: dir }] } }));
+    return dir;
+  };
+  t.mock.method(os, 'homedir', () => home);
+  const first = install('4.4.1');
+  assert.equal(flow.updateNotice(first), null, 'first install');
+  const next = install('4.5.0');
+  assert.match(flow.updateNotice(next), /now on v4\.5\.0.*old version folders/);
+  assert.equal(flow.updateNotice(next), null, 'only once');
+  fs.rmSync(path.join(home, '.evyasys'), { recursive: true });
+  assert.match(flow.updateNotice(next), /now on v4\.5\.0/, 'first update from a release that kept no record');
+  assert.equal(flow.updateNotice(path.join(__dirname, '..')), null, 'a repository checkout');
+});
+
+test('guided update: no dead end — a way on is offered, the next command travels with the step, and scopes are honoured', (t) => {
+  const stuck = flow.renderStep(1, '4.5.0', 1, { source: '4.4.1' });
+  assert.match(stuck, /found v4\.4\.1, expected v4\.5\.0/);
+  assert.match(stuck, /reply \*\*continue\*\*/);
+  assert.match(stuck, /<!-- next: node "[^"]+update-flow\.js" --after 1 --latest 4\.5\.0/);
+  assert.match(flow.renderStep(2, '4.5.0', 0, { scope: 'project' }), /claude plugin update evyasys@EvyaGovernance --scope project/);
+  assert.doesNotMatch(flow.renderStep(2, '4.5.0', 0, { scope: 'user' }), /--scope|\/plugin update/);
+
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'evya flow '));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const cli = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'lib', 'update-flow.js'), ...args], { encoding: 'utf8', cwd: home, env: { ...process.env, CLAUDE_CODE_PLUGIN_CACHE_DIR: home } }).stdout;
+  assert.match(cli('--after', '1', '--latest', 'v99.0.0', '--skip-check'), /Step 2 of 4/);
+
+  const scoped = [{ scope: 'project', projectPath: home, version: '4.4.0' }, { scope: 'local', projectPath: home, version: '4.5.0' }];
+  fs.writeFileSync(path.join(home, 'installed_plugins.json'), JSON.stringify({ plugins: { 'evyasys@EvyaGovernance': scoped } }));
+  const before = process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR = home;
+  t.after(() => { if (before === undefined) delete process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR; else process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR = before; });
+  assert.equal(flow.readState(ROOT, home).installed, '4.5.0', 'local wins over project for the same folder');
+});
+
+test('update: a copy ahead of GitHub is reported as up to date', async (t) => {
+  const text = await runUpdate(t, { latest: '0.0.1', marker: 'skip' });
+  assert.match(text, /on the latest version/);
+  assert.doesNotMatch(text, /Step \d of 4/);
 });

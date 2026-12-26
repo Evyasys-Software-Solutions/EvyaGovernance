@@ -259,13 +259,13 @@ $env:EVYASYS_DRY_RUN = "1"
 
 ## Update or fix the plugin
 
-Run `/evyasys:Update`. It shows what is new and then these steps, to run inside Claude Code in order:
+Run `/evyasys:Update`. It shows what is new, then guides you one step at a time. The steps, in order (the second is typed in a terminal):
 
 ```
 /plugin marketplace update EvyaGovernance
 ```
 ```
-/plugin update evyasys@EvyaGovernance
+claude plugin update evyasys@EvyaGovernance
 ```
 ```
 /reload-plugins

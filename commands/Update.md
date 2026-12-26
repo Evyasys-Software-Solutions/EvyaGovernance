@@ -22,7 +22,7 @@ node -e "const f=require('fs'),p=require('path'),h=process.env.CLAUDE_CONFIG_DIR
 Tell the user:
 - The command checks your current plugin version against the latest on GitHub and shows what's new
 - After confirming, you will also be asked about context compression (update / enable / disable / keep)
-- Then you will be shown 3 commands to run to complete the plugin update
+- Then the update steps are shown one at a time; each is checked before the next
 - `.evyasys/` docs, board artefacts, `project.yaml`, and `~/.evyasys/credentials` are **never touched**
 - If commands are still missing or broken after updating, run `/evyasys:Repair`
 
@@ -80,3 +80,7 @@ Choose the compress marker based on the Step 3 answer:
 ## Final step — run the hook
 
 Nothing is saved until the hook has run. Follow `<plugin-ai>/core/run-the-hook.md` with skill `update`: write the output to `.evyasys/.cache/hook/update.md` and run `node "<plugin>/hooks/run-skill-hook.js" update --result .evyasys/.cache/hook/update.md --delete-result -- $ARGUMENTS`. Show the user what it prints. If it asks to delete old version folders, ask the user and re-run with their answer.
+
+## Guide the update, one step at a time
+
+If the hook printed **Step N of 4**, show only that step. Never list the later steps. Each step ends with a hidden `next:` comment holding the exact command: when the user replies that it is done ("done", "next", "ok"), run that command, show its output exactly and wait again. It repeats a step that has not taken effect; if the user then says **continue**, run the same command with `--skip-check`. Step 2 is typed in a terminal, not in the Claude Code prompt. After step 4 there is nothing to wait for. If the user asks something else in between, answer it, then offer to continue.

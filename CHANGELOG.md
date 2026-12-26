@@ -12,12 +12,13 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ## [4.4.1] — 2026-12-26
 
-> **Updating to 4.4.1:** run `/plugin marketplace update EvyaGovernance`, `/plugin update evyasys@EvyaGovernance` and `/reload-plugins`, then quit and reopen Claude Code. Do it directly this once: the older `/evyasys:Update` may report the wrong current version.
+> **Updating to 4.4.1:** run `/plugin marketplace update EvyaGovernance`, then `claude plugin update evyasys@EvyaGovernance` in a terminal, then `/reload-plugins`, then quit and reopen Claude Code. Do it directly this once: the older `/evyasys:Update` may report the wrong current version.
 
 - **Fixed: commands kept reading an old version from the plugin cache after an update.** They searched the disk and took the first match; they now use the folder of the version Claude Code loaded (with the install record as fallback) and never search.
 - `/evyasys:Update`, when already on the latest version, offers to delete old version folders (asks first; never a folder any install uses).
 - **Fixed:** `/evyasys:Update` ignored the compression choice when already on the latest version.
 - **Fixed:** commands that delete their output file (`/evyasys:Architecture`, `/evyasys:Security`) removed it before their confirmation was answered, so the re-run could not find it.
+- **Guided update:** `/evyasys:Update` shows one step at a time, checks each took effect before the next, and a message after the restart confirms the new version.
 - Excel, PDF and email packages are installed once under `~/.evyasys/packages`, so an update no longer downloads them again.
 
 ---
