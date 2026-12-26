@@ -5,13 +5,13 @@
  * 2. Reads the current installed version from this plugin's own plugin.json.
  * 3. Fetches the latest version + changelog from GitHub (small JSON/text fetch).
  * 4. Shows version diff and what's new from the changelog.
- * 5. Handles context compression based on <!-- EVYACOMPRESS --> marker:
+ * 5. Handles context compression based on <!-- EVYACOMPRESS --> marker (also when already on the latest version):
  *      update  → upgrade headroom-ai[mcp] to latest, update ~/.evyasys/settings.json
  *      disable → mark disabled in ~/.evyasys/settings.json
  *      skip    → leave compression state unchanged
  * 6. Shows the 3 commands to complete the plugin update.
  *
- * Nothing is deleted from the plugin dirs — /plugin update owns that cleanly.
+ * Old version folders in the plugin cache are deleted only when no newer version is known, and only after ctx.confirm.
  * Project config (.evyasys/project.yaml) and credentials (~/.evyasys/credentials)
  * are never touched. ~/.evyasys/settings.json is only written when the user
  * explicitly chose update or disable in Step 2 of the Update command.
@@ -21,6 +21,7 @@ const path  = require('path');
 const https = require('https');
 
 const { updateCompress, disableCompress } = require('../../scripts/lib/ensure-compress');
+const { staleVersions, removeVersions }   = require('../../scripts/lib/plugin-cache');
 
 const RAW_BASE    = 'https://raw.githubusercontent.com/Evyasys-Software-Solutions/EvyaGovernance/main';
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
@@ -85,6 +86,48 @@ function extractVersionEntry(text, version) {
   return { date: null, body: null };
 }
 
+async function offerCleanup(ctx) {
+  const stale = staleVersions(PLUGIN_ROOT);
+  if (stale.length === 0) return;
+  const names = stale.map(dir => path.basename(dir)).join(', ');
+  if (!(await ctx.confirm(`Delete ${stale.length} old plugin version folder(s) (${names}) from the cache? Close other Claude Code windows first: one still on an old version stops working until it is restarted.`))) {
+    ctx.send('Old version folders kept. They are not used, and Claude Code removes them later by itself.');
+    return;
+  }
+  const { removed, kept } = removeVersions(stale);
+  if (removed.length) ctx.send(`Removed old version folder(s): ${removed.join(', ')}.`);
+  if (kept.length) ctx.send(`Still in use, left in place: ${kept.join(', ')}.`);
+}
+
+function applyCompression(ctx, output) {
+  const compressMarker = output.includes('<!-- EVYACOMPRESS update -->')  ? 'update'
+                       : output.includes('<!-- EVYACOMPRESS disable -->') ? 'disable'
+                       : 'skip';
+
+  if (compressMarker === 'update') {
+    ctx.send('Updating context compression engine…');
+    const result = updateCompress();
+    if (result.success) {
+      const versionNote = result.previousVersion && result.version && result.previousVersion !== result.version
+        ? ` (v${result.previousVersion} → v${result.version})`
+        : result.version ? ` (v${result.version})` : '';
+      ctx.send(
+        `✅ Compression engine updated${versionNote}.\n` +
+        '> Restart Claude Code once for the update to activate.'
+      );
+    } else {
+      ctx.send(
+        '⚠️  Compression engine update failed — Python or pip may not be available.\n' +
+        '> Install Python 3.8+ and run `/evyasys:Update` again to retry.'
+      );
+    }
+  } else if (compressMarker === 'disable') {
+    disableCompress();
+    ctx.send('Context compression disabled. Preference saved to `~/.evyasys/settings.json`.');
+  }
+  // 'skip' → leave compression state unchanged, show nothing.
+}
+
 // ── Main hook ─────────────────────────────────────────────────────────────────
 
 module.exports = async function (ctx) {
@@ -127,7 +170,9 @@ module.exports = async function (ctx) {
       if (entry.body) {
         ctx.send(`**What's in this version:**\n\n${entry.body}`);
       }
-      ctx.send(`Nothing to do — your plugin is up to date. Run any \`/evyasys:*\` command to continue working.`);
+      await offerCleanup(ctx);
+      applyCompression(ctx, output);
+      ctx.send(`Your plugin is up to date. Run any \`/evyasys:*\` command to continue working.`);
       return; // no need to show the "run these 3 commands" block
     }
 
@@ -137,35 +182,12 @@ module.exports = async function (ctx) {
     if (highlights) ctx.send(`**What's new:**\n\n${highlights}`);
   } else {
     ctx.send('⚠️  Could not reach GitHub to check the latest version — run the commands below to pull the latest.');
+    // Also offered offline: it needs no network, and an answer given on the first run must still apply on the re-run.
+    await offerCleanup(ctx);
   }
 
-  // ── 2. Compression — act on user's explicit choice ──────────────────────────
-  const compressMarker = output.includes('<!-- EVYACOMPRESS update -->')  ? 'update'
-                       : output.includes('<!-- EVYACOMPRESS disable -->') ? 'disable'
-                       : 'skip';
-
-  if (compressMarker === 'update') {
-    ctx.send('Updating context compression engine…');
-    const result = updateCompress();
-    if (result.success) {
-      const versionNote = result.previousVersion && result.version && result.previousVersion !== result.version
-        ? ` (v${result.previousVersion} → v${result.version})`
-        : result.version ? ` (v${result.version})` : '';
-      ctx.send(
-        `✅ Compression engine updated${versionNote}.\n` +
-        '> Restart Claude Code once for the update to activate.'
-      );
-    } else {
-      ctx.send(
-        '⚠️  Compression engine update failed — Python or pip may not be available.\n' +
-        '> Install Python 3.8+ and run `/evyasys:Update` again to retry.'
-      );
-    }
-  } else if (compressMarker === 'disable') {
-    disableCompress();
-    ctx.send('Context compression disabled. Preference saved to `~/.evyasys/settings.json`.');
-  }
-  // 'skip' → leave compression state unchanged, show nothing.
+  // ── 2. Compression ──────────────────────────────────────────────────────────
+  applyCompression(ctx, output);
 
   // ── 3. Plugin update commands ───────────────────────────────────────────────
   const targetVersionNote = latestVersion && latestVersion !== currentVersion
@@ -179,7 +201,8 @@ module.exports = async function (ctx) {
     '```\n/plugin marketplace update EvyaGovernance\n```\n\n' +
 
     '**Step 2 — Install the latest version**\n' +
-    '```\n/plugin update evyasys@EvyaGovernance\n```\n\n' +
+    '```\n/plugin update evyasys@EvyaGovernance\n```\n' +
+    'If that is not recognised, run `claude plugin update evyasys@EvyaGovernance` in a terminal.\n\n' +
 
     '**Step 3 — Reload plugin state**\n' +
     '```\n/reload-plugins\n```\n\n' +

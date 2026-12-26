@@ -18,9 +18,9 @@ Updates the Evyasys plugin and manages context compression with explicit user co
 3. Acts on user's compression choice (update engine, enable, disable, or leave unchanged).
 4. Shows 3 commands to complete the plugin update.
 
-Nothing about the plugin directories is touched — `/plugin update` owns that cleanly.
-Project config, credentials, docs, board artefacts, and `~/.evyasys/settings.json` are
-only written when the user explicitly chooses a compression action.
+Commands always run from the version Claude Code loaded, so an old version folder left in the cache is never read. When you are already on
+the latest version, Update offers to delete those old folders (asks first). Project config, credentials, docs and board artefacts are never
+touched; `~/.evyasys/settings.json` is only written when the user explicitly chooses a compression action.
 
 > **For a broken install** (commands missing after Update), run `/evyasys:Repair`.
 

@@ -41,9 +41,9 @@ measured. A document that sounds right but was not derived from this project is 
 - **Existing docs**: `README.md`, `CONTRIBUTING.md`, `docs/**`, `ADR/**`, `architecture/**`
 
 ### Generated facts (read, never re-derive)
-- `node $EVYA_AI/../scripts/lib/docs-versions.js scan` — JSON inventory of every project: name, kind, version, framework, dependency count, project references.
+- `node "$EVYA_AI/../scripts/lib/docs-versions.js" scan` — JSON inventory of every project: name, kind, version, framework, dependency count, project references.
   Use it for the project map and for the dependency law; the hook writes `docs/versions/*.md` from the same manifests.
-- `node $EVYA_AI/../scripts/lib/docs-check.js` — the health check (structure, reach, links, measured claims). Run it before `--update` to see what is already wrong.
+- `node "$EVYA_AI/../scripts/lib/docs-check.js"` — the health check (structure, reach, links, measured claims). Run it before `--update` to see what is already wrong.
 
 ### Document specification
 - `.ai/workflows/docs/DOC_MANIFEST.md` — required sections and quality bar for each of the core documents
@@ -176,7 +176,7 @@ The hook overwrites only the regenerated documents; all other docs are untouched
 
 ## Phase 0b — Map the whole repository (run before anything else)
 
-`node $EVYA_AI/../scripts/lib/docs-scan.js` prints a deterministic map: languages, every **significant folder** (source files held directly and in total, extensions, whether it has tests),
+`node "$EVYA_AI/../scripts/lib/docs-scan.js"` prints a deterministic map: languages, every **significant folder** (source files held directly and in total, extensions, whether it has tests),
 **module candidates** (parents of Controllers / Handlers / Services / Repositories / Views / … folders), configuration files, the Claude files that already exist (`CLAUDE.md`, `.claude/`, `.ai/`) and the test folders.
 Together with `docs-versions.js scan` (projects, versions, references) it is your **coverage list**:
 

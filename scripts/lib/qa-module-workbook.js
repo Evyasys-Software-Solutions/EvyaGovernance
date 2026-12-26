@@ -217,7 +217,7 @@ async function recordResults(repoRoot, module, results, { today = new Date().toI
 }
 
 function excelAvailable() {
-  try { require.resolve('exceljs'); return true; } catch { return false; }
+  return require('./ensure-package').isInstalled('exceljs');
 }
 
 function listModules(repoRoot) {

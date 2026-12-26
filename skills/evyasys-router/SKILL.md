@@ -41,7 +41,7 @@ Follow `<plugin-ai>/core/model-advice.md`: one line naming the session model tha
 
 ## 4. Hand over — run the command exactly
 
-1. Find the plugin root (the folder that contains `.ai/`, `commands/`, `hooks/`) as Step 0 of the command files does.
+1. The plugin root is `${CLAUDE_PLUGIN_ROOT}`. A command file you Read is not filled in by Claude Code: wherever it shows the plugin-root placeholder, use this path.
 2. Read `commands/<Command>.md` and follow it **exactly**, with the arguments from step 2 as `$ARGUMENTS`: its Step 0 (workflow files, project overrides), its workflow prompt, its specialist agents (`<plugin-ai>/core/agent-roster.md`), its gates, and its **Final step — run the hook** (`<plugin-ai>/core/run-the-hook.md`).
 3. Nothing a command guarantees may be skipped because it was reached by plain text: no confirmation gate, no hook run, no board or notification action without the hook's confirmation, no write outside what the command is allowed to write.
 

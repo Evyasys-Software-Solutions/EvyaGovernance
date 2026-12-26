@@ -20,7 +20,8 @@
  *
  * CLI:
  *   node run-skill-hook.js <skill> --result <file | -> [--delete-result] [--answers yes,no,...] [-- <command args>]
- *   --delete-result removes the file once it has been read.
+ *   --delete-result removes the file when the run is over. It is kept while a confirmation is waiting (exit 3) or an answer did not match,
+ *   because the same command is run again.
  *
  * Exit codes: 0 finished · 1 hook failed · 2 usage error · 3 waiting for a confirmation answer · 4 the agent's output was rejected (nothing saved;
  * the message printed says what to fix — ask the agent to re-emit, then run the hook again).
@@ -125,6 +126,11 @@ function reportPending(pending, decisions) {
   return EXIT_PENDING;
 }
 
+// The hook has already run: a file another process holds must not turn a finished run into a failed one.
+function removeResult(file) {
+  try { fs.rmSync(file, { force: true }); } catch (err) { process.stderr.write(`[evyasys:warn] Could not delete ${file}: ${err.message}\n`); }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.error)   return usage(args.error);
@@ -140,16 +146,19 @@ async function main() {
 
   if (args.result !== STDIN) keepCacheOutOfGit(args.result);
   const agentResult = fs.readFileSync(args.result === STDIN ? 0 : args.result, 'utf8');
-  if (args.deleteResult && args.result !== STDIN) fs.rmSync(args.result, { force: true });
   const ctx = buildContext({ agentResult, commandArgs: args.commandArgs, decisions: parsed.decisions });
+  let rerun = false;
   try {
     await hook(ctx);
     return ctx.rejected ? EXIT_REJECTED : 0;
   } catch (err) {
+    rerun = err instanceof ConfirmationPending || err instanceof AnswerMismatch;
     if (err instanceof ConfirmationPending) return reportPending(err, parsed.decisions);
     if (err instanceof AnswerMismatch)      return usage(err.message);
     process.stderr.write(`[evyasys:error] ${args.skill} hook failed: ${err.message}\n`);
     return EXIT_FAILED;
+  } finally {
+    if (args.deleteResult && args.result !== STDIN && !rerun) removeResult(args.result);
   }
 }
 
