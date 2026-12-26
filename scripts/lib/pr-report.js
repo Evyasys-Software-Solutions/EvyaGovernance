@@ -18,7 +18,7 @@
  * API:
  *   normaliseReport(raw)                          → { deployment, regression, risks, skipped, notDone, rollback }
  *   evaluateReadiness({ verdict, story, baseline }) → { ready, blockers, warnings, tests, report }
- *   renderPullRequestBody({ story, readiness, verdict, files, branch, base, checks })       → markdown
+ *   renderPullRequestBody({ story, readiness, verdict, files, branch, base, checks, commit? }) → markdown
  *   renderStoryComment({ story, readiness, verdict, pr })                                    → markdown (the board comment)
  *   renderBlockedActions({ story, readiness })                                               → markdown list of what to fix
  *   renderReviewComment({ story, review })                                                   → markdown (reviewer findings)
@@ -130,13 +130,13 @@ function checkRows(checks) {
   return asList(checks).map(c => `| ${cell(c.name)} | ${c.status === 'pass' ? '✅ pass' : cell(c.status)} |`);
 }
 
-function renderPullRequestBody({ story, readiness, verdict, files, branch, base, checks }) {
+function renderPullRequestBody({ story, readiness, verdict, files, branch, base, checks, commit }) {
   const r = readiness.report;
   const gateRows = Object.entries(verdict.gates).map(([name, status]) => `| ${name} | ${status} |`);
   return [
     `## ${story.storyId} — ${story.title || 'Delivery'}`,
     '',
-    `Branch \`${branch}\` → \`${base}\` · verdict **${verdict.verdict}** · ${files.length} file(s) changed`,
+    `Branch \`${branch}\` → \`${base}\` · verdict **${verdict.verdict}** · ${files.length} file(s) changed${commit ? ` · checked at \`${commit}\`, later changes other than the delivery records are not covered` : ''}`,
     '',
     '### Tests',
     ...testLines(readiness.tests),

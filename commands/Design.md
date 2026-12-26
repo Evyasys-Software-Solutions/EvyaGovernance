@@ -43,4 +43,4 @@ Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0,
 
 After **every round** (not only the last), persist the result by following `<plugin-ai>/core/run-the-hook.md` with skill `design`: write the complete output
 to `.evyasys/.cache/hook/design.md`, run `node "<plugin>/hooks/run-skill-hook.js" design --result .evyasys/.cache/hook/design.md -- $ARGUMENTS`,
-and show the user what it prints. This command asks no confirmation: it writes only under `.evyasys/knowledge/design/` and keeps every version.
+and show the user what it prints. Writing the design asks no confirmation: it stays under `.evyasys/knowledge/design/` and keeps every version. When the design is ready and the project uses Git, the hook asks once whether to save it for the team (exit 3: ask the user, then re-run with `--answers`).

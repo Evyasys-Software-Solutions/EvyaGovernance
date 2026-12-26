@@ -7,6 +7,7 @@
  * State mapping (Evyasys → JIRA transition names):
  *   "In Progress"  → "In Progress" | "Start Progress"
  *   "Ready for QA" → "Ready for Review" | "In Review" | "Code Review"
+ *   "In Review"    → "In Review" | "Ready for Review" | "Code Review"
  *   "In QA"        → "In Testing" | "Testing" | "QA"
  *   "Done"         → "Done" | "Resolve Issue" | "Close Issue"
  *
@@ -52,7 +53,8 @@ async function jiraFetch(cfg, endpoint, { method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) throw new Error(`JIRA ${method} ${endpoint} failed: ${res.status} ${await res.text()}`);
-  return method === 'DELETE' ? {} : res.json();
+  // Moving, assigning and deleting answer 204 with nothing in it.
+  return method === 'DELETE' || res.status === 204 ? {} : res.json();
 }
 
 /** Convert a plain-text description to JIRA Atlassian Document Format (ADF). */
@@ -82,6 +84,7 @@ async function findTransition(cfg, issueKey, stateName) {
 const STATE_CANDIDATES = {
   'In Progress':  ['In Progress', 'Start Progress', 'Start Development', 'In Development'],
   'Ready for QA': ['Ready for Review', 'In Review', 'Code Review', 'Ready for QA'],
+  'In Review':    ['In Review', 'Ready for Review', 'Code Review'],
   'In QA':        ['In Testing', 'Testing', 'QA', 'In QA'],
   'Done':         ['Done', 'Resolve Issue', 'Close Issue', 'Closed', 'Resolved'],
 };
@@ -94,9 +97,8 @@ async function findBestTransition(cfg, issueKey, targetState) {
     const match = result.transitions.find(t => t.name.toLowerCase() === name.toLowerCase());
     if (match) return match.id;
   }
-  // Partial match fallback.
-  const first = (candidates[0] || targetState).toLowerCase();
-  const fallback = result.transitions.find(t => t.name.toLowerCase().includes(first.split(' ')[0]));
+  // A longer name that contains the whole wording ("Move to In Progress"). Matching one word ("in") would pick a wrong step.
+  const fallback = result.transitions.find(t => candidates.some(name => t.name.toLowerCase().includes(name.toLowerCase())));
   return fallback ? fallback.id : null;
 }
 
@@ -226,6 +228,20 @@ async function setState({ storyId, state }) {
   });
 }
 
+async function addComment({ cfg: given, adoId, text }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  return jiraFetch(cfg, `/issue/${adoId}/comment`, { method: 'POST', body: { body: toAdf(text) } });
+}
+
+/** Jira Cloud knows people by account id, not by name or email. */
+async function setAssignee({ cfg: given, adoId, assignee }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  await jiraFetch(cfg, `/issue/${adoId}/assignee`, { method: 'PUT', body: { accountId: assignee } });
+  return { assigned: true };
+}
+
 // CLI
 function parseArgs(argv) {
   const out = { _: [] };
@@ -250,4 +266,4 @@ if (require.main === module) {
   map[sub]().then(r => console.log(JSON.stringify(r, null, 2))).catch(e => { console.error(e); process.exit(1); });
 }
 
-module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, createBug };
+module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, createBug, addComment, setAssignee };

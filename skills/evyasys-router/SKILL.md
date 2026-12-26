@@ -24,7 +24,7 @@ Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do
 | security of the project: secrets, access, input handling | **Security** | "check security", "is this safe", "review security" |
 | how to use a command, what a command does, "help" | **any command with `--help`** | "how do I use Plan", "what does Qa do", "help" — run `/evyasys:<Command> --help` (or `node scripts/lib/command-help.js` for the list) |
 | project documentation, rules, module knowledge | **Docs** | "document", "learn the codebase", "update the docs", "the module docs are wrong" (a plain question such as "what does module X do" is an **Ask** — answered from the module knowledge, no command) |
-| only to start a task's branch, get the latest version, or know where they are | **none** — follow `<plugin-ai>/core/git-flow.md` | "get the latest", "am I up to date", "which branch am I on" |
+| only to start a task's branch, save or share their work, get the latest version, or know where they are | **none** — follow `<plugin-ai>/core/git-flow.md` | "save my work", "commit this", "open a pull request", "get the latest", "am I up to date", "which branch am I on" |
 | install, configure, update, repair, health check | **Setup / Update / Repair / Diagnose** | "set up", "connect Azure DevOps", "something is broken" |
 
 - A **story ID** (`EVYA-1042`) with no verb: if `_UserStory.md` exists and has no `_DevSummary.md` → Build; if it has a DevSummary and no sign-off → Qa; if it does not exist → Plan. Say which you chose and why in one line.

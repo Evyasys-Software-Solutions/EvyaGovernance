@@ -10,14 +10,16 @@
  *  2. Validate — manifest, baseline coverage, mockup safety, readiness
  *  3. Save the round — contract (earlier ones archived), versioned mockup, changelog, machine-readable state
  *  4. Status report with the next step
+ *  5. When the design is ready and the project uses Git: offer to save it on a branch of its own (asked first, save-step.js)
  *
- * Deviation from the §4 template, deliberate: this command writes local files only (never the PM tool or a notifier), and a
- * round never overwrites anything — mockups are versioned and earlier contracts are archived — so there is no confirmation gate.
+ * Deviation from the §4 template, deliberate: the design itself is written to local files only (never the PM tool or a notifier), and a
+ * round never overwrites anything — mockups are versioned and earlier contracts are archived — so writing it has no confirmation gate.
  */
 const { loadConfig } = require('../../scripts/lib/config');
 const { reject } = require('../../scripts/lib/hook-ctx');
 const pipeline       = require('../../scripts/lib/design-pipeline');
 const report         = require('../../scripts/lib/design-report');
+const { offerSave, runSave } = require('../../scripts/lib/save-step');
 
 module.exports = async function (ctx) {
   // 1. Load config + parse + guard
@@ -37,4 +39,9 @@ module.exports = async function (ctx) {
 
   // 4. Status
   ctx.send(report.renderRound({ prepared, saved }));
+
+  // 5. Save to Git
+  if (saved.status !== 'ready') return;
+  const { id, title } = prepared.manifest;
+  await runSave(ctx, cfg, await offerSave(ctx, cfg, { kind: 'design', ids: [id], title }));
 };

@@ -41,10 +41,10 @@ function contentKey(abs) {
 
 /**
  * Stable hash of everything that could change a check's outcome: the declared files, every
- * uncommitted file (so an unlisted edit is caught) and the check-configuration files.
+ * file this work changed, saved or not (so an unlisted edit is caught) and the check-configuration files.
  */
 function fingerprint(repoRoot, files) {
-  const dirty = gitOps.dirtyFiles(repoRoot).filter(f => !f.startsWith(`${EVYASYS_DIR}/`));
+  const dirty = gitOps.workFiles(repoRoot).filter(f => !f.startsWith(`${EVYASYS_DIR}/`));
   const all   = [...new Set([...files, ...dirty, ...configFiles(repoRoot)])].sort();
   const hash  = crypto.createHash('sha1');
   for (const file of all) {

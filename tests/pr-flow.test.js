@@ -168,7 +168,35 @@ test('pr_host (GitHub): creates idempotently, comments, never exposes the token 
 
   assert.deepEqual(await prHost.createPullRequest({ cfg: { ...cfg, dryRun: true }, remoteUrl, branch: 'b', base: 'main', title: 't', body: 'b' }), { dryRun: true });
   await assert.rejects(prHost.createPullRequest({ cfg, remoteUrl: 'https://gitlab.com/o/r', branch: 'b', base: 'main', title: 't', body: 'b' }), /not a GitHub or Azure Repos address/);
-  assert.deepEqual(Object.keys(prHost).sort(), ['commentOnPullRequest', 'createPullRequest', 'findPullRequest']);
+  assert.deepEqual(Object.keys(prHost).sort(), ['commentOnPullRequest', 'createPullRequest', 'findPullRequest', 'markReady', 'updatePullRequest']);
+});
+
+test('pr_host: a description changes only between our markers, and a draft becomes ready — on both hosts, without any other call', async () => {
+  const { block } = require('../scripts/lib/git-messages');
+  const hosts = [
+    { cfg: { dryRun: false, github: { token: 't' }, azure: {} }, remoteUrl: 'https://github.com/o/r', body: 'body', draft: 'draft' },
+    { cfg: { dryRun: false, github: {}, azure: { pat: 'p' } }, remoteUrl: 'https://dev.azure.com/org/Proj/_git/repo', body: 'description', draft: 'isDraft' },
+  ];
+  for (const { cfg, remoteUrl, body, draft } of hosts) {
+    const pull = { node_id: 'N7', [body]: `Mine.\n\n${block('WORK', 'old')}`, [draft]: true };
+    const f = fakeFetch((url, init) => { if (init.method === 'PATCH') Object.assign(pull, JSON.parse(init.body)); return { json: pull }; });
+    try {
+      assert.deepEqual(await prHost.updatePullRequest({ cfg, remoteUrl, number: 7, section: 'WORK', text: 'new' }), { updated: true });
+      assert.equal(pull[body], `Mine.\n\n${block('WORK', 'new')}`);
+      assert.deepEqual(await prHost.updatePullRequest({ cfg, remoteUrl, number: 7, section: 'WORK', text: 'new' }), { updated: false });
+      assert.deepEqual(await prHost.markReady({ cfg, remoteUrl, number: 7 }), { ready: true, changed: true });
+      const change = f.calls.at(-1);
+      if (body === 'body') assert.match(change.body.query, /^mutation\(\$id: ID!\) \{ markPullRequestReadyForReview\(/); else assert.deepEqual(change.body, { isDraft: false });
+      pull[draft] = false;
+      const before = f.calls.length;
+      assert.deepEqual(await prHost.markReady({ cfg, remoteUrl, number: 7 }), { ready: true, changed: false });
+      assert.equal(f.calls.length, before + 1, 'already ready: only looked at');
+    } finally { f.restore(); }
+    assert.deepEqual(await prHost.updatePullRequest({ cfg: { ...cfg, dryRun: true }, remoteUrl, number: 7, section: 'WORK', text: 'x' }), { dryRun: true });
+    assert.deepEqual(await prHost.markReady({ cfg: { ...cfg, dryRun: true }, remoteUrl, number: 7 }), { dryRun: true });
+  }
+  const refused = fakeFetch((url) => ({ json: url.endsWith('/graphql') ? { errors: [{ message: 'no access' }] } : { draft: true, node_id: 'N' } }));
+  try { await assert.rejects(prHost.markReady({ cfg: hosts[0].cfg, remoteUrl: hosts[0].remoteUrl, number: 7 }), /github refused: no access/); } finally { refused.restore(); }
 });
 
 test('pr_host (Azure Repos): refs, web URL, description limit and thread comment', async () => {
@@ -230,7 +258,7 @@ async function runBuild(root, agentResult, args = 'S-1', missing = {}) {
   const saved = { ...process.env };
   const original = { pm: { ...pm }, notify: { ...notify }, host: { ...prHost } };
   Object.assign(process.env, { EVYASYS_REPO_ROOT: root, EVYASYS_NOTIFY_TOOL: 'teams', EVYASYS_DRY_RUN: '0', AZURE_PAT: 'x', TEAMS_WEBHOOK: 'https://hook.invalid' });
-  const log = { states: [], comments: [], events: [], prs: [], prComments: [], out: [], confirms: [] };
+  const log = { states: [], comments: [], events: [], prs: [], prComments: [], updates: [], ready: [], out: [], confirms: [] };
   Object.assign(pm, {
     ensureCredentials: missing.pm || (async () => {}), supportsUpsert: () => true,
     setState: async (_c, p) => { log.states.push([p.storyId, p.state]); return {}; },
@@ -240,6 +268,9 @@ async function runBuild(root, agentResult, args = 'S-1', missing = {}) {
   Object.assign(prHost, {
     createPullRequest: async (p) => { log.prs.push(p); return { number: 12, url: 'https://host/pr/12', existing: false }; },
     commentOnPullRequest: async (p) => { log.prComments.push(p.text); return { commented: true }; },
+    updatePullRequest: async (p) => { log.updates.push(p); return { updated: true }; },
+    markReady: async (p) => { log.ready.push(p.number); return { ready: true, changed: true }; },
+    ...missing.host,
   });
   try {
     write(root, 'src/login.js', 'module.exports = 1;\n');
@@ -326,6 +357,35 @@ test('build → no server, no token, no webhook, no board number: the work is ke
   assert.deepEqual([log.prs, log.states, log.events], [[], [], []]);
   assert.equal(git(root, 'log', '-1', '--format=%s', 'main'), 'init');
   assert.match(git(root, 'log', '--format=%s', 'main..feature/S-1'), /feat\(S-1\): Login/);
+});
+
+const DRAFT = { createPullRequest: async () => ({ number: 5, url: 'https://host/pr/5', existing: true }) };
+
+test('build → the draft a save opened: the report goes into its own block and the proof marks it ready', async () => {
+  const { root } = project();
+  const log = await runBuild(root, agentOutput(), 'S-1', { host: DRAFT });
+  assert.deepEqual(log.updates.map(u => [u.number, u.section]), [[5, 'REPORT']]);
+  assert.match(log.updates[0].text, /100% passed[\s\S]*/);
+  assert.match(log.updates[0].text, /checked at `\w+`/);
+  assert.deepEqual(log.ready, [5]);
+  assert.deepEqual(log.states, [[7, 'Ready for QA'], [8, 'Done'], [9, 'Done']]);
+  assert.equal(git(root, 'log', '-2', '--format=%(trailers:key=Evyasys-Story,valueonly)').replace(/\s+/g, ' '), 'S-1 S-1');
+});
+
+test('build → a draft stays a draft without proof, with review blockers, when the project wants drafts, and when the host refuses', async () => {
+  const unproven = await runBuild(project().root, agentOutput({}, null), 'S-1', { host: DRAFT });
+  assert.deepEqual([unproven.updates, unproven.ready, unproven.states], [[], [], []]);
+
+  const blocked = await runBuild(project().root, agentOutput({}, { summary: 'x', blockers: ['wrong'], quality: [], questions: [] }), 'S-1', { host: DRAFT });
+  assert.deepEqual([blocked.updates.length, blocked.ready, blocked.states], [1, [], []]);
+
+  const { root } = project();
+  fs.appendFileSync(path.join(root, '.evyasys/project.yaml'), '  draft: "true"\n');
+  assert.deepEqual((await runBuild(root, agentOutput(), 'S-1', { host: DRAFT })).ready, []);
+
+  const refused = await runBuild(project().root, agentOutput(), 'S-1', { host: { ...DRAFT, markReady: async () => { throw new Error('host says no'); } } });
+  assert.deepEqual(refused.states, [], 'the story does not move ahead of its pull request');
+  assert.match(refused.out.join('\n'), /prReady: host says no/);
 });
 
 test('build → not ready: no commit, no push, no PR, no board change — the user is told exactly what to fix', async () => {

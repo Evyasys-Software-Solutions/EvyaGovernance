@@ -24,6 +24,7 @@ const notify       = require('./notify-adapter');
 const traceability = require('./traceability');
 const gitOps       = require('./git-ops');
 const gitTask      = require('./git-task');
+const messages     = require('./git-messages');
 const naming       = require('./git-naming');
 const { findStoryDir } = require('./board-paths');
 const buildPr      = require('./build-pr');
@@ -125,7 +126,8 @@ function commitStory({ cfg, map, story, files, r, extraPaths = [] }) {
     }
 
     const type    = naming.typeOfBranch(cfg.git, branch.branch);
-    const message = story.commitMessage || naming.commitSubject({ style: cfg.git.commitStyle, type, storyId: story.storyId, boardId: map.lookup(story.storyId), title: story.title || 'build' });
+    const subject = story.commitMessage || naming.commitSubject({ style: cfg.git.commitStyle, type, storyId: story.storyId, boardId: map.lookup(story.storyId), title: story.title || 'build' });
+    const message = messages.withTrailer(subject, messages.TRAILERS.story, [story.storyId]);
     const paths   = [...files.map(f => f.path), ...gitOps.dropIgnored(cfg.repoRoot, extraPaths), ...storyRecords(cfg.repoRoot, story.storyId)];
     const commit  = gitOps.commitSourceChanges(cfg.repoRoot, [...new Set(paths)], message);
     if (commit.sha)   r.commitSha  = commit.sha;
@@ -142,7 +144,8 @@ function commitRecords({ cfg, results }) {
   if (cfg.dryRun || !last || !last.commitSha || gitOps.currentBranch(cfg.repoRoot) !== last.featureBranch) return null;
   const paths = committable(cfg.repoRoot, p => AFTER_RECORDS.includes(p));
   if (paths.length === 0) return null;
-  const message = cfg.git.commitStyle === 'ticket' ? `[${last.pmId || last.storyId}] Update delivery records` : `chore(${last.storyId}): update delivery records`;
+  const subject = cfg.git.commitStyle === 'ticket' ? `[${last.pmId || last.storyId}] Update delivery records` : `chore(${last.storyId}): update delivery records`;
+  const message = messages.withTrailer(subject, messages.TRAILERS.story, [last.storyId]);
   const commit  = gitOps.commitSourceChanges(cfg.repoRoot, paths, message);
   if (commit.error) return `The delivery records could not be committed: ${commit.error}`;
   if (!last.pushed) return null;

@@ -7,6 +7,7 @@
  * Issue states are tracked via labels:
  *   "In Progress"  → label "in-progress"
  *   "Ready for QA" → label "ready-for-qa"
+ *   "In Review"    → label "in-review"
  *   "In QA"        → label "in-qa"
  *   "Done"         → issue closed
  *
@@ -57,6 +58,7 @@ async function ghFetch(cfg, url, { method = 'GET', body } = {}) {
 const STATE_LABELS = {
   'In Progress':  'in-progress',
   'Ready for QA': 'ready-for-qa',
+  'In Review':    'in-review',
   'In QA':        'in-qa',
 };
 
@@ -68,6 +70,9 @@ async function ensureLabel(cfg, name, color = 'ededed') {
     await ghFetch(cfg, '/labels', { method: 'POST', body: { name, color } });
   }
 }
+
+/** People and every later call know an issue by its number; GitHub's `id` is an internal one that addresses nothing. */
+const byNumber = issue => (issue && issue.number ? { ...issue, id: issue.number } : issue);
 
 function parseStoryMarkdown(file) {
   const md = fs.readFileSync(file, 'utf8');
@@ -99,14 +104,14 @@ async function findEpic({ epicId }) {
 async function createEpic({ epicId, title }) {
   const cfg = await loadConfig();
   await ensureLabel(cfg, 'epic', '3E4B9E');
-  return ghFetch(cfg, '/issues', {
+  return byNumber(await ghFetch(cfg, '/issues', {
     method: 'POST',
     body: {
       title: title || epicId,
       body:  `**Epic ID:** ${epicId}`,
       labels: ['epic'],
     },
-  });
+  }));
 }
 
 async function createStory({ storyId, file, epicId }) {
@@ -135,7 +140,7 @@ async function createStory({ storyId, file, epicId }) {
       body: { body: `Part of Epic #${epicNum}` },
     }).catch(() => {});
   }
-  return issue;
+  return byNumber(issue);
 }
 
 async function addToProject(cfg, nodeId) {
@@ -195,7 +200,7 @@ async function createSubtasks({ storyId, file, storyAdoId: parentNumber }) {
         labels: ['task'],
       },
     });
-    results.push(created);
+    results.push(byNumber(created));
   }
   return results;
 }
@@ -253,6 +258,22 @@ async function setState({ storyId, state }) {
   return ghFetch(cfg, `/issues/${issueNum}`, { method: 'PATCH', body: { labels: newLabels } });
 }
 
+async function addComment({ cfg: given, adoId, text }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  return ghFetch(cfg, `/issues/${adoId}/comments`, { method: 'POST', body: { body: text } });
+}
+
+/** `assignee` is a GitHub login. GitHub ignores one without access to the repository instead of refusing, so the answer is checked. */
+async function setAssignee({ cfg: given, adoId, assignee }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  const login = String(assignee).replace(/^@/, '');
+  const issue = await ghFetch(cfg, `/issues/${adoId}/assignees`, { method: 'POST', body: { assignees: [login] } });
+  if (!(issue.assignees || []).some(a => a.login.toLowerCase() === login.toLowerCase())) throw new Error(`GitHub did not accept "${login}" as assignee (no access to the repository?).`);
+  return { assigned: true };
+}
+
 // CLI
 function parseArgs(argv) {
   const out = { _: [] };
@@ -277,4 +298,4 @@ if (require.main === module) {
   map[sub]().then(r => console.log(JSON.stringify(r, null, 2))).catch(e => { console.error(e); process.exit(1); });
 }
 
-module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, createBug };
+module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, createBug, addComment, setAssignee };

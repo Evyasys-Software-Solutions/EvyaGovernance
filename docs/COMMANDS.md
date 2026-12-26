@@ -151,6 +151,19 @@ Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section),
 - "Get the latest" updates your folder only when nothing can get mixed up. "Which branch am I on?" just answers.
 - People in design, planning or QA (your role in Setup) see the same in plain words, without Git terms.
 
+**Saving work.** Say "save my work" whenever you like. One question covers everything it does:
+
+> Save your work? 3 files on a new branch `feature-cp-5679` (from `develop`): …
+> Then I push it to `origin` and open a draft pull request into `develop`, or update the description of the one that is open.
+> Azure DevOps #5679 is linked to this work and becomes "In Progress".
+
+- The commit message follows your project's style and names the story (`Evyasys-Story: EVYA-1042`). The draft describes why, what it must do, what is saved so far and which files; later saves refresh only Evyasys's own part of it, never your text.
+- A draft becomes ready for review only when Build has proven the work (below).
+- Plan, Design (once ready) and Qa offer to save their results on a branch of their own (`…-plan-ep-004`, `…-design-vendor-list`, `…-5679-qa`). Merging those never moves a story.
+- Files that look like keys and your `inputs/` folders are left out; a real-looking password in a new line stops the save.
+- No server, no sign-in, another host, or the board does not answer: your work is still saved on your computer, one line says what is missing, and the next "save" finishes it. Pull requests can be opened on GitHub and Azure Repos.
+- Board links: Azure DevOps (branch and pull request on the item, `AB#` from GitHub), Jira (a comment with the link), GitHub Issues (`Refs #`).
+
 **Your project's own rules.** Setup detects and shows them once; `/evyasys:Setup` changes or clears any of them later. They are `git:` settings in `.evyasys/project.yaml` — see [Getting started](GETTING_STARTED.md#set-up-a-project).
 
 Three layers protect the shared branches:
@@ -174,7 +187,7 @@ A story becomes a pull request only when **all** of this holds — computed from
 - the suite did not shrink and the pass rate did not fall against the last delivery
 - the report is complete: deployment / environment notes, ≥ 1 regression area, risks, every skipped item with a reason, nothing "not done" unless you accepted it
 
-Then Build commits on the story's branch, pushes **that branch only**, opens the PR with the full report, and — in the same run — an **independent reviewer** checks the diff against your rules (blocking issues, quality findings, questions, each with `file:line`). The findings are posted on the PR and, together with the report (percentage and details, what to take care of in each environment, regression, risks, skipped, not done), on the story as a comment. The story moves to *Ready for QA* and its tasks to *Done*, and the team is notified twice: PR raised, then review result. If the reviewer finds blocking issues the PR is still raised (so they have a home) but the story and tasks stay where they are until you fix them. If anything in the report is missing, or the reviewer pass did not run: **no PR, no board change** — you are told exactly what to fix. The reviewer can only comment — it cannot approve or merge. `--no-pr` skips all of this for one run.
+Then Build commits on the story's branch, pushes **that branch only**, opens the PR with the full report (or adds it to the draft your saves opened and marks it ready, unless the reviewer found blocking issues), and — in the same run — an **independent reviewer** checks the diff against your rules (blocking issues, quality findings, questions, each with `file:line`). The findings are posted on the PR and, together with the report (percentage and details, what to take care of in each environment, regression, risks, skipped, not done), on the story as a comment. The story moves to *Ready for QA* and its tasks to *Done*, and the team is notified twice: PR raised, then review result. If the reviewer finds blocking issues the PR is still raised (so they have a home) but the story and tasks stay where they are until you fix them. If anything in the report is missing, or the reviewer pass did not run: **no PR, no board change** — you are told exactly what to fix. The reviewer can only comment — it cannot approve or merge. `--no-pr` skips all of this for one run.
 
 **Git not set up?** Then every pull-request step is ignored — no delivery report is asked for, no reviewer pass runs, nothing is pushed, and the work stays in your folder.
 

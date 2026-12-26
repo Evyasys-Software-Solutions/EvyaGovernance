@@ -10,6 +10,8 @@
  *  5. Verify no ID was taken on the PM board meanwhile (read, inside runIntegration, fails closed),
  *     then publish top-down (Epic → Stories → Tasks → dependency links), idempotent and hash-guarded
  *  6. Back-write PM IDs into the local files, refresh CONTEXT.md, announce only what changed
+ *  7. Save the plan on a branch of its own when the project uses Git: asked right after gate 5 (before anything is published, so a re-run with
+ *     the answers repeats nothing), done last so the board numbers are in it
  *
  * Planning gates 1–4 (epic decision, story plan, story drafts, task drafts) happen in the
  * conversation; this hook is the publish gate. If it is declined, the local files stay.
@@ -28,6 +30,41 @@ const { syncPlan }       = require('../../scripts/lib/plan-sync');
 const { previewSync }    = require('../../scripts/lib/plan-payloads');
 const { collectPlan, checkPlan, savePlan, verifyRemoteIds, announce } = require('../../scripts/lib/plan-pipeline');
 const { recordScenarios } = require('../../scripts/lib/plan-scenarios');
+const { offerSave, runSave } = require('../../scripts/lib/save-step');
+
+/** Phases 5 and 6. Returns early whenever a step cannot go on; the local plan stays in every case. */
+async function publishPlan({ ctx, cfg, map, manifest, plan, known, preview, pmLabel, hasNotify }) {
+  // 5. PM integration — verify IDs, then publish
+  if (!(await available(ctx, `Publishing to ${pmLabel}`, () => pm.ensureCredentials(cfg)))) {
+    ctx.send('The plan is saved locally; run /evyasys:Plan with the same IDs to publish it later.');
+    return;
+  }
+  const ids = await verifyRemoteIds({ cfg, manifest, known });
+  if (!ids.ok) { ctx.send(ids.message); return; }
+
+  const run = await runIntegration({
+    name: `${cfg.pmTool}:publish-plan`, cfg, args: { epics: preview.epics, stories: preview.stories, tasks: preview.tasks },
+    live: () => syncPlan({ cfg, plan, map }),
+  });
+  if (run.dryRun) { ctx.send('Dry run — no PM or notification calls were made.'); return; }
+  if (run.error)  { ctx.send(`Publish failed: ${run.error}. Local files are intact; re-run to retry — completed items will not be duplicated.`); return; }
+
+  // 6. Back-write, refresh, announce
+  const { items, ids: pmIds, warnings } = run.result;
+  planStore.backWrite(plan, pmIds, pmLabel);
+  boardSnapshot.invalidate(cfg);
+  contextDoc.regenerate(cfg.repoRoot);
+  if (warnings.length > 0) ctx.send(`Sync warnings:\n${warnings.map(w => `  ⚠ ${w}`).join('\n')}`);
+
+  const payloads = report.notificationPayloads({ plan, items, ids: pmIds, pmLabel });
+  if (hasNotify && (payloads.epics.length > 0 || payloads.stories.length > 0)) {
+    const canNotify = await available(ctx, `The ${notify.toolLabel(cfg)} message`, () => notify.ensureCredentials(cfg));
+    const failures  = canNotify ? await announce({ cfg, payloads }) : [];
+    if (failures.length > 0) ctx.send(`⚠ Notification failed: ${failures.map(f => `${f.name} (${f.error})`).join('; ')}`);
+  }
+
+  ctx.send(report.renderSummary({ plan, items, ids: pmIds, pmLabel }));
+}
 
 module.exports = async function (ctx) {
   // 1. Load config + parse
@@ -58,8 +95,11 @@ module.exports = async function (ctx) {
   const scenarios = await recordScenarios({ cfg, blocks: collected.blocks, stories: saved.plan.stories });
   for (const r of scenarios.recorded.filter(x => x.added + x.changed > 0)) ctx.send(`🧪 Scenarios — ${r.module}: ${r.added} added, ${r.changed} updated in the module workbook.`);
   for (const note of scenarios.notes) ctx.send(`⚠ ${note}`);
+  const { epics, stories } = saved.plan;
+  const saveRequest = { kind: 'plan', ids: [...epics.map(e => e.epicId), ...stories.map(s => s.storyId)], title: (epics[0] || stories[0] || {}).title };
   if (cfg.pmTool === 'local') {
     ctx.send(`Plan saved locally: ${lint.stats.epics} epic(s), ${lint.stats.stories} stories, ${lint.stats.tasks} tasks (${lint.stats.hours}h). PM tool is "local" — nothing to publish.`);
+    await runSave(ctx, cfg, await offerSave(ctx, cfg, saveRequest));
     return;
   }
 
@@ -67,39 +107,11 @@ module.exports = async function (ctx) {
   const hasNotify = cfg.notificationTool !== 'none';
   const preview   = previewSync({ cfg, plan: saved.plan, map });
   const prompt    = report.renderPublishPrompt({ preview, lint, pmLabel, hasNotify, notifyLabel: notify.toolLabel(cfg) });
-  if (!(await ctx.confirm(prompt))) {
-    ctx.send('Publish cancelled. The plan is saved locally; re-run /evyasys:Plan with the same IDs to publish later.');
-    return;
-  }
+  const publish = await ctx.confirm(prompt);
+  const keep    = await offerSave(ctx, cfg, saveRequest);
+  if (publish) await publishPlan({ ctx, cfg, map, manifest: collected.manifest, plan: saved.plan, known, preview, pmLabel, hasNotify });
+  else ctx.send('Publish cancelled. The plan is saved locally; re-run /evyasys:Plan with the same IDs to publish later.');
 
-  // 5. PM integration — verify IDs, then publish
-  if (!(await available(ctx, `Publishing to ${pmLabel}`, () => pm.ensureCredentials(cfg)))) {
-    ctx.send('The plan is saved locally; run /evyasys:Plan with the same IDs to publish it later.');
-    return;
-  }
-  const ids = await verifyRemoteIds({ cfg, manifest: collected.manifest, known });
-  if (!ids.ok) { ctx.send(ids.message); return; }
-
-  const run = await runIntegration({
-    name: `${cfg.pmTool}:publish-plan`, cfg, args: { epics: preview.epics, stories: preview.stories, tasks: preview.tasks },
-    live: () => syncPlan({ cfg, plan: saved.plan, map }),
-  });
-  if (run.dryRun) { ctx.send('Dry run — no PM or notification calls were made.'); return; }
-  if (run.error)  { ctx.send(`Publish failed: ${run.error}. Local files are intact; re-run to retry — completed items will not be duplicated.`); return; }
-
-  // 6. Back-write, refresh, announce
-  const { items, ids: pmIds, warnings } = run.result;
-  planStore.backWrite(saved.plan, pmIds, pmLabel);
-  boardSnapshot.invalidate(cfg);
-  contextDoc.regenerate(cfg.repoRoot);
-  if (warnings.length > 0) ctx.send(`Sync warnings:\n${warnings.map(w => `  ⚠ ${w}`).join('\n')}`);
-
-  const payloads = report.notificationPayloads({ plan: saved.plan, items, ids: pmIds, pmLabel });
-  if (hasNotify && (payloads.epics.length > 0 || payloads.stories.length > 0)) {
-    const canNotify = await available(ctx, `The ${notify.toolLabel(cfg)} message`, () => notify.ensureCredentials(cfg));
-    const failures  = canNotify ? await announce({ cfg, payloads }) : [];
-    if (failures.length > 0) ctx.send(`⚠ Notification failed: ${failures.map(f => `${f.name} (${f.error})`).join('; ')}`);
-  }
-
-  ctx.send(report.renderSummary({ plan: saved.plan, items, ids: pmIds, pmLabel }));
+  // 7. Save to Git
+  await runSave(ctx, cfg, keep);
 };

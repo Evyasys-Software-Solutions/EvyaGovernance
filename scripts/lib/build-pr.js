@@ -3,7 +3,8 @@
  *
  *   assess(cfg, entry)   → the readiness of one story (pr-report.evaluateReadiness against the last delivered baseline, plus the
  *                          reviewer pass the agent ran — required when git.review is on)
- *   raise({ … })         → for a READY story: commit on the feature branch → push that branch → open the pull request → post the
+ *   raise({ … })         → for a READY story: commit on the feature branch → push that branch → open the pull request, or put the report into
+ *                          the draft a save opened and mark it ready (it stays a draft while the review has blockers) → post the
  *                          review on the PR → put the full report and the review on the story as a comment → move the story and its
  *                          tasks (unless the review found blockers) → notify (pr-raised, then pr-reviewed).
  *                          For a story that is NOT ready: raise nothing, change nothing on the board, notify what to fix.
@@ -22,6 +23,8 @@ const fs   = require('fs');
 const path = require('path');
 const { runIntegration } = require('./dryrun');
 const gitOps  = require('./git-ops');
+const messages = require('./git-messages');
+const publish  = require('./git-publish');
 const gitTask = require('./git-task');
 const pm      = require('./pm-adapter');
 const notify  = require('./notify-adapter');
@@ -138,6 +141,23 @@ async function moveStoryAndTasks({ cfg, map, story, labels, r, setState }) {
   if (moved > 0) r.tasksMoved = moved;
 }
 
+/** The report goes into its own marked block, so neither a person's text nor what earlier saves wrote is touched. */
+async function openWithReport({ cfg, story, branch, base, report, keepDraft, r }) {
+  const reference = messages.referenceLine({ cfg, host: publish.hostOf(cfg).host, boardId: r.pmId });
+  const opened    = await publish.openPullRequest({
+    cfg, branch, base, title: `${story.storyId}: ${story.title || 'delivery'}`, draft: cfg.git.draft, workItemId: publish.workItemFor(cfg, r.pmId),
+    body: [...(reference ? [messages.block('WORK', `Board: ${reference}`)] : []), messages.block('REPORT', report)].join('\n\n'),
+  });
+  if (opened.error || opened.dryRun || !opened.pr.existing) return opened;
+  const { number } = opened.pr;
+  const described  = await publish.describePullRequest({ cfg, number, section: 'REPORT', text: report });
+  if (described.error) { r.errors.prUpdate = described.error; return opened; }
+  if (cfg.git.draft || keepDraft) return opened;
+  const ready = await publish.markReady({ cfg, number });
+  if (ready.error) r.errors.prReady = ready.error;
+  return opened;
+}
+
 async function raise({ cfg, map, entry, files, labels, r, commit, setState }) {
   const { story, result: verdict, readiness, review } = entry;
   const branch = story.featureBranch;
@@ -156,34 +176,31 @@ async function raise({ cfg, map, entry, files, labels, r, commit, setState }) {
   if (!cfg.dryRun) {
     commit();
     if (r.errors.branch || r.errors.commit) { r.pr = { status: 'failed' }; return; }
-    const pushed = await runIntegration({
-      name: `git:push ${cfg.git.remote} ${branch}`, cfg, args: { branch },
-      live: async () => { const res = gitOps.pushBranch(cfg.repoRoot, { remote: cfg.git.remote, branch }); if (!res.pushed) throw new Error(res.error); return res; },
-    });
-    if (pushed.error) { r.pr = { status: 'failed' }; r.errors.push = pushed.error; return; }
+    const pushed = await publish.push({ cfg, branch });
+    if (!pushed.ok) { r.pr = { status: 'failed' }; r.errors.push = pushed.error; return; }
     r.pushed = true;
   }
 
   const remoteUrl = gitOps.remoteUrl(cfg.repoRoot, cfg.git.remote);
   const body = prReport.renderPullRequestBody({
-    story, readiness, verdict, files, branch, base,
+    story, readiness, verdict, files, branch, base, commit: r.commitSha || gitOps.gitSafe(cfg.repoRoot, ['rev-parse', '--short', 'HEAD']).out,
     checks: Object.values(verdict.evidence.checks || {}).map(c => ({ name: c.name, status: c.status })),
   });
-  const made = await runIntegration({
-    name: `pull-request:create ${branch} → ${base}`, cfg, args: { branch, base, title: `${story.storyId}: ${story.title || 'delivery'}` },
-    live: () => require('../integrations/pr_host').createPullRequest({
-      cfg, remoteUrl, branch, base, title: `${story.storyId}: ${story.title || 'delivery'}`, body, draft: cfg.git.draft,
-    }),
-  });
+  const changesRequested = !!review && review.blockers.length > 0;
+  const made = await openWithReport({ cfg, story, branch, base, report: body, keepDraft: changesRequested, r });
   if (made.error) { r.pr = { status: 'failed' }; r.errors.pr = made.error; return; }
-  const pr = made.dryRun ? { number: 0, url: null } : made.result;
+  const pr = made.dryRun ? { number: 0, url: null } : made.pr;
   r.pr = { status: 'raised', number: pr.number, url: pr.url, existing: !!pr.existing, branch, base };
 
+  if (labels.pmReady !== false) {
+    const linked = await publish.linkWork({ cfg, boardId: r.pmId, branch, pr });
+    if (linked.notes.length > 0) r.linkNote = linked.notes.join('; ');
+  }
   await reviewOnPullRequest({ cfg, story, review, pr, remoteUrl, r });
   await commentOnStory({ cfg, story, text: prReport.renderStoryComment({ story, readiness, verdict, pr, review }), labels, r });
-  const changesRequested = !!review && review.blockers.length > 0;
   if (review) r.review = { decision: review.decision, blockers: review.blockers.length, quality: review.quality.length, questions: review.questions.length };
-  if (changesRequested) r.pmNote = `the reviewer found ${review.blockers.length} blocking issue(s) — the story stays where it is until they are fixed`;
+  if (r.errors.prUpdate || r.errors.prReady) r.pmNote = 'the pull request is not ready yet, so the story stays where it is — run /evyasys:Build again';
+  else if (changesRequested) r.pmNote = `the reviewer found ${review.blockers.length} blocking issue(s) — the story stays where it is until they are fixed`;
   else await moveStoryAndTasks({ cfg, map, story, labels, r, setState });
   await notifyRaised({ cfg, story, verdict, readiness, files, pr, branch, base, labels, r });
   await notifyReviewed({ cfg, story, review, pr, labels, r });

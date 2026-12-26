@@ -96,6 +96,13 @@ function fetchRemote(repoRoot, remote) {
   return res.ok ? { ok: true } : { ok: false, error: res.error };
 }
 
+/** The last lines say why; Git's "hint:" lines are advice to pull or force, which would push the reason itself out of view. */
+function reasonOf(stderr) {
+  const said = stderr.trim().split(/\r?\n/);
+  const why  = said.filter(l => !/^(?:remote: )?hint:/.test(l));
+  return (why.length > 0 ? why : said).slice(-3).join(' ');
+}
+
 /** One git command that talks to the server: never waits for a typed password, never hangs. */
 function network(repoRoot, args) {
   try {
@@ -105,7 +112,7 @@ function network(repoRoot, args) {
     });
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: String(err.stderr || err.message).trim().split(/\r?\n/).slice(-3).join(' ') };
+    return { ok: false, error: reasonOf(String(err.stderr || err.message)) };
   }
 }
 
@@ -173,6 +180,26 @@ function protectedReason(repoRoot, branch) {
     : null;
 }
 
+/**
+ * The commit the work on this branch is compared with: where it left the branch it goes back into, once a task start or a save recorded that one.
+ * Work that is saved half-way is still this story's work; compared with HEAD it would count as code that was always there. Otherwise "HEAD".
+ */
+function workBase(repoRoot) {
+  const branch   = currentBranch(repoRoot);
+  const setting  = key => gitSafe(repoRoot, ['config', '--local', '--get', `branch.${branch}.${key}`]).out;
+  const recorded = branch && setting('evyasysbase');
+  const base     = recorded ? resolveBase(repoRoot, recorded, setting('remote') || undefined) : null;
+  const res      = base ? gitSafe(repoRoot, ['merge-base', 'HEAD', base.ref]) : { ok: false };
+  return res.ok && res.out ? res.out : 'HEAD';
+}
+
+/** Every path this work changed, saved or not; relative to repoRoot. */
+function workFiles(repoRoot) {
+  const base  = workBase(repoRoot);
+  const saved = base === 'HEAD' ? { out: '' } : gitSafe(repoRoot, ['diff', '--name-only', '-z', '--relative', base, 'HEAD']);
+  return [...new Set([...dirtyFiles(repoRoot), ...String(saved.out || '').split('\0').filter(Boolean)])];
+}
+
 /** URL of the named remote, or null. */
 function remoteUrl(repoRoot, remote) {
   const res = gitSafe(repoRoot, ['remote', 'get-url', remote]);
@@ -228,5 +255,5 @@ function commitSourceChanges(repoRoot, filePaths, commitMessage) {
 module.exports = {
   gitSafe, dropIgnored, localRef, remoteRef, refExists, hasCommits, statusEntries, fetchRemote, resolveBase,
   isRepo, dirtyFiles, detectDefaultBranch, validateStagingPath, validateBranchName,
-  ensureFeatureBranch, commitSourceChanges, currentBranch, protectedReason, remoteUrl, pushBranch,
+  ensureFeatureBranch, commitSourceChanges, currentBranch, protectedReason, workBase, workFiles, remoteUrl, pushBranch,
 };

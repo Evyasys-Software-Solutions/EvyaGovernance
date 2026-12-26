@@ -1,10 +1,12 @@
 /**
- * Post-agent hook for evyasys-git — start a task on its own branch, get the latest version, say where things stand.
+ * Post-agent hook for evyasys-git — start a task on its own branch, save the work, get the latest version, say where things stand.
  *
- * The agent emits one block; everything about HOW lives in scripts/lib/git-task.js, every sentence in git-task-report.js:
+ * The agent emits one block; everything about HOW lives in scripts/lib/git-task.js and git-save.js, every sentence in their *-report.js:
  *   <!-- EVYAGIT { "action": "start", "storyId": "EVYA-1042", "type": "", "base": "", "changes": "save|carry" } -->
+ *   <!-- EVYAGIT { "action": "save", "kind": "story", "storyId": "EVYA-1042", "message": "add the login form", "details": ["…"] } -->
  *
- * Asks before anything changes (§4). It touches no PM tool, sends no notification and never pushes. A project without Git answers
+ * Asks before anything changes (§4). Only `save` reaches outside this computer — one question covers the commit, the push of that one branch, its
+ * draft pull request and the link on the board — and it sends no notification. A project without Git answers
  * quietly and finishes normally, so no command is ever held up by it. When a choice is missing, or Git refuses, nothing has changed and the
  * run ends as "rejected" (exit 4) with what to ask the person.
  */
@@ -13,6 +15,7 @@ const { reject }     = require('../../scripts/lib/hook-ctx');
 const adoMap         = require('../../scripts/lib/ado-map');
 const gitTask        = require('../../scripts/lib/git-task');
 const report         = require('../../scripts/lib/git-task-report');
+const { offerSave, runSave } = require('../../scripts/lib/save-step');
 
 const BLOCK_RE = /<!--\s*EVYAGIT\s*([\s\S]*?)-->/i;
 
@@ -55,12 +58,16 @@ async function latest(ctx, cfg) {
   if (result.ok) ctx.send('✅ You now have the latest version.'); else reject(ctx, result.error);
 }
 
+async function save(ctx, cfg, request) {
+  await runSave(ctx, cfg, await offerSave(ctx, cfg, request, { strict: true }), { strict: true });
+}
+
 async function status(ctx, cfg) {
   const info = gitTask.describe(cfg);
   ctx.send(info.status === 'off' ? info.message || 'This project does not use Git.' : report.described(info));
 }
 
-const ACTIONS = { start: startTask, latest, status };
+const ACTIONS = { start: startTask, save, latest, status };
 
 module.exports = async function (ctx) {
   const cfg     = await loadConfig({ ctx });

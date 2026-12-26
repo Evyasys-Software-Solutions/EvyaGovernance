@@ -1,6 +1,6 @@
-# Git flow — starting work and getting the latest version
+# Git flow — starting work, saving it and getting the latest version
 
-Used by `/evyasys:Build` (before any code), and by the router when someone says "start …", "get the latest" or "which version am I on". You never run a state-changing git command yourself: the `evyasys-git` hook does it, after the person's yes.
+Used by `/evyasys:Build` (before any code), and by the router when someone says "start …", "save my work", "get the latest" or "which version am I on". You never run a state-changing git command yourself: the `evyasys-git` hook does it, after the person's yes.
 
 **Git is optional.** If Setup recorded that the project does not use Git, or the folder is no repository, the hook says so in at most one line (or nothing) and finishes normally. Carry on in the folder and do not mention Git again.
 
@@ -15,6 +15,7 @@ Write one block to `.evyasys/.cache/hook/git.md` and run the hook as in `run-the
 | `action` | What it does |
 |---|---|
 | `start` | Gives the story its own branch, from the latest server version, or continues the one it has |
+| `save` | Commits the work on its own branch, pushes that branch and opens a **draft** pull request, or updates the one that is open |
 | `latest` | Brings this folder up to the newest version, only when nothing can get mixed up |
 | `status` | Says where things stand; changes nothing |
 
@@ -29,6 +30,31 @@ Optional fields for `start` — leave out what the person did not say:
 | `withoutPlan` | They chose to start without a plan that exists only on this branch |
 | `identity` | `{ "name": "…", "email": "…" }` when Git has none; it is set for this project only |
 
+Fields for `save`:
+
+```
+<!-- EVYAGIT { "action": "save", "kind": "story", "storyId": "EVYA-1042", "message": "add the login form", "details": ["checks the password rules"] } -->
+```
+
+| Field | When |
+|---|---|
+| `kind` | `story` (default: everything that is open), `plan`, `design` or `qa` (only the files of that kind; no story ever moves) |
+| `storyId` | The story or ticket; leave it out when the folder is already on its branch |
+| `ids` · `title` | For `plan`, `design` and `qa`: the epic, design or story IDs and a short name |
+| `message` | What this save adds, in a few words ("add the login form"), taken from the real change. The hook puts it into the project's own commit style |
+| `details` | Up to 12 short points for the message, only for a larger change |
+| `identity`, `type`, `base`, `withoutPlan` | As for `start` |
+
+## What a save does
+
+- **One question covers all of it**: which files, where they go, the push, the pull request and the board. Ask it as it is printed.
+- Work found on a protected branch moves to a branch of its own first; on any other branch it is saved where it is.
+- **The first save of a story** opens the draft pull request with a description (why, what it must do, saved changes, files), links it to the board item and sets the item to `git.state_after_first_commit` (default *In Progress*). Later saves refresh the description, only between Evyasys's own markers.
+- **It is never "ready" by itself.** Only `/evyasys:Build`, with its full proof, marks the pull request ready and moves the story on. Do not promise otherwise, and never mark one ready by hand.
+- Plan, Design and Qa ask about saving by themselves when they finish; do not run `save` right after them.
+- Files that look like keys and people's `inputs/` folders are left out and named. A real-looking password in a new line stops the save: help the person take it out.
+- When the server, the sign-in, the pull request or the board fails, the work stays saved on this computer; the hook says what is missing, and the next `save` finishes it.
+
 ## Read the result
 
 - **Exit 0** — done, or nothing to do. Go on.
@@ -38,7 +64,7 @@ Optional fields for `start` — leave out what the person did not say:
 
 ## How to talk about it
 
-The hook words its questions for the person's role (Setup). Follow it: with people in design, planning or QA say "your copy of the project", "save", "the latest version" — not branch, commit or fetch. Developers get the names.
+The hook words its questions for the person's role (Setup). Follow it: with people in design, planning or QA say "your copy of the project", "save", "request for review", "the latest version" — not branch, commit, push or fetch. Developers get the names.
 
 Names, bases and branch types come from the project's own settings (`git:` in `.evyasys/project.yaml`); `/evyasys:Setup` changes any of them. An unusual branch name is only ever questioned, never refused.
 

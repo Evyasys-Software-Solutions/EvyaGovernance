@@ -81,6 +81,6 @@ Emit, in this order, with no prose between them:
 - `decisions` has one entry per applicable baseline item (plus any extra domain items you added). `out` needs a `reason`.
 - Set `"mockupDraft": true` whenever the visual changed (the draft becomes the next `mockup-v<N>.html`); emit `CONTRACT` whenever the rules changed; always emit `CHANGELOG`.
   Alternatively emit the complete HTML as an `=== EVYA_DESIGN: MOCKUP ===` block (same name pattern, terminated with `=== END_EVYA_DESIGN: MOCKUP ===`) when the designer could not write the draft.
-- The hook validates the manifest, baseline coverage and mockup safety, saves the round, and reports whether the design is ready for Plan.
+- The hook validates the manifest, baseline coverage and mockup safety, saves the round, and reports whether the design is ready for Plan. Once it is ready and the project uses Git, it asks whether to save it for the team.
 
 After the hook: show the saved paths and the next step. When ready: `/evyasys:Plan` reads the contract (give it the design id).

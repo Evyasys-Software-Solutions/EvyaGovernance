@@ -59,6 +59,7 @@ const ANSWERS = [
   { answer: 'git_draft',                  key: 'draft',                  read: flag },
   { answer: 'git_draft_first',            key: 'draft_first',            read: flag },
   { answer: 'git_review',                 key: 'review',                 read: flag },
+  { answer: 'git_state_after_first_commit', key: 'state_after_first_commit', read: text },
   { answer: 'git_state_after_pr',         key: 'state_after_pr',         read: text },
   { answer: 'git_state_after_dev_merge',  key: 'state_after_dev_merge',  read: text },
   { answer: 'git_state_after_main_merge', key: 'state_after_main_merge', read: text },

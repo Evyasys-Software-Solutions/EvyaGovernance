@@ -5,24 +5,30 @@
  * Which host and repository come from the git remote URL (scripts/lib/git-remote.js), never from the agent.
  *
  * Safety properties:
- *   · it can only RAISE and COMMENT on pull requests — there is no merge, approve, complete or branch-ref call in this file;
+ *   · it can only raise, describe, comment on and un-draft pull requests — there is no merge, approve, complete or branch-ref call in this file;
  *   · creating is idempotent: an open PR for the same source branch is returned instead of a duplicate;
+ *   · a description is only changed between our own markers (git-messages.js); what people wrote there stays;
  *   · tokens are sent only in the Authorization header and never appear in a message, a log or a thrown error;
  *   · every call has a timeout; in dry-run nothing leaves the machine.
  *
  * API:
  *   findPullRequest({ cfg, remoteUrl, branch })                                  → { number, url, title } | null
- *   createPullRequest({ cfg, remoteUrl, branch, base, title, body, draft })      → { number, url, existing }
+ *   createPullRequest({ cfg, remoteUrl, branch, base, title, body, draft, workItemId }) → { number, url, existing }
+ *                                                                                  (workItemId: the board item Azure Repos links to it)
+ *   updatePullRequest({ cfg, remoteUrl, number, section, text })                 → { updated }   section = the marked block to write
+ *   markReady({ cfg, remoteUrl, number })                                        → { ready: true, changed }
  *   commentOnPullRequest({ cfg, remoteUrl, number, text })                       → { commented: true }
  */
 const { execFileSync } = require('child_process');
 const { parseRemote }  = require('../lib/git-remote');
+const { fit, mergeBlock } = require('../lib/git-messages');
 
 const TIMEOUT_MS     = 30_000;
 const GITHUB_API     = 'https://api.github.com';
 const AZURE_API      = 'https://dev.azure.com';
 const AZURE_VERSION  = '7.1';
 const AZURE_BODY_MAX = 4000;
+const GITHUB_BODY_MAX = 65536;
 const JSON_BODY      = 'application/json';
 
 function githubToken(cfg) {
@@ -80,7 +86,9 @@ async function findPullRequest({ cfg, remoteUrl, branch }) {
   return hit ? { number: hit.pullRequestId, url: azureWebUrl(host, hit.pullRequestId), title: hit.title } : null;
 }
 
-async function createPullRequest({ cfg, remoteUrl, branch, base, title, body, draft = false }) {
+const azurePull = (host, number) => `${azureBase(host)}/pullrequests/${number}?api-version=${AZURE_VERSION}`;
+
+async function createPullRequest({ cfg, remoteUrl, branch, base, title, body, draft = false, workItemId }) {
   if (cfg.dryRun) return { dryRun: true };
   const existing = await findPullRequest({ cfg, remoteUrl, branch });
   if (existing) return { ...existing, existing: true };
@@ -90,11 +98,43 @@ async function createPullRequest({ cfg, remoteUrl, branch, base, title, body, dr
     const made = await call(host, 'POST', `${githubPulls(host)}/pulls`, { title, head: branch, base, body, draft: !!draft });
     return { number: made.number, url: made.html_url, existing: false };
   }
-  const description = body.length > AZURE_BODY_MAX ? `${body.slice(0, AZURE_BODY_MAX - 60)}\n\n… (full report: see the story comment)` : body;
   const made = await call(host, 'POST', `${azureBase(host)}/pullrequests?api-version=${AZURE_VERSION}`, {
-    sourceRefName: `refs/heads/${branch}`, targetRefName: `refs/heads/${base}`, title, description, isDraft: !!draft,
+    sourceRefName: `refs/heads/${branch}`, targetRefName: `refs/heads/${base}`, title, description: fit(body, AZURE_BODY_MAX), isDraft: !!draft,
+    ...(workItemId ? { workItemRefs: [{ id: String(workItemId) }] } : {}),
   });
   return { number: made.pullRequestId, url: azureWebUrl(host, made.pullRequestId), existing: false };
+}
+
+async function updatePullRequest({ cfg, remoteUrl, number, section, text }) {
+  if (cfg.dryRun) return { dryRun: true };
+  const host   = resolveHost(cfg, remoteUrl);
+  const github = host.provider === 'github';
+  const url    = github ? `${githubPulls(host)}/pulls/${number}` : azurePull(host, number);
+  // Read by number: the list of pull requests carries shortened descriptions, and writing one back would cut people's text.
+  const now    = await call(host, 'GET', url);
+  const next   = mergeBlock(github ? now.body : now.description, section, text, github ? GITHUB_BODY_MAX : AZURE_BODY_MAX);
+  if (next === null) return { updated: false };
+  await call(host, 'PATCH', url, github ? { body: next } : { description: next });
+  return { updated: true };
+}
+
+async function markReady({ cfg, remoteUrl, number }) {
+  if (cfg.dryRun) return { dryRun: true };
+  const host   = resolveHost(cfg, remoteUrl);
+  const github = host.provider === 'github';
+  const url    = github ? `${githubPulls(host)}/pulls/${number}` : azurePull(host, number);
+  const now    = await call(host, 'GET', url);
+  if (!(github ? now.draft : now.isDraft)) return { ready: true, changed: false };
+  if (!github) {
+    await call(host, 'PATCH', url, { isDraft: false });
+    return { ready: true, changed: true };
+  }
+  // GitHub offers this one step through GraphQL only, which answers 200 even when it refused.
+  const res = await call(host, 'POST', `${GITHUB_API}/graphql`, {
+    query: 'mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }', variables: { id: now.node_id },
+  });
+  if (res && res.errors && res.errors.length > 0) throw new Error(`github refused: ${String(res.errors[0].message).replace(/\s+/g, ' ')}`);
+  return { ready: true, changed: true };
 }
 
 async function commentOnPullRequest({ cfg, remoteUrl, number, text }) {
@@ -110,4 +150,4 @@ async function commentOnPullRequest({ cfg, remoteUrl, number, text }) {
   return { commented: true };
 }
 
-module.exports = { findPullRequest, createPullRequest, commentOnPullRequest };
+module.exports = { findPullRequest, createPullRequest, updatePullRequest, markReady, commentOnPullRequest };

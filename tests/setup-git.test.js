@@ -51,7 +51,7 @@ test('setup: the git step saves flat git: keys, installs every guard layer and r
   assert.deepEqual(git, {
     configured: true, enabled: true, remote: 'origin', baseBranch: 'main', productionBranch: '', protectedBranches: ['staging', 'hotfix/*'],
     alias: '', branchPattern: '', typesSaved: false, branchPrefix: 'feature/', commitStyle: 'conventional',
-    prEnabled: true, draft: false, draftFirst: true, stateAfterPr: 'Ready for QA', stateAfterIntegration: 'Ready for QA', stateAfterProduction: 'Done',
+    prEnabled: true, draft: false, draftFirst: true, stateAfterFirstCommit: 'In Progress', stateAfterPr: 'Ready for QA', stateAfterIntegration: 'Ready for QA', stateAfterProduction: 'Done',
     automation: 'off', qaAssignee: '', owner: '', taskState: 'Done', reviewEnabled: true, blockedOperations: [],
   });
   assert.deepEqual(types.map(t => t.name), ['feature', 'bugfix', 'feedback', 'hotfix']);

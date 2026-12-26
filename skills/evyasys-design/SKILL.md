@@ -31,5 +31,5 @@ The reviewer returned `READY`, every applicable baseline question has a decision
 
 ## Hook
 
-`hooks.js` sequences `scripts/lib/design-pipeline.js` (collect → prepare → persist) and `design-report.js`. Local files only; no PM tool, no notifier, no confirmation gate (nothing is overwritten).
+`hooks.js` sequences `scripts/lib/design-pipeline.js` (collect → prepare → persist) and `design-report.js`. The design is written to local files only: no PM tool, no notifier, no confirmation (nothing is overwritten). A ready design in a project with Git is then offered for saving on a branch of its own, asked first.
 It is run by `hooks/run-skill-hook.js` — see `.ai/core/run-the-hook.md`.

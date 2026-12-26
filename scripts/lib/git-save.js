@@ -1,0 +1,280 @@
+/**
+ * Save work the way the project shares it: commit on the work's own branch, push that branch, open a draft pull request with the first save and
+ * keep its description up to date, and connect both to the board.
+ *
+ * Two steps, so the caller can confirm in between: `inspectSave` looks and decides (it only fetches), `save` acts on exactly that plan.
+ *
+ * What it guarantees:
+ *   · never a commit or a push on a protected branch: work found there moves to a branch of its own first (git-task.start, nothing overwritten);
+ *   · an ordinary branch is always saved in place, also for a plan, a design or test results, so nobody is moved away from what they look at;
+ *   · files that look like keys, and people's `inputs/` folders, are left out; a file with a real-looking password in a new line stops the save;
+ *   · each step after the commit may fail on its own: what is done stays done, one plain line says what is missing, the next save finishes it;
+ *   · a pull request stays a draft here — only /evyasys:Build, with its proof, marks it ready and moves the story on.
+ *
+ * API (cfg from loadConfig, map from adoMap.snapshot):
+ *   inspectSave(cfg, map, request) → plan     request = { kind?: 'story'|'plan'|'design'|'qa', storyId?, ids?, title?, message?, details?, type?, base?,
+ *                                                         withoutPlan?, identity? }     ids = epic, story or design ids for the other kinds
+ *        plan.status: off | current | stop | choose | ready     (stop and choose carry `message`; nothing has changed)
+ *   save(cfg, plan)                → { ok, error?, sha, pushed, pr?, state?, kept?, notes[] }   (async)
+ */
+const fs       = require('fs');
+const path     = require('path');
+const gitOps   = require('./git-ops');
+const gitTask  = require('./git-task');
+const naming   = require('./git-naming');
+const messages = require('./git-messages');
+const publish  = require('./git-publish');
+const pm       = require('./pm-adapter');
+const taskText = require('./git-task-report');
+const text     = require('./git-save-report');
+const { findStoryDir } = require('./board-paths');
+const { splitSections, findSection } = require('./md-sections');
+const { SECRET_PATTERNS, SOFT_SECRET, SAMPLE_FILE } = require('./docs-guard');
+
+// What belongs to each kind of work, below the project folder; a story takes everything that is open.
+const BELONGS = {
+  plan:   ['.evyasys/board/', '.evyasys/.ado-map.json', '.evyasys/knowledge/', '.evyasys/qa/workbooks/', '.evyasys/qa/scenarios/', '.evyasys/architecture/', '.evyasys/security/', '.evyasys/memory/', '.evyasys/CONTEXT.md'],
+  design: ['.evyasys/knowledge/design/', '.evyasys/memory/'],
+  qa:     ['.evyasys/qa/', '.evyasys/knowledge/qa/', '.evyasys/knowledge/index.md', '.evyasys/board/', '.evyasys/memory/', '.evyasys/CONTEXT.md', 'tests/e2e/qa/'],
+};
+const KINDS          = ['story', ...Object.keys(BELONGS)];
+const INPUTS_RE      = /(?:^|\/)\.evyasys\/(?:[^/]+\/)*inputs\//;
+const ALLOWED_RE     = /EXAMPLE|evyasys:allow-secret/;
+const STORY_ID_RE    = /^[A-Za-z0-9][\w-]*$/;
+const TASK_KEY_RE    = /-T\d+$/;
+const QA_BRANCH_RE   = /-qa(?:-\d+)?$/i;
+const BRANCH_ID_RE   = /[A-Za-z][A-Za-z0-9]*-\d+/g;
+const MAX_SCAN_BYTES = 1024 * 1024;
+const MAX_COMMITS    = 100;
+const MAX_NAME       = 40;
+const PENDING        = { first: 'first', later: 'later' };
+
+const stop   = message => ({ status: 'stop', message });
+const choose = (need, message) => ({ status: 'choose', need, message });
+const read   = (top, args) => { const res = gitOps.gitSafe(top, args); return res.ok ? res.out.trim() : ''; };
+const lines  = out => out.split(/\r?\n/).filter(Boolean);
+
+// ── Which files ───────────────────────────────────────────────────────────────
+
+/** Is there a real-looking credential in a line this change adds? What was already in the file is not this save's doing. */
+function addsCredential(top, file) {
+  if (SAMPLE_FILE.test(file)) return false;
+  const abs = path.join(top, file);
+  let body  = '';
+  try { if (fs.statSync(abs).size <= MAX_SCAN_BYTES) body = fs.readFileSync(abs, 'utf8'); } catch { return false; }
+  const real  = line => !ALLOWED_RE.test(line) && SECRET_PATTERNS.some(p => p.test(line)) && !SOFT_SECRET.some(p => p.test(line));
+  const found = body.split(/\r?\n/).filter(real);
+  if (found.length === 0) return false;
+  const before = new Set(gitOps.gitSafe(top, ['show', `HEAD:${file}`]).out?.split(/\r?\n/) || []);
+  return found.some(line => !before.has(line));
+}
+
+function pickFiles(where, kind) {
+  const project = where.recordsPrefix.slice(0, -'.evyasys/'.length);
+  const mine    = kind === 'story' ? () => true : p => p.startsWith(project) && BELONGS[kind].some(b => p.slice(project.length).startsWith(b));
+  // A trailing slash is another repository inside this one; it is not ours to save.
+  const wanted  = where.entries.filter(e => mine(e.path) && !INPUTS_RE.test(e.path) && !e.path.endsWith('/'));
+  const secrets = wanted.filter(e => gitTask.SECRET_RE.test(e.path)).map(e => e.path);
+  const entries = wanted.filter(e => !secrets.includes(e.path));
+  return { entries, secrets, others: where.entries.length - wanted.length, credentials: entries.map(e => e.path).filter(p => addsCredential(where.top, p)) };
+}
+
+// ── What it is and where it goes ──────────────────────────────────────────────
+
+/** The story whose branch this is, from the board map, else from an ID in the name that has a story folder. */
+function storyOfBranch(cfg, map, branch) {
+  if (!branch) return null;
+  const known = Object.keys(map.raw()).filter(id => !TASK_KEY_RE.test(id)).find(id => naming.belongsTo(cfg.git, branch, { storyId: id, boardId: map.lookup(id) }));
+  return known || (branch.match(BRANCH_ID_RE) || []).map(id => id.toUpperCase()).find(id => findStoryDir(cfg.repoRoot, id)) || null;
+}
+
+function describeWork(cfg, map, request, current) {
+  // On a branch of test results "save" means those results; counting them as delivered work would move the story.
+  const kind    = KINDS.includes(request.kind) ? request.kind : (QA_BRANCH_RE.test(current || '') ? 'qa' : 'story');
+  const owner   = QA_BRANCH_RE.test(current || '') ? null : storyOfBranch(cfg, map, current);
+  const asked   = [request.storyId, ...(Array.isArray(request.ids) ? request.ids : [])].map(id => String(id || '').trim()).filter(id => STORY_ID_RE.test(id));
+  const ids     = [...new Set(asked.length > 0 || kind !== 'story' ? asked : [owner].filter(Boolean))];
+  const story   = kind === 'story' || kind === 'qa' ? ids[0] : null;
+  const facts   = story ? gitTask.storyFacts(cfg, story) : {};
+  const details = Array.isArray(request.details) ? request.details : [];
+  return {
+    kind, owner, ids: kind === 'story' ? ids.slice(0, 1) : ids, boardId: story ? map.lookup(story) : null, storyFile: facts.file || null, details,
+    title: request.title || facts.title || '', message: request.message || '', type: naming.typeFor(cfg.git, request.type) || facts.type || naming.typeOfBranch(cfg.git, current),
+  };
+}
+
+/** What the pull request is about: a plan or test results saved on a story's own branch are part of that story's request. */
+function subjectOf(cfg, map, work) {
+  if (work.kind === 'story' || !work.owner) return work;
+  const facts = gitTask.storyFacts(cfg, work.owner);
+  return { kind: 'story', ids: [work.owner], boardId: map.lookup(work.owner), title: facts.title || '', storyFile: facts.file || null };
+}
+
+const slug = value => String(value || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, MAX_NAME).replace(/-+$/, '');
+
+/** The request git-task understands: a story continues its own branch, everything else begins a new piece of work. */
+function branchRequest(cfg, work, request) {
+  const common = { changes: 'carry', base: request.base, withoutPlan: request.withoutPlan, title: work.title };
+  if (work.kind === 'story') return { ...common, storyId: work.ids[0], type: request.type };
+  const name = work.kind === 'qa' && work.storyFile
+    ? `${naming.branchName(cfg.git, { type: work.type, storyId: work.ids[0], boardId: work.boardId })}-qa`
+    : naming.branchName(cfg.git, { storyId: `${work.kind}-${slug(work.ids[0] || work.title) || 'work'}` });
+  return { ...common, branch: name, fresh: true };
+}
+
+function destination(cfg, branch, base) {
+  const { host, remoteUrl } = publish.hostOf(cfg);
+  const push   = !!remoteUrl && !cfg.git.blockedOperations.includes('push');
+  const wanted = push && cfg.git.prEnabled && cfg.git.draftFirst && !!base && base !== branch;
+  return { remote: cfg.git.remote, push, pr: wanted && !!host, byHand: wanted && !host };
+}
+
+const pendingKey = branch => `branch.${branch}.evyasyspending`;
+
+/** Saved here but not completely shared: commits the server does not have, or a step that failed last time. */
+function unshared(cfg, top, branch) {
+  if (!destination(cfg, branch, '').push) return false;
+  return read(top, ['config', '--local', '--get', pendingKey(branch)]) !== '' || Number(read(top, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])) > 0;
+}
+
+/** Is this the story's first saved work? Read from the commits themselves, so it is right on every computer. */
+function isFirstSave(cfg, top, { branch, base, start, id }) {
+  if (read(top, ['config', '--local', '--get', pendingKey(branch)]) === PENDING.first) return true;
+  if (start && !start.existing) return true;
+  const from = gitOps.resolveBase(top, base, cfg.git.remote);
+  if (!from) return false;
+  const tip  = start ? (start.existing === 'here' ? gitOps.localRef(branch) : gitOps.remoteRef(cfg.git.remote, branch)) : 'HEAD';
+  return !lines(read(top, ['log', '--format=%(trailers:key=Evyasys-Story,valueonly)', `${from.ref}..${tip}`])).includes(id);
+}
+
+function inspectSave(cfg, map, request) {
+  const off = gitTask.unavailable(cfg, ['commit']);
+  if (off) return off;
+  if (!gitOps.hasCommits(cfg.repoRoot)) return { status: 'off', message: taskText.NO_COMMITS };
+  const where = gitTask.context(cfg);
+  if (where.busy) return stop(taskText.BUSY);
+
+  const inPlace = !!where.current && !where.guarded;
+  const work    = describeWork(cfg, map, request, where.current);
+  const [id]    = work.ids;
+  if (inPlace && work.kind === 'story' && work.owner && work.owner !== id) return choose('branch', text.otherStory({ branch: where.current, story: work.owner, asked: id }));
+
+  const picked = pickFiles(where, work.kind);
+  if (picked.credentials.length > 0) return choose('credentials', text.credentials(picked.credentials));
+  const server = inPlace ? gitTask.refresh(cfg, where.top) : null;
+  if (picked.entries.length === 0 && !(inPlace && unshared(cfg, where.top, where.current))) {
+    return { status: 'current', message: picked.secrets.length > 0 ? taskText.secrets(picked.secrets) : text.NOTHING_NEW };
+  }
+  if (!inPlace && work.kind === 'story' && !id) return stop(taskText.NEEDS_STORY);
+  if (picked.entries.length > 0 && !gitTask.hasIdentity(where.top) && !gitTask.isIdentity(request.identity)) return choose('identity', taskText.NEEDS_IDENTITY);
+
+  const start = inPlace ? null : gitTask.inspectStart(cfg, map, branchRequest(cfg, work, request));
+  if (start && start.status !== 'ready') return start;
+  const branch = start ? start.branch : where.current;
+  const base   = (start && start.base) || gitTask.baseOf(cfg, branch);
+  const first  = work.kind === 'story' && !!id && isFirstSave(cfg, where.top, { branch, base, start, id });
+  const theirs = inPlace ? gitTask.serverCopy(where.top, server.remote, branch) : null;
+  return {
+    status: 'ready', work, about: subjectOf(cfg, map, work), first, branch, base, start, current: where.current, files: picked.entries.map(e => e.path), secrets: picked.secrets, others: picked.others,
+    subject: messages.commitMessage(cfg.git.commitStyle, work).split('\n')[0],
+    identity: gitTask.hasIdentity(where.top) ? null : request.identity || null,
+    server: server || start.server, behind: theirs ? gitTask.distance(where.top, theirs).behind : 0,
+    board: work.kind === 'story' && work.boardId && cfg.pmTool !== 'local' ? { id: work.boardId, label: pm.toolLabel(cfg), state: cfg.git.stateAfterFirstCommit } : null,
+    ...destination(cfg, branch, base),
+  };
+}
+
+// ── Saving ────────────────────────────────────────────────────────────────────
+
+/** What the pull request can say about the work, read from the story and from Git. */
+function gather(cfg, top, { about, base }) {
+  const from  = gitOps.resolveBase(top, base, cfg.git.remote);
+  const facts = {};
+  if (about.storyFile && about.kind === 'story') {
+    const { sections } = splitSections(fs.readFileSync(about.storyFile, 'utf8'));
+    const body = key => (findSection(sections, key) || { body: '' }).body;
+    Object.assign(facts, { why: body('Objective') || body('Business Context'), acceptance: body('Acceptance Criteria') });
+  }
+  return {
+    facts,
+    commits: from ? lines(read(top, ['log', `--max-count=${MAX_COMMITS}`, '--format=%h%x09%s', `${from.ref}..HEAD`])).map(l => { const [sha, ...rest] = l.split('\t'); return { sha, subject: rest.join(' ') }; }) : [],
+    files:   from ? lines(read(top, ['diff', '--name-only', `${from.ref}...HEAD`, '--'])) : [],
+  };
+}
+
+/** Open the draft, or bring the description of the open one up to date. Returns { pr?, error? }. */
+async function requestReview(cfg, top, plan, notes) {
+  const { branch, base, about } = plan;
+  const reference = messages.referenceLine({ cfg, host: publish.hostOf(cfg).host, boardId: about.boardId });
+  const body      = messages.draftBody({ work: about, ...gather(cfg, top, plan), reference });
+  const opened    = await publish.openPullRequest({
+    cfg, branch, base, title: messages.pullRequestTitle(about), body: messages.block('WORK', body), draft: true, workItemId: publish.workItemFor(cfg, about.boardId),
+  });
+  if (opened.error) notes.push(text.requestFailed(opened.error));
+  if (opened.pr && opened.pr.existing) {
+    const updated = await publish.describePullRequest({ cfg, number: opened.pr.number, section: 'WORK', text: body });
+    if (updated.error) notes.push(text.updateFailed(updated.error));
+  }
+  return opened;
+}
+
+async function share(cfg, top, plan, result) {
+  const { branch, board, first } = plan;
+  const key = pendingKey(branch);
+  if (plan.push) {
+    const pushed = await publish.push({ cfg, branch });
+    if (!pushed.ok) {
+      gitOps.gitSafe(top, ['config', '--local', key, first ? PENDING.first : PENDING.later]);
+      result.notes.push(text.pushFailed(pushed.error));
+      return;
+    }
+    result.pushed = true;
+  }
+  const opened = plan.pr ? await requestReview(cfg, top, plan, result.notes) : {};
+  result.pr = opened.pr || null;
+  if (plan.byHand && plan.first) result.notes.push(text.BY_HAND);
+
+  if (board && (first || (opened.pr && !opened.pr.existing))) {
+    const linked = await publish.linkWork({ cfg, boardId: board.id, branch, pr: opened.pr, state: first ? board.state : null });
+    result.state = linked.state;
+    result.notes.push(...linked.notes);
+  }
+  gitOps.gitSafe(top, opened.error ? ['config', '--local', key, PENDING.later] : ['config', '--local', '--unset-all', key]);
+}
+
+async function save(cfg, plan) {
+  const top    = read(cfg.repoRoot, ['rev-parse', '--show-toplevel']);
+  const result = { ok: false, sha: null, pushed: false, state: null, notes: [] };
+  if (gitOps.currentBranch(top) !== plan.current) return { ...result, error: taskText.MOVED };
+
+  if (plan.identity) gitTask.setIdentity(top, plan.identity);
+  if (plan.start) {
+    const begun = gitTask.start(cfg, plan.start);
+    if (!begun.ok) return { ...result, error: begun.error };
+    Object.assign(result, { kept: begun.kept, notes: [...begun.notes] });
+  } else {
+    const note = plan.behind > 0 ? gitTask.catchUp(top, plan.server.remote, plan.branch) : null;
+    // When both sides changed, the push below says so with the way out.
+    if (note && !(plan.push && note === taskText.BOTH_CHANGED)) result.notes.push(note);
+  }
+
+  // Build compares the work with where it began; from now on part of it is saved, so that place has to be known.
+  const baseKey = `branch.${plan.branch}.evyasysbase`;
+  if (plan.base !== plan.branch && read(top, ['config', '--local', '--get', baseKey]) === '') gitOps.gitSafe(top, ['config', '--local', baseKey, plan.base]);
+
+  const picked  = pickFiles(gitTask.context(cfg), plan.work.kind);
+  // Records may have changed after the question (board numbers written back by Plan); of everything else only the files that were named are saved.
+  const entries = plan.work.kind === 'story' ? picked.entries.filter(e => plan.files.includes(e.path)) : picked.entries;
+  if (picked.credentials.length > 0) return { ...result, error: text.credentials(picked.credentials) };
+
+  if (entries.length > 0) {
+    const done = gitTask.saveFiles(cfg, top, messages.commitMessage(cfg.git.commitStyle, plan.work), entries);
+    if (done.error) return { ...result, error: text.notSaved(done.error) };
+    result.sha = done.sha;
+  }
+  result.ok = true;
+  await share(cfg, top, plan, result);
+  return result;
+}
+
+module.exports = { inspectSave, save };

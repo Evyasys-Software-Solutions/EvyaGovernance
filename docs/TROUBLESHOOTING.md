@@ -35,6 +35,9 @@ If you overrode a workflow in `.evyasys/workflows/<old-name>/`, move it to `plan
 | Blocked: "[evyasys:git-guard] … protected branch" | By design — create a feature branch (`git switch -c feature/<name>`) and raise a pull request. Setup's own files take the same road |
 | Build: "No pull request was raised" | Fix the numbered points it lists (usually a missing report section or a not-green full test run) and run Build again — nothing was changed on the board |
 | Build: "the protected-branch guard is not fully in place" | Run `/evyasys:Setup` (Git step) to repair it |
+| "Your work is saved on this computer, but not on the server yet" | Nothing is lost. Sign in to your Git server or get back online, then say "save" again. If the server has newer changes of the same work, a developer has to bring both together — Evyasys never overwrites them |
+| "… the pull request could not be opened" | The work is on the server. Check the token (GitHub: `gh auth login` or a token with "repo"; Azure Repos: a PAT with *Code: Read & write*), then say "save" again |
+| "The branch could not be linked in Azure DevOps" | The PAT also needs *Code: Read*. The save itself is complete |
 | "This folder is not connected to Git" | Fine if that is intended — everything else works. Otherwise open Claude Code from inside your repository |
 | "I stopped: … switching would have overwritten yours" | Nothing was changed. Save or move the named files, then try again |
 | "Both your copy and the one on the server have new changes" | Nothing was combined. Ask a developer to bring the two together |

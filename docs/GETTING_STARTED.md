@@ -60,9 +60,10 @@ git:
   protected_branches: "staging"   # added to the built-in list (main, master, develop, dev, release*, …)
   blocked_operations: ""          # e.g. "push,pull" — git operations switched off for this project
   pr_enabled: "true"              # Build raises the pull request
-  state_after_pr: "Ready for QA"
+  draft_first: "true"             # the first save opens a draft pull request
+  state_after_first_commit: "In Progress"
+  state_after_pr: "Ready for QA"  # once Build has proven the pull request ready
   # Saved now, used by the automatic merge steps of a later version:
-  draft_first: "true"
   state_after_dev_merge: "Ready for QA"
   state_after_main_merge: "Done"
   automation: "off"               # off | github | azure

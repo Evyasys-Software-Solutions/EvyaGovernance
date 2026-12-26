@@ -301,6 +301,37 @@ test('hook: lint failure writes nothing; valid plan saves locally and dry-run ma
   }
 });
 
+test('hook: with Git both questions come before publishing, and the save runs last so the board numbers are in it', async () => {
+  const { spawnSync } = require('child_process');
+  const repoRoot = tmpRepo();
+  const git   = (...args) => { const r = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const saved = { ...process.env };
+  const original = { ...pm };
+  fs.mkdirSync(path.join(repoRoot, '.evyasys'), { recursive: true });
+  fs.writeFileSync(path.join(repoRoot, '.evyasys', 'project.yaml'), 'git:\n  enabled: "true"\n  alias: "cp"\n  branch_pattern: "{type}-{alias}-{id}"\n');
+  git('init', '-q', '-b', 'main'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@e.st'); git('add', '.'); git('commit', '-qm', 'init');
+  Object.assign(process.env, { EVYASYS_REPO_ROOT: repoRoot, EVYASYS_PM_TOOL: 'devops', EVYASYS_NOTIFY_TOOL: 'none', EVYASYS_DRY_RUN: '0', AZURE_ORG: 'o', AZURE_PROJECT: 'p', AZURE_PAT: 'x' });
+  const calls = mockPm();
+  Object.assign(pm, { ensureCredentials: async () => {}, setState: async () => assert.fail('a plan never moves a story') });
+  const asked = [];
+  try {
+    await require('../skills/evyasys-plan/hooks')({
+      agentResult: toAgentOutput(buildPlan()), send: () => {},
+      confirm: async (q) => { asked.push(q); assert.equal(calls.upsert.length, 0, 'every question is asked before the first change'); return true; },
+    });
+    assert.equal(asked.length, 2);
+    assert.match(asked[1], /^Save the plan\?/);
+    assert.equal(git('branch', '--show-current'), 'feature-cp-plan-ep-001');
+    assert.match(git('show', 'HEAD:.evyasys/board/epics/EP-001/stories/EVYA-1001/EVYA-1001_UserStory.md'), /Work Item:\*\* #\d+/);
+    assert.match(git('log', '-1', '--format=%B'), /^docs\(plan\): EP-001 [\s\S]*Evyasys-Plan: EP-001/);
+    assert.equal(git('status', '--porcelain'), '');
+  } finally {
+    Object.assign(pm, original);
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
+});
+
 // ── Hook: live publish path (mocked PM + notifier) ────────────────────────────
 
 test('hook: confirmed publish syncs, stamps IDs, notifies; declined publish changes nothing external', async () => {

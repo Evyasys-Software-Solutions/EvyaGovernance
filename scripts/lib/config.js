@@ -130,10 +130,11 @@ function gitConfig(section) {
     commitStyle:       g.commit_style || 'conventional',
     prEnabled:         gitEnabled && g.pr_enabled !== 'false',
     draft:             g.draft === 'true',
+    draftFirst:        g.draft_first !== 'false',
+    stateAfterFirstCommit: g.state_after_first_commit || 'In Progress',
     stateAfterPr:      g.state_after_pr || 'Ready for QA',
     taskState:         g.task_state || 'Done',
     // Read by the delivery automation, which is not part of this version yet.
-    draftFirst:        g.draft_first !== 'false',
     stateAfterIntegration: g.state_after_dev_merge || 'Ready for QA',
     stateAfterProduction:  g.state_after_main_merge || 'Done',
     automation:        g.automation || 'off',

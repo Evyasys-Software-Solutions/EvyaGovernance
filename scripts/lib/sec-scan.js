@@ -1,6 +1,6 @@
 /**
  * The deterministic security scan — what a pattern can prove, with no model and no network. Used three ways:
- *   - `scanChangedFiles` by Build's gate: only what the change ADDED is charged (the file at HEAD is the baseline), so an old weakness in a
+ *   - `scanChangedFiles` by Build's gate: only what the change ADDED is charged (the file before this work began is the baseline), so an old weakness in a
  *     touched file never blocks an unrelated story;
  *   - `scanProject` by /evyasys:Security: the whole project, grouped by rule, with the controls found / missing;
  *   - `brief` by the security agents: stack, controls, findings and the client's settings, so nobody re-reads the repository.

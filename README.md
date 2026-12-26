@@ -170,7 +170,7 @@ You never edit these by hand. `/evyasys:Docs` creates them the first time (and r
 | Starting a task never loses work | Its own branch from the latest version, after your yes. Unsaved files are saved or taken along — never stashed or overwritten |
 | Protected branches (`main`, `develop`, `release`, …) change only through a pull request | A Claude hook, git hooks and optional server protection. Nothing is ever merged for you |
 | Git operations you choose are switched off | Setup can disable `push`, `pull`, `switch` and others per project |
-| No pull request without proof | The verdict, pass rate and a complete delivery report are computed from evidence |
+| No ready pull request without proof | "Save my work" opens a draft; the verdict, pass rate and a complete delivery report, computed from evidence, make it ready |
 | A leaked credential or a confirmed new critical flaw never ships — and nothing else is held up by security | The review and a scan inform every story; only those stop it — a credential in code, disabled certificate or token verification, or a reviewer-confirmed critical flaw this change introduced (`security_gate: warn`, the default; `block` is stricter, `off` is notes only), and a failure of the security layer itself never blocks delivery |
 | Nothing is sent without approval | Every board update, notification, bug and overwrite asks first |
 | Secrets stay local | Encrypted on your machine, never committed or logged |

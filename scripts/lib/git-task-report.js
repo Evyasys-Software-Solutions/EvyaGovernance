@@ -5,6 +5,7 @@
  * API: the messages used by git-task.js, plus
  *   confirmStart(plan, role) / confirmIdentity(identity) / confirmLatest(plan, role)     → the questions
  *   started(plan, result, role) / current(plan, role) / described(info)                  → the outcome
+ *   plural, isDev, fileList, firstLine                                                   → wording helpers shared with git-save-report.js
  */
 const MAX_FILES    = 5;
 const GIT_ROLES    = ['developer', 'all'];
@@ -149,5 +150,6 @@ function saveMessage(style, { storyId, branch }) {
 module.exports = {
   NO_REPO, NO_COMMITS, NEEDS_STORY, NEEDS_IDENTITY, BUSY, MOVED, NO_BRANCH, NO_SERVER, ONLY_HERE, UP_TO_DATE, BOTH_CHANGED, NEWER_ON_SERVER,
   switchedOff, badName, noSuchBase, failed, saveFailed, offline, unsaved, cannotSave, secrets, unsavedBeforeLatest, planElsewhere, switchFailed,
+  plural, isDev, fileList, firstLine,
   confirmStart, confirmIdentity, confirmLatest, started, current, described, saveMessage,
 };

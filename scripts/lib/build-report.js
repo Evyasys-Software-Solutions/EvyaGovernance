@@ -175,6 +175,7 @@ function renderStatus(r, labels) {
   if (r.commented)       parts.push('report posted on the story');
   if (r.review)          parts.push(`reviewer: ${r.review.decision}${r.reviewPosted ? ' (posted on the PR)' : ''}`);
   if (r.commentNote)     parts.push(r.commentNote);
+  if (r.linkNote)        parts.push(`⚠️ ${r.linkNote}`);
   if (r.tasksMoved)      parts.push(`${r.tasksMoved} task(s) moved`);
   if (r.commitNote)      parts.push(r.commitNote);
   if (r.branchNote)      parts.push(`⚠️ ${r.branchNote}`);

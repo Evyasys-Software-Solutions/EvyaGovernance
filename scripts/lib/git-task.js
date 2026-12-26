@@ -20,6 +20,8 @@
  *   getLatest(cfg, plan)            → { ok, error? }
  *   describe(cfg)                   → { status, branch, protected, unsaved[], onlyHere, behind }
  *   baseOf(cfg, branch)             → the branch this task goes back into (recorded at the start, else from its type)
+ *   unavailable, context, refresh, hasIdentity, setIdentity, isIdentity, catchUp, distance, serverCopy, saveFiles, storyFacts, SECRET_RE
+ *                                   → the same building blocks for git-save.js
  */
 const fs     = require('fs');
 const path   = require('path');
@@ -80,6 +82,13 @@ function context(cfg) {
 
 const onlyRecords = where => where.entries.every(e => e.path.startsWith(where.recordsPrefix));
 
+const isIdentity = ({ name, email } = {}) => NAME_RE.test(name || '') && EMAIL_RE.test(email || '');
+
+function setIdentity(top, { name, email }) {
+  gitOps.gitSafe(top, ['config', '--local', 'user.name', name.trim()]);
+  gitOps.gitSafe(top, ['config', '--local', 'user.email', email]);
+}
+
 function hasIdentity(top) {
   const set = (env, key) => !!process.env[env] || read(top, ['config', '--get', key]) !== '';
   return set('GIT_AUTHOR_NAME', 'user.name') && set('GIT_AUTHOR_EMAIL', 'user.email');
@@ -106,6 +115,14 @@ function findExisting(cfg, top, remote, wanted, ids) {
   if (mine) return { branch: mine, where: 'here' };
   const theirs = remote ? match(list(gitOps.remoteRef(remote, ''))) : undefined;
   return theirs ? { branch: theirs, where: 'server' } : null;
+}
+
+/** A piece of work that starts anew gets a name nobody uses yet: an older branch of the same name may be merged and far behind. */
+function unusedName(top, remote, name) {
+  const taken = n => gitOps.refExists(top, gitOps.localRef(n)) || (remote && gitOps.refExists(top, gitOps.remoteRef(remote, n)));
+  let free = name;
+  for (let n = 2; taken(free); n++) free = `${name}-${n}`;
+  return free;
 }
 
 function startingPoint(cfg, top, remote, type, askedFor) {
@@ -143,8 +160,7 @@ function decideChanges(cfg, where, request) {
   const secrets = files.filter(f => SECRET_RE.test(f));
   if (secrets.length > 0) return choose('changes', text.secrets(secrets));
   if (hasIdentity(where.top)) return { changes: 'save' };
-  const { name, email } = request.identity || {};
-  return NAME_RE.test(name || '') && EMAIL_RE.test(email || '') ? { changes: 'save', identity: { name: name.trim(), email } } : choose('identity', text.NEEDS_IDENTITY);
+  return isIdentity(request.identity) ? { changes: 'save', identity: request.identity } : choose('identity', text.NEEDS_IDENTITY);
 }
 
 /** Work on the branch being left that is not in its base yet. */
@@ -183,6 +199,7 @@ function inspectStart(cfg, map, request) {
   }
 
   const server   = refresh(cfg, where.top);
+  if (request.fresh) wanted.branch = unusedName(where.top, server.remote, wanted.branch);
   const existing = findExisting(cfg, where.top, server.remote, wanted, ids);
   const from     = existing ? null : startingPoint(cfg, where.top, server.remote, wanted.type, request.base);
   if (from && from.empty) return { status: 'off', message: text.NO_COMMITS };
@@ -204,19 +221,21 @@ function inspectStart(cfg, map, request) {
 
 // ── Starting a task: act ──────────────────────────────────────────────────────
 
-/** Commit every unsaved file on the current branch. When the commit is refused the staging area is put back exactly as it was. */
-function saveAll(cfg, top, message) {
-  const entries = gitOps.statusEntries(top);
+/** Commit these unsaved files (default: all) on the current branch, and only them. When the commit is refused the staging area is put back exactly as it was. */
+function saveFiles(cfg, top, message, entries = gitOps.statusEntries(top)) {
   // A trailing slash is another repository inside this one: it is left alone, and stays in the folder.
   const paths   = [...new Set(entries.flatMap(e => [e.path, e.from]).filter(p => p && !p.endsWith('/')))];
   if (paths.length === 0) return { sha: null };
-  const refused = gitOps.protectedReason(cfg.repoRoot, gitOps.currentBranch(top));
+  const branch  = gitOps.currentBranch(top);
+  const refused = branch ? gitOps.protectedReason(cfg.repoRoot, branch) : text.NO_BRANCH;
   if (refused) return { error: refused };
+  const list    = paths.join('\0');
   const staged = gitOps.gitSafe(top, ['write-tree']);
   if (!staged.ok) return { error: staged.err };
   const steps = [
-    () => gitOps.gitSafe(top, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], paths.join('\0')),
-    () => gitOps.gitSafe(top, ['commit', '-F', '-'], message),
+    () => gitOps.gitSafe(top, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], list),
+    // --only: something the person had staged themselves is neither taken along nor lost.
+    () => gitOps.gitSafe(top, ['commit', '-m', message, '--only', '--pathspec-from-file=-', '--pathspec-file-nul'], list),
   ];
   for (const step of steps) {
     const res = step();
@@ -251,16 +270,14 @@ function start(cfg, plan) {
   const result = { ok: false, branch: plan.branch, created: false, notes: [] };
   if (gitOps.currentBranch(top) !== plan.current) return { ...result, error: text.MOVED };
 
-  if (plan.identity) {
-    for (const key of ['name', 'email']) gitOps.gitSafe(top, ['config', '--local', `user.${key}`, plan.identity[key]]);
-  }
+  if (plan.identity) setIdentity(top, plan.identity);
   if (plan.loose > 0) {
     const kept = keepLooseCommits(top);
     if (kept.error) return { ...result, error: text.failed(kept.error) };
     result.kept = kept.name;
   }
   if (plan.changes === 'save') {
-    const saved = saveAll(cfg, top, text.saveMessage(cfg.git.commitStyle, plan));
+    const saved = saveFiles(cfg, top, text.saveMessage(cfg.git.commitStyle, plan));
     if (saved.error) return { ...result, error: text.saveFailed(saved.error) };
     if (saved.sha) result.saved = { sha: saved.sha, branch: plan.current };
   }
@@ -322,4 +339,7 @@ function describe(cfg) {
   };
 }
 
-module.exports = { inspectStart, start, inspectLatest, getLatest, describe, baseOf };
+module.exports = {
+  inspectStart, start, inspectLatest, getLatest, describe, baseOf,
+  unavailable, context, refresh, hasIdentity, setIdentity, isIdentity, catchUp, distance, serverCopy, saveFiles, storyFacts, SECRET_RE,
+};

@@ -45,10 +45,10 @@ function storyAcIds(storyDir, storyId) {
   return file && isFile(file) ? acIdsOf(fs.readFileSync(file, 'utf8')) : [];
 }
 
-/** Check-configuration files that are uncommitted, and whether the story declared them. */
+/** Check-configuration files this work changed, saved or not, and whether the story declared them. */
 function configChanges(repoRoot, declared) {
   const config = new Set(configFiles(repoRoot));
-  return gitOps.dirtyFiles(repoRoot).filter(f => config.has(f)).map(f => ({ path: f, declared: declared.has(f) }));
+  return gitOps.workFiles(repoRoot).filter(f => config.has(f)).map(f => ({ path: f, declared: declared.has(f) }));
 }
 
 function blockedResult(entry, message) {

@@ -250,13 +250,14 @@ node "<plugin>/scripts/lib/git-detect.js" --board-name "<Azure DevOps project / 
 | Short name of the project | `git_alias` | `alias.value`; **ask when `alias.from` is `none`** and say what it is for: "used in branch names, e.g. `feature-cp-1042`". No answer → leave it out, names simply have none |
 | Branch names look like | `git_branch_pattern` | `pattern.value`, shown as the `example` |
 | Commit messages | `git_commit_style` | `commitStyle` (`ticket` = "[1042] Title", `conventional` = "feat(EVYA-1042): Title") |
-| After the pull request, the story becomes | `git_state_after_pr` | `Ready for QA` |
+| First saved work → the story becomes | `git_state_after_first_commit` | `In Progress` |
+| After the pull request is proven ready, the story becomes | `git_state_after_pr` | `Ready for QA` |
 | Merged for testing → the story becomes | `git_state_after_dev_merge` | `Ready for QA` |
 | Live → the story becomes | `git_state_after_main_merge` | `Done` |
 | Who tests a merged story | `git_qa_assignee` | empty |
 | Who owns a released story | `git_owner` | empty |
 
-Say with the last two: *"These names are saved in the project and committed with it, so everyone with access to the code can see them. Leave them empty to set them on the server instead (`EVYASYS_QA_ASSIGNEE`, `EVYASYS_OWNER`), which also wins over what is saved here."* The two merge states, the two names, *draft from the first commit* and *automation* below are **saved now and used by the automatic merge steps of a later version** — say so in one line, and do not press for answers.
+Say with the last two: *"These names are saved in the project and committed with it, so everyone with access to the code can see them. Leave them empty to set them on the server instead (`EVYASYS_QA_ASSIGNEE`, `EVYASYS_OWNER`), which also wins over what is saved here."* The two merge states, the two names and *automation* below are **saved now and used by the automatic merge steps of a later version** — say so in one line, and do not press for answers.
 
 **4. Only for Development and All** — offer "Any technical settings to change? (Enter for the defaults)", and ask only about what they pick:
 
@@ -264,7 +265,7 @@ Say with the last two: *"These names are saved in the project and committed with
 |---|---|---|
 | Remote | `git_remote` | the detected one, else `origin` |
 | Build raises the pull request | `git_pr_enabled` | yes; no when `pullRequests` is false (not GitHub / Azure Repos: "you open pull requests by hand") |
-| Pull request as a draft · draft from the first commit | `git_draft` · `git_draft_first` | no · yes |
+| A finished pull request stays a draft · open a draft with the first save | `git_draft` · `git_draft_first` | no · yes |
 | Independent reviewer on the pull request | `git_review` | yes |
 | More protected branches | `git_protected_branches` | none. `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` and the two branches above always are |
 | Git operations switched off | `git_blocked_operations` | none. From `push`, `pull`, `fetch`, `switch` (also `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone`. Claude and Evyasys refuse all of them; the git hooks also refuse `push` and `commit` for anyone; the rest still work in your own terminal — say so |
@@ -359,6 +360,7 @@ Output **exactly one** block in this format. All fields are required even if emp
   "git_draft": "",
   "git_draft_first": "",
   "git_review": "",
+  "git_state_after_first_commit": "",
   "git_state_after_pr": "",
   "git_state_after_dev_merge": "",
   "git_state_after_main_merge": "",

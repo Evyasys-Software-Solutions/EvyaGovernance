@@ -30,7 +30,7 @@ Signals beyond the words: an existing story ID or `_UserStory.md` (Build or Qa, 
 
 Run the chosen command exactly as typed (`.ai/core/agent-roster.md`; `skills/evyasys-router/SKILL.md` step 4): its questions, gates, hook and confirmations. Nothing is skipped because the request arrived as plain words. Specialists are spawned only for the steps the path contains — an Ask spawns none, a Tweak spawns the quick-plan trio and Build's, never Design's.
 
-**Its own branch, when the project uses Git.** A Tweak, Change or New request gets one as Build's first step, once the story has its ID (`git-flow.md`); do not create or mention one earlier. Pass on the person's own words where they matter: "hotfix" or "urgent fix on live" is the type, "from the release branch" is the base. Someone who only asks to start, to get the latest version or where they are is served by `git-flow.md` directly. For people who test or design, offer "shall I get the latest version first?" before they start.
+**Its own branch, when the project uses Git.** A Tweak, Change or New request gets one as Build's first step, once the story has its ID (`git-flow.md`); do not create or mention one earlier. Pass on the person's own words where they matter: "hotfix" or "urgent fix on live" is the type, "from the release branch" is the base. Someone who only asks to start, to save, to get the latest version or where they are is served by `git-flow.md` directly. For people who test or design, offer "shall I get the latest version first?" before they start.
 
 ## 4. From discovery to the board — offer the split
 

@@ -50,6 +50,30 @@ test('baseline: list and form features get the standard behaviour questions; a p
   assert.ok(merged.some(i => i.id === 'DOM-GST'));
 });
 
+test('a ready design in a project with Git is offered for saving, a draft is not, and saying no leaves it as it is', async () => {
+  const { spawnSync } = require('child_process');
+  const repo = tmpRepo();
+  const git  = (...args) => { const r = spawnSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e.st', ...args], { cwd: repo, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  fs.mkdirSync(path.join(repo, '.evyasys'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.evyasys', 'project.yaml'), 'pm_tool: "local"\ngit:\n  enabled: "true"\n  alias: "cp"\n  branch_pattern: "{type}-{alias}-{id}"\n');
+  git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'init'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@e.st');
+
+  const asked = [];
+  const round = async (status, answer) => {
+    process.env.EVYASYS_REPO_ROOT = repo;
+    try { await hook({ agentResult: output({ mockup: MOCKUP, manifest: { status, review: 'READY' } }), args: [], send: () => {}, confirm: async (q) => { asked.push(q); return answer; } }); } finally { delete process.env.EVYASYS_REPO_ROOT; }
+  };
+  await round('draft', true);
+  assert.deepEqual(asked, []);
+  await round('ready', false);
+  assert.equal(asked.length, 1);
+  assert.equal(git('branch', '--show-current'), 'main');
+  await round('ready', true);
+  assert.equal(git('branch', '--show-current'), 'feature-cp-design-vendor-onboarding');
+  assert.equal(git('log', '-1', '--format=%B'), 'docs(design): Vendor onboarding\n\nEvyasys-Design: vendor-onboarding');
+  assert.equal(git('status', '--porcelain'), '');
+});
+
 test('a round is saved: contract with a generated decision register, versioned mockup, changelog and machine-readable state', async () => {
   const repo = tmpRepo();
   const text = await run(repo, output({ mockup: MOCKUP }));
