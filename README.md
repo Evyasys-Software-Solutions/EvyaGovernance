@@ -181,6 +181,6 @@ Everything is in `.evyasys/` in your repo (commit it): `project.yaml` · `board/
 
 ## More
 
-[Getting started](docs/GETTING_STARTED.md) · [Commands in detail](docs/COMMANDS.md) · [Configuration & tools](docs/CONFIGURATION.md) · [Troubleshooting, update, FAQ](docs/TROUBLESHOOTING.md) · [Quick start](QUICKSTART.md) · [All docs](docs/REFERENCE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE) © Evyasys Software Solutions
+[Getting started](docs/GETTING_STARTED.md) · [Commands in detail](docs/COMMANDS.md) · [Git workflow](docs/GIT_WORKFLOW.md) · [Configuration & tools](docs/CONFIGURATION.md) · [Troubleshooting, update, FAQ](docs/TROUBLESHOOTING.md) · [Quick start](QUICKSTART.md) · [All docs](docs/REFERENCE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE) © Evyasys Software Solutions
 
 <sub>Keywords: Claude Code plugin · AI SDLC · AI agent workflow · Azure DevOps automation · Jira · GitHub Projects · Microsoft Teams notifications · user story generator · sprint planning with AI · AI code review · AI security review · module documentation · RAG knowledge base · QA test plan Excel · Playwright · release notes automation · documentation generator · wireframe and mockup design · protected branches · pull request automation.</sub>

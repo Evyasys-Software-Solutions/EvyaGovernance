@@ -39,7 +39,8 @@ function gitSafe(repoRoot, args, input) {
 /** The paths git would refuse to stage because the project ignores them — tool documents under an ignored .evyasys/ must never stop the code commit. */
 function dropIgnored(repoRoot, paths) {
   return paths.filter(p => {
-    try { git(repoRoot, ['check-ignore', '-q', '--', p]); return false; } catch (err) { return err.status !== 0 && err.status !== 1 ? true : err.status === 1; }
+    // check-ignore refuses to run with literal pathspecs; it takes plain names anyway.
+    try { git(repoRoot, ['--no-literal-pathspecs', 'check-ignore', '-q', '--', p]); return false; } catch (err) { return err.status !== 0 && err.status !== 1 ? true : err.status === 1; }
   });
 }
 

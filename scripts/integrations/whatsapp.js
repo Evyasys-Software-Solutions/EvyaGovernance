@@ -87,6 +87,14 @@ function prReviewed({ storyId, decision, summary }) {
   return sendMessage(`🔎 Evyasys: PR review — ${storyId} — ${decision || 'reviewed'}. ${summary || 'See the pull request and the story.'}`);
 }
 
+function prMerged({ storyId, summary }) {
+  return sendMessage(`🧪 Evyasys: Merged, ready to test — ${storyId}. ${summary}`);
+}
+
+function released({ storyId, summary }) {
+  return sendMessage(`🚀 Evyasys: Released — ${storyId}. ${summary}`);
+}
+
 function qaStarted({ storyId }) {
   return sendMessage(`🧪 Evyasys: QA Started — ${storyId}. Test plan committed, QA in progress.`);
 }
@@ -195,6 +203,8 @@ const EVENT_MAP = {
   'pr-raised':             (p)                                              => prRaised(p),
   'pr-blocked':            (p)                                              => prBlocked(p),
   'pr-reviewed':           (p)                                              => prReviewed(p),
+  'pr-merged':             (p)                                              => prMerged(p),
+  'released':              (p)                                              => released(p),
   'qa-started':            ({ storyId })                                    => qaStarted({ storyId }),
   'qa-finished':           ({ storyId })                                    => qaFinished({ storyId }),
   'bug-found':             ({ storyId, count, criticalCount })              => bugFound({ storyId, count, criticalCount }),

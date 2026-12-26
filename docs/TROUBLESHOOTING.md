@@ -31,6 +31,7 @@ If you overrode a workflow in `.evyasys/workflows/<old-name>/`, move it to `plan
 | Commands missing after install or update | Quit and reopen Claude Code, then `/reload-plugins`; still missing → `/evyasys:Repair` |
 | Setup skips steps | A stale `.ai/` folder in your project shadows the plugin — delete it, re-run `/evyasys:Setup` |
 | 401 / credentials not found / webhook missing | Run `/evyasys:Setup` and re-enter them |
+| Nothing happened after a merge, or a part is missing | Open the run on the server: each missing part is one line. See [Git workflow guide](GIT_WORKFLOW.md#when-something-does-not-happen) |
 | Wrong project loaded | Open Claude Code from inside the right project folder |
 | Blocked: "[evyasys:git-guard] … protected branch" | By design — create a feature branch (`git switch -c feature/<name>`) and raise a pull request. Setup's own files take the same road |
 | Build: "No pull request was raised" | Fix the numbered points it lists (usually a missing report section or a not-green full test run) and run Build again — nothing was changed on the board |

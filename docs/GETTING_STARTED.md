@@ -62,8 +62,8 @@ git:
   pr_enabled: "true"              # Build raises the pull request
   draft_first: "true"             # the first save opens a draft pull request
   state_after_first_commit: "In Progress"
-  state_after_pr: "Ready for QA"  # once Build has proven the pull request ready
-  # Saved now, used by the automatic merge steps of a later version:
+  state_after_pr: "Ready for QA"  # once Build has proven the pull request ready ("In Review" is the default with automation)
+  # Used by the delivery automation after a merge (docs/GIT_WORKFLOW.md):
   state_after_dev_merge: "Ready for QA"
   state_after_main_merge: "Done"
   automation: "off"               # off | github | azure

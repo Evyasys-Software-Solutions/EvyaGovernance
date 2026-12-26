@@ -251,13 +251,13 @@ node "<plugin>/scripts/lib/git-detect.js" --board-name "<Azure DevOps project / 
 | Branch names look like | `git_branch_pattern` | `pattern.value`, shown as the `example` |
 | Commit messages | `git_commit_style` | `commitStyle` (`ticket` = "[1042] Title", `conventional` = "feat(EVYA-1042): Title") |
 | First saved work → the story becomes | `git_state_after_first_commit` | `In Progress` |
-| After the pull request is proven ready, the story becomes | `git_state_after_pr` | `Ready for QA` |
+| After the pull request is proven ready, the story becomes | `git_state_after_pr` | `Ready for QA`; `In Review` when the automation below is on (testing then starts with the merge) |
 | Merged for testing → the story becomes | `git_state_after_dev_merge` | `Ready for QA` |
 | Live → the story becomes | `git_state_after_main_merge` | `Done` |
 | Who tests a merged story | `git_qa_assignee` | empty |
 | Who owns a released story | `git_owner` | empty |
 
-Say with the last two: *"These names are saved in the project and committed with it, so everyone with access to the code can see them. Leave them empty to set them on the server instead (`EVYASYS_QA_ASSIGNEE`, `EVYASYS_OWNER`), which also wins over what is saved here."* The two merge states, the two names and *automation* below are **saved now and used by the automatic merge steps of a later version** — say so in one line, and do not press for answers.
+Say with the last two: *"These names are saved in the project and committed with it, so everyone with access to the code can see them. Leave them empty to set them on the server instead (`EVYASYS_QA_ASSIGNEE`, `EVYASYS_OWNER`), which also wins over what is saved here."* The two merge states and the two names are used by the delivery automation (4b); when it stays off, say they are only saved and do not press for answers.
 
 **4. Only for Development and All** — offer "Any technical settings to change? (Enter for the defaults)", and ask only about what they pick:
 
@@ -270,9 +270,14 @@ Say with the last two: *"These names are saved in the project and committed with
 | More protected branches | `git_protected_branches` | none. `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` and the two branches above always are |
 | Git operations switched off | `git_blocked_operations` | none. From `push`, `pull`, `fetch`, `switch` (also `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone`. Claude and Evyasys refuse all of them; the git hooks also refuse `push` and `commit` for anyone; the rest still work in your own terminal — say so |
 | Task state after the pull request | `git_task_state` | `Done` |
-| Automation runs on | `git_automation` | `off` (or `github` / `azure`) |
 | Protection on the server | `git_server_protection` | `skip`. "The local guard stops mistakes; only the server can stop a determined push." `apply` (GitHub, needs admin rights and the GitHub CLI) · `manual` (show the steps) |
 | Approvals a pull request needs | `git_required_reviews` | 1 (0 when working alone) |
+
+**4b. Delivery automation** — ask everyone once when the code is on GitHub or Azure Repos (skip it for other servers, and when `git.automation` is already saved):
+
+> **After somebody merges a pull request, shall the server do the follow-up by itself?** Merged for testing: the story moves on, the tester gets it, the team is told. Live: the story is done, its owner gets it, the team is told and a release note is written. It never merges, approves or pushes anything. Yes · No (you can switch it on later)
+
+→ `git_automation` = `github` or `azure` (where the **code** is, not the board) / `off`. The hook asks again before it writes the files; when it is not possible, it says why in one line and keeps it off.
 
 What the guard does, in one line: nobody — not Claude, not a mistake — commits or pushes straight into the protected branches; an unusual branch name is only questioned, never refused.
 
@@ -388,4 +393,20 @@ After outputting the block, tell the user:
 > **Next step:** Run `/evyasys:Docs` to scan your codebase and generate the documentation layer (core documents, rules, digests, architecture, module knowledge) that all delivery commands depend on — and wire it into Claude Code.
 >
 > Once done, the full pipeline is available: `/evyasys:Plan` → `/evyasys:Build` → `/evyasys:Qa`
+
+---
+
+## Step 6 — What is left on the server (only when the hook added or updated the delivery automation)
+
+Lead through it **one step at a time**. Show one step, wait for "done" or "skip", then the next:
+
+```
+node "<plugin>/scripts/lib/automation-install.js" steps <N>
+```
+
+- Show the step's text in the user's language, nothing more. Every step may be skipped or done later; the automation then leaves out just that part.
+- **Secrets are typed by the user, on the server or in their own terminal.** Never ask for a secret here, never run `gh secret set` yourself or suggest running it with `!`, never write one to a file. If one is pasted into the chat, do not use it: say it should be replaced with a new one.
+- To see what is set: `gh secret list --env evyasys-delivery` (names only) — offer it, do not insist.
+- The Aikido step is optional advice. Write no workflow for it, and never make its check required.
+- Saving the new files goes the normal way: "save my work", on a branch, through a pull request.
 >

@@ -7,7 +7,8 @@
  * Events: story-created | epics-created | stories-batch-created |
  *         subtasks-created | subtasks-batch-created | dev-kickoff | review-passed |
  *         review-no-go | dev-finished | qa-started | qa-finished |
- *         bug-found | release-generated | pr-raised | pr-blocked | pr-reviewed
+ *         bug-found | release-generated | pr-raised | pr-blocked | pr-reviewed |
+ *         pr-merged | released (server automation; not by email, which needs a package a build server does not have)
  */
 const {
   ensureTeamsWebhook,

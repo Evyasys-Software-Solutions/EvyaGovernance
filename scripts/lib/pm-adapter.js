@@ -163,6 +163,14 @@ async function setAssignee(cfg, params) {
   return null;
 }
 
+/** Where a work item stands ({ adoId }) → { state, done }, null for local. */
+async function getProgress(cfg, params) {
+  if (cfg.pmTool === 'devops') return require('../integrations/azure_devops').getProgress({ cfg, ...params });
+  if (cfg.pmTool === 'jira')   return require('../integrations/jira').getProgress({ cfg, ...params });
+  if (cfg.pmTool === 'github') return require('../integrations/github_board').getProgress({ cfg, ...params });
+  return null;
+}
+
 /** Can the board show this branch by itself? Only Azure DevOps, for a repository in the same organisation (`host` from git-remote.parseRemote). */
 function supportsBranchLink(cfg, host) {
   return cfg.pmTool === 'devops' && !!host && host.provider === 'azure' && host.org.toLowerCase() === String(cfg.azure.org || '').toLowerCase();
@@ -177,5 +185,5 @@ async function linkBranch(cfg, { adoId, host, branch }) {
 module.exports = {
   toolLabel, ensureCredentials, findEpic, createEpic, createStory, createSubtasks, setState, createBug,
   supportsUpsert, listBoard, getItems, findByEvyaIds, upsertWorkItem, linkDependency, addComment,
-  setAssignee, supportsBranchLink, linkBranch,
+  setAssignee, getProgress, supportsBranchLink, linkBranch,
 };

@@ -17,6 +17,7 @@
  *   referenceLine({ cfg, host, boardId })           → the words that make the host link the board item, '' when there are none
  *   block(name, text) / mergeBlock(description, name, text, limit?) → the new description, or null when nothing may or need change
  *   fit(description, limit)                         → shortened inside the last block, its end marker kept
+ *   quiet(text)                                     → text that neither notifies a person nor closes an item on the host
  */
 const naming = require('./git-naming');
 
@@ -150,4 +151,4 @@ function fit(description, limit) {
   return `${text.slice(0, limit - closing.length - SHORTENED.length).trimEnd()}${SHORTENED}${closing}`;
 }
 
-module.exports = { TRAILERS, commitMessage, withTrailer, pullRequestTitle, draftBody, referenceLine, block, mergeBlock, fit };
+module.exports = { TRAILERS, commitMessage, withTrailer, pullRequestTitle, draftBody, referenceLine, block, mergeBlock, fit, quiet };

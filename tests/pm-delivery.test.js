@@ -84,3 +84,32 @@ test('GitHub items are remembered by their number, the only id later calls can u
     assert.equal(result.id, 12);
   });
 });
+
+test('Jira: new items are remembered by their key; an internal number from an older map still works as parent and is never shown as a link', async () => {
+  const jira = require('../scripts/integrations/jira');
+  const env  = { JIRA_DOMAIN: 'x.atlassian.net', JIRA_PROJECT_KEY: 'POR', JIRA_EMAIL: 'e', JIRA_API_TOKEN: 't' };
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'evya-jira-')), 's.md');
+  fs.writeFileSync(file, '# Login\n\n## Task 1 — A\nx\n');
+  const made = () => ({ json: { id: '10023', key: 'POR-7' } });
+  await withEnv(env, async () => {
+    const story = await online(made, () => jira.createStory({ storyId: 'EVYA-1', file, epicId: '10001' }));
+    assert.equal(story.result.id, 'POR-7');
+    assert.deepEqual(story.calls[0].body.fields.parent, { id: '10001' });
+    const tasks = await online(made, () => jira.createSubtasks({ storyId: 'EVYA-1', file, storyAdoId: 'POR-7' }));
+    assert.deepEqual([tasks.result[0].id, tasks.calls[0].body.fields.parent], ['POR-7', { key: 'POR-7' }]);
+    assert.equal((await online(made, () => jira.createEpic({ epicId: 'EP-1' }))).result.id, 'POR-7');
+  });
+  const { workItemUrl } = require('../scripts/integrations/teams_webhook');
+  assert.equal(workItemUrl(CFG.jira, '10023'), null);
+  assert.equal(workItemUrl(CFG.jira, 'POR-7'), 'https://x.atlassian.net/browse/POR-7');
+});
+
+test('where an item stands: each board in its own way', async () => {
+  const ado = await online(({ url }) => ({ json: url.includes('workitemtypes') ? { value: [{ name: 'Shut', category: 'Completed' }] } : { fields: { 'System.WorkItemType': 'Odd', 'System.State': 'Shut' } } }), () => pm.getProgress(CFG.devops, { adoId: 5 }));
+  assert.deepEqual(ado.result, { state: 'Shut', done: true });
+  const jira = await online(() => ({ json: { fields: { status: { name: 'Testing', statusCategory: { key: 'indeterminate' } } } } }), () => pm.getProgress(CFG.jira, { adoId: 'P-5' }));
+  assert.deepEqual(jira.result, { state: 'Testing', done: false });
+  const hub = await online(() => ({ json: { state: 'open', labels: [{ name: 'in-qa' }] } }), () => pm.getProgress(CFG.github, { adoId: 5 }));
+  assert.deepEqual(hub.result, { state: 'In QA', done: false });
+  assert.equal(await pm.getProgress({ pmTool: 'local' }, { adoId: 5 }), null);
+});

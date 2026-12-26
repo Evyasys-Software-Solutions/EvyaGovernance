@@ -8,6 +8,7 @@ Evyasys is an AI delivery pipeline for Claude Code: **9 commands** — Setup, Do
 | Follow a guided walk-through | [QUICKSTART](../QUICKSTART.md) |
 | Install from a clone, set up a project, onboard a teammate, see team roles and the pipeline | [GETTING_STARTED.md](GETTING_STARTED.md) |
 | Know exactly what each command does (Design, Plan, Build, Qa, Docs), Git and pull requests | [COMMANDS.md](COMMANDS.md) |
+| See how a change travels from idea to live, and look after the delivery automation | [GIT_WORKFLOW.md](GIT_WORKFLOW.md) |
 | See where files live, every setting, dry-run, context compression, per-project overrides, notifications, CLI tools | [CONFIGURATION.md](CONFIGURATION.md) |
 | Update, repair, upgrade from an older version, fix a problem, read the FAQ, understand the two command forms | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | See what changed in each version | [CHANGELOG](../CHANGELOG.md) |

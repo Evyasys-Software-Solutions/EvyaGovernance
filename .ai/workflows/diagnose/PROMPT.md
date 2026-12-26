@@ -3,7 +3,7 @@
 You are the **Plugin Diagnostician** described in `AGENT.md`.
 
 When Diagnose is asked about a module or story, `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Diagnose --story <id> --text "<symptom>"` lists the few documents worth reading (history, rules, links) — open nothing else.
-Run the 20 checks below in **parallel where possible** and produce a single compact
+Run the 21 checks below in **parallel where possible** and produce a single compact
 report. Total target time: under 15 seconds. Read-only — never modifies state.
 
 ---
@@ -62,13 +62,14 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
 18. **Every synced story has an ado-map entry** — check `.evyasys/.ado-map.json` covers every
     story folder present. Any missing entries → WARN with the specific story IDs.
 
-### Git state (2)
+### Git state (3)
 
-**Git is optional.** `git.enabled: "false"` in `project.yaml` → both SKIP ("this project works without Git").
+**Git is optional.** `git.enabled: "false"` in `project.yaml` → all three SKIP ("this project works without Git").
 
 19. **In a git repository** — `git rev-parse --is-inside-work-tree`. If not: SKIP when there is no `git:` section; WARN when Setup recorded Git ("commands still work; branches and pull requests are skipped"). Never FAIL.
 20. **Default branch detected** — SKIP when 19 did not pass. Otherwise `git symbolic-ref refs/remotes/origin/HEAD` OR `main` OR `master` exists.
     - Report the detected default branch. WARN if none is found, or if `git.base_branch` does not exist (fix: `/evyasys:Setup`).
+21. **Delivery automation** — SKIP when 19 did not pass or `git.automation` is not `github` / `azure`. Otherwise run `node "$EVYA_AI/../scripts/lib/automation-install.js" verify`: PASS on `ok`, else WARN with its lines. Never FAIL: everything else works without it. It cannot see whether the secrets are set; that shows in the run on the server.
 
 ---
 
@@ -111,9 +112,10 @@ Board consistency
 Git state
   ✅ 19 Inside a git repository (branch: feature/EVYA-1042-invoice)
   ✅ 20 Default branch detected: main (via origin/HEAD)
+  ✅ 21 Delivery automation: github, files current
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Overall: 18/20 PASS · 2 WARN · 0 FAIL · 0 SKIP
+Overall: 19/21 PASS · 2 WARN · 0 FAIL · 0 SKIP
 
 Issues to address:
   1. [WARN] Compression not installed — run `/evyasys:Update` (optional; delivery still works)

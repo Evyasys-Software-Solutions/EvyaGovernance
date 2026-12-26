@@ -131,6 +131,12 @@ async function findEpic({ epicId }) {
   return null;
 }
 
+/** People, links and every later call use the key (PORTAL-123); Jira's `id` is an internal number nobody can open. */
+const byKey = issue => (issue && issue.key ? { ...issue, id: issue.key } : issue);
+
+/** An ID map written by an older version may still hold that internal number; Jira accepts it only as `id`, never as `key`. */
+const issueRef = ref => (/^\d+$/.test(String(ref)) ? { id: String(ref) } : { key: String(ref) });
+
 async function createEpic({ epicId, title }) {
   const cfg = await loadConfig();
   const body = {
@@ -141,7 +147,7 @@ async function createEpic({ epicId, title }) {
       description: toAdf(`Epic ID: ${epicId}`),
     },
   };
-  return jiraFetch(cfg, '/issue', { method: 'POST', body });
+  return byKey(await jiraFetch(cfg, '/issue', { method: 'POST', body }));
 }
 
 async function createStory({ storyId, file, epicId }) {
@@ -156,13 +162,13 @@ async function createStory({ storyId, file, epicId }) {
     description: toAdf(content),
   };
   if (epicKey) {
-    fields['parent'] = { key: epicKey };
+    fields['parent'] = issueRef(epicKey);
   }
   if (storyPoints !== null) {
     // customfield_10016 is the standard Story Points field in JIRA Cloud.
     fields['customfield_10016'] = storyPoints;
   }
-  return jiraFetch(cfg, '/issue', { method: 'POST', body: { fields } });
+  return byKey(await jiraFetch(cfg, '/issue', { method: 'POST', body: { fields } }));
 }
 
 async function createSubtasks({ storyId, file, storyAdoId: parentKey }) {
@@ -179,8 +185,8 @@ async function createSubtasks({ storyId, file, storyAdoId: parentKey }) {
       summary:     `${storyId}: ${titleLine}`,
       description: toAdf(body),
     };
-    if (parentKey) fields['parent'] = { key: String(parentKey) };
-    const created = await jiraFetch(cfg, '/issue', { method: 'POST', body: { fields } });
+    if (parentKey) fields['parent'] = issueRef(parentKey);
+    const created = byKey(await jiraFetch(cfg, '/issue', { method: 'POST', body: { fields } }));
     results.push(created);
   }
   return results;
@@ -206,9 +212,9 @@ async function createBug({ storyId, title, description, severity = 3, tcId, stor
     priority:    { name: priority },
   };
   if (storyPmId) {
-    fields['parent'] = { key: String(storyPmId) };
+    fields['parent'] = issueRef(storyPmId);
   }
-  return jiraFetch(cfg, '/issue', { method: 'POST', body: { fields } });
+  return byKey(await jiraFetch(cfg, '/issue', { method: 'POST', body: { fields } }));
 }
 
 async function setState({ storyId, state }) {
@@ -242,6 +248,12 @@ async function setAssignee({ cfg: given, adoId, assignee }) {
   return { assigned: true };
 }
 
+/** Where an issue stands: { state, done }. */
+async function getProgress({ cfg, adoId }) {
+  const { fields } = await jiraFetch(cfg, `/issue/${encodeURIComponent(adoId)}?fields=status`);
+  return { state: fields.status.name, done: (fields.status.statusCategory || {}).key === 'done' };
+}
+
 // CLI
 function parseArgs(argv) {
   const out = { _: [] };
@@ -266,4 +278,4 @@ if (require.main === module) {
   map[sub]().then(r => console.log(JSON.stringify(r, null, 2))).catch(e => { console.error(e); process.exit(1); });
 }
 
-module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, createBug, addComment, setAssignee };
+module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, createBug, addComment, setAssignee, getProgress };

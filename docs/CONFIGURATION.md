@@ -11,6 +11,7 @@ your-project/
 ├── .githooks/                    ← git hooks that protect main / release / develop (Setup → Git)
 └── .evyasys/                     ← commit all of this (except .cache and qa/runs, git-ignored automatically)
     ├── project.yaml              ← board + notification + git settings
+    ├── automation/               ← delivery automation (optional, written by Setup; do not edit)
     ├── git-policy.json           ← extra protected branches (the built-in list always applies)
     ├── CONTEXT.md                ← always-loaded project summary (generated)
     ├── board/epics/EP-001/stories/EVYA-1042/   ← UserStory · TechBrainstorm · DevSummary · CodeReview · TestPlan · ReleaseNotes · BuildReport · subtasks/
@@ -48,6 +49,7 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 | `/evyasys:Qa signoff` | QA started · Done | Cases and acceptance criteria passed, gates, open defects |
 | `/evyasys:Qa run` | GO / CONDITIONAL / NO-GO · Defect candidates | Readiness with reasons; grouped defects with severity |
 | `/evyasys:Qa release` | Release | Version, stories, gates, what changed, known issues |
+| A merge on the server (delivery automation, optional) | Merged for testing · Live | The stories, the pull request, who has them now, the security check if there is one, the release note |
 
 **What the commands change on the board:** `Plan` creates or updates the Epic → Story → Task hierarchy with parent links and dependency links (each item tagged `evya:<ID>`, so re-runs never duplicate) and records the Evyasys ID ↔ board ID map in `.evyasys/.ado-map.json`, which is written back into the story files. `Build` moves a story to *In Progress* (when you approve the approach) and *Ready for QA* — with Git set up only once its pull request is open, together with its tasks (*Done*) and a comment carrying the full report. `Qa signoff` moves it to *In QA* and *Done*, and each bug you approve is created as one work item linked to its story.
 

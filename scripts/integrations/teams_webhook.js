@@ -44,6 +44,8 @@ function workItemUrl(cfg, pmId) {
   if (cfg.pmTool === 'devops' && cfg.azure.org && cfg.azure.project) {
     return `https://dev.azure.com/${encodeURIComponent(cfg.azure.org)}/${encodeURIComponent(cfg.azure.project)}/_workitems/edit/${encodeURIComponent(pmId)}`;
   }
+  // An older ID map may hold Jira's internal number, which is no address anybody can open.
+  if (cfg.pmTool === 'jira' && /^\d+$/.test(String(pmId))) return null;
   if (cfg.pmTool === 'jira' && cfg.jira.domain) return `https://${cfg.jira.domain}/browse/${encodeURIComponent(pmId)}`;
   if (cfg.pmTool === 'github' && cfg.github.owner && cfg.github.repo) return `https://github.com/${cfg.github.owner}/${cfg.github.repo}/issues/${encodeURIComponent(pmId)}`;
   return null;
@@ -365,6 +367,37 @@ async function prReviewed({ storyId, title, pmId, prUrl, prNumber, decision, blo
   ], [prUrl ? { type: 'Action.OpenUrl', title: `Open PR${prNumber ? ` #${prNumber}` : ''}`, url: prUrl } : null, openAction(cfg, pmId)]));
 }
 
+// ── After a merge (server automation) ─────────────────────────────────────────
+
+const openPullRequest = (url, number) => (url ? { type: 'Action.OpenUrl', title: `Open PR #${number}`, url } : null);
+
+function mergedStories(cfg, stories) {
+  return table('Stories', [{ title: 'Story', width: 'auto' }, { title: 'Title', width: 'stretch' }, { title: boardName(cfg), width: 'auto' }],
+    stories.map(s => [s.storyId, s.title || '—', s.pmId ? idLink(cfg, s.pmId) : 'local']));
+}
+
+async function prMerged({ stories, prUrl, prNumber, branch, state, assignee, security }) {
+  const cfg = await loadConfig();
+  return post(card([
+    header({ tone: 'good', icon: '🧪', stage: 'Merged', title: `${plural(stories.length, 'story')} ready to test`, subtitle: `PR #${prNumber} is now in ${branch}` }),
+    facts([state ? ['Status', state] : null, assignee ? ['Tester', assignee] : null, security ? ['Security check', security] : null]),
+    mergedStories(cfg, stories),
+    next(`/evyasys:Qa signoff ${stories[0].storyId}`),
+  ], [openPullRequest(prUrl, prNumber), openAction(cfg, stories[0].pmId)]));
+}
+
+async function released({ stories, prUrl, prNumber, branch, state, assignee, security, releaseUrl, unsigned, bringBackTo }) {
+  const cfg     = await loadConfig();
+  const flagged = (unsigned || []).length > 0;
+  return post(card([
+    header({ tone: flagged ? 'progress' : 'good', icon: '🚀', stage: 'Released', title: `${plural(stories.length, 'story')} live`, subtitle: `PR #${prNumber} is now in ${branch}` }),
+    facts([state ? ['Status', state] : null, assignee ? ['Owner', assignee] : null, security ? ['Security check', security] : null]),
+    mergedStories(cfg, stories),
+    flagged ? note(`⚠️ Released without a QA sign-off: ${unsigned.join(', ')}`, 'Attention') : null,
+    bringBackTo ? note(`⚠️ This was a hotfix. Bring it into ${bringBackTo} too, or the next release brings the problem back.`, 'Attention') : null,
+  ], [releaseUrl ? { type: 'Action.OpenUrl', title: 'Release note', url: releaseUrl } : null, openPullRequest(prUrl, prNumber), openAction(cfg, stories[0].pmId)]));
+}
+
 // ── Event dispatch ────────────────────────────────────────────────────────────
 
 const EVENT_MAP = {
@@ -384,6 +417,8 @@ const EVENT_MAP = {
   'pr-raised':              (p) => prRaised(p),
   'pr-blocked':             (p) => prBlocked(p),
   'pr-reviewed':            (p) => prReviewed(p),
+  'pr-merged':              (p) => prMerged(p),
+  'released':               (p) => released(p),
 };
 
 /** Called by notify-adapter with { event, storyId, ...extras }. */

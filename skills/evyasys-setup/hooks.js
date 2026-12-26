@@ -174,6 +174,7 @@ module.exports = async function (ctx) {
 
   // ── Git — the protected-branch guard and pull-request settings ───────────────
   if (gitSettings && git.enabled)  await setupGit.applyGit({ ctx, cfg, config, git, before: cfg.git });
+  if (gitSettings && git.enabled)  await setupGit.applyAutomation({ ctx, cfg: { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } } });
   if (gitSettings && !git.enabled) ctx.send(setupGit.switchedOff(cfg.repoRoot));
 
   // ── Summary ───────────────────────────────────────────────────────────────────

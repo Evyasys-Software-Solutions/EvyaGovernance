@@ -22,7 +22,7 @@ node -e "const f=require('fs'),p=require('path'),h=process.env.CLAUDE_CONFIG_DIR
 
 Then load these files from `<plugin-ai>/workflows/diagnose/` (fall back to `.ai/workflows/diagnose/` if not found at the plugin path):
 1. `AGENT.md` — the diagnostician role
-2. `PROMPT.md` — the 20 checks
+2. `PROMPT.md` — the 21 checks
 3. `CHECKLIST.md` — the self-review
 
 Follow `PROMPT.md` exactly. Run every check in parallel where possible. Emit the human-readable report and the structured `<!-- EVYADIAGNOSE ... -->` tail.

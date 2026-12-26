@@ -274,6 +274,14 @@ async function setAssignee({ cfg: given, adoId, assignee }) {
   return { assigned: true };
 }
 
+/** Where an issue stands: { state, done }. The state is the one its label stands for, '' without one. */
+async function getProgress({ cfg, adoId }) {
+  const issue  = await ghFetch(cfg, `/issues/${adoId}`);
+  const labels = (issue.labels || []).map(l => l.name);
+  const state  = Object.keys(STATE_LABELS).find(name => labels.includes(STATE_LABELS[name])) || '';
+  return { state: issue.state === 'closed' ? 'Done' : state, done: issue.state === 'closed' };
+}
+
 // CLI
 function parseArgs(argv) {
   const out = { _: [] };
@@ -298,4 +306,4 @@ if (require.main === module) {
   map[sub]().then(r => console.log(JSON.stringify(r, null, 2))).catch(e => { console.error(e); process.exit(1); });
 }
 
-module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, createBug, addComment, setAssignee };
+module.exports = { findEpic, createEpic, createStory, createSubtasks, setState, createBug, addComment, setAssignee, getProgress };

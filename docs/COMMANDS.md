@@ -164,6 +164,8 @@ Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section),
 - No server, no sign-in, another host, or the board does not answer: your work is still saved on your computer, one line says what is missing, and the next "save" finishes it. Pull requests can be opened on GitHub and Azure Repos.
 - Board links: Azure DevOps (branch and pull request on the item, `AB#` from GitHub), Jira (a comment with the link), GitHub Issues (`Refs #`).
 
+**After the merge.** With the delivery automation on (`/evyasys:Setup`, GitHub or Azure Repos) the server moves the story, gives it to the tester or owner, tells the team and writes the release note. See the [Git workflow guide](GIT_WORKFLOW.md).
+
 **Your project's own rules.** Setup detects and shows them once; `/evyasys:Setup` changes or clears any of them later. They are `git:` settings in `.evyasys/project.yaml` — see [Getting started](GETTING_STARTED.md#set-up-a-project).
 
 Three layers protect the shared branches:

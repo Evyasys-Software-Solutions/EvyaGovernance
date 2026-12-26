@@ -115,6 +115,7 @@ function gitConfig(section) {
   // `enabled: "false"` records the answer "this project does not use Git", so nobody is asked again.
   const g          = section || {};
   const gitEnabled = !!section && g.enabled !== 'false';
+  const automation = g.automation || 'off';
   return {
     configured:        !!section,
     enabled:           gitEnabled,
@@ -132,12 +133,13 @@ function gitConfig(section) {
     draft:             g.draft === 'true',
     draftFirst:        g.draft_first !== 'false',
     stateAfterFirstCommit: g.state_after_first_commit || 'In Progress',
-    stateAfterPr:      g.state_after_pr || 'Ready for QA',
+    // With the server automation the merge makes a story ready for QA; until then its pull request is still being reviewed.
+    stateAfterPr:      g.state_after_pr || (automation === 'off' ? 'Ready for QA' : 'In Review'),
     taskState:         g.task_state || 'Done',
-    // Read by the delivery automation, which is not part of this version yet.
+    // The next two and the two people are used by the server automation (scripts/automation/on-merge.js).
     stateAfterIntegration: g.state_after_dev_merge || 'Ready for QA',
     stateAfterProduction:  g.state_after_main_merge || 'Done',
-    automation:        g.automation || 'off',
+    automation,
     qaAssignee:        process.env.EVYASYS_QA_ASSIGNEE || g.qa_assignee || '',
     owner:             process.env.EVYASYS_OWNER || g.owner || '',
     reviewEnabled:     g.review !== 'false',
@@ -182,6 +184,8 @@ async function loadConfig({ ctx } = {}) {
     org:     process.env.AZURE_ORG     || userCreds.AZURE_ORG     || (project.azure_devops && project.azure_devops.org)     || '',
     project: process.env.AZURE_PROJECT || userCreds.AZURE_PROJECT || (project.azure_devops && project.azure_devops.project) || '',
     pat:     process.env.AZURE_PAT     || userCreds.AZURE_PAT     || '',
+    // Only a running Azure Pipelines job has one (azure-auth.js).
+    accessToken: process.env.SYSTEM_ACCESSTOKEN || '',
   };
 
   // ── Teams ─────────────────────────────────────────────────────────────────────

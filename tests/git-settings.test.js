@@ -21,13 +21,13 @@ const { loadConfig, gitConfig, webhookKey } = require('../scripts/lib/config');
 const tmp = name => fs.mkdtempSync(path.join(os.tmpdir(), `evya-${name}-`));
 const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
 
-async function setup(root, answers) {
+async function setup(root, answers, confirm = false) {
   const saved = { ...process.env };
   Object.assign(process.env, { EVYASYS_REPO_ROOT: root, EVYASYS_DRY_RUN: '0' });
   const out = [];
   try {
     const block = { pm_tool: 'local', notification_tool: 'none', compress_preference: 'keep', ...answers };
-    await require('../skills/evyasys-setup/hooks')({ agentResult: `<!-- EVYACONFIG\n${JSON.stringify(block)}\n-->`, args: [], send: m => out.push(m), confirm: async () => false });
+    await require('../skills/evyasys-setup/hooks')({ agentResult: `<!-- EVYACONFIG\n${JSON.stringify(block)}\n-->`, args: [], send: m => out.push(m), confirm: async () => confirm });
     return { out: out.join('\n'), cfg: await loadConfig({}), yaml: fs.readFileSync(path.join(root, '.evyasys/project.yaml'), 'utf8') };
   } finally {
     for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
@@ -134,7 +134,7 @@ const ALL = {
 
 test('setup: every project value is stored, kept on a re-run that does not mention it, changed when given and cleared with "none"', async () => {
   const root = tmp('values'); git(root, 'init', '-q', '-b', 'main'); git(root, 'remote', 'add', 'origin', 'https://github.com/o/r.git');
-  const first = await setup(root, ALL);
+  const first = await setup(root, ALL, true);
   const g = first.cfg.git;
   assert.deepEqual([g.alias, g.baseBranch, g.productionBranch, g.commitStyle, g.draftFirst, g.stateAfterPr, g.stateAfterIntegration, g.stateAfterProduction, g.automation, g.qaAssignee, g.owner],
     ['cp', 'integration', 'live', 'ticket', false, 'In Review', 'Testing', 'Closed', 'github', 'qa@example.com', 'owner@example.com']);

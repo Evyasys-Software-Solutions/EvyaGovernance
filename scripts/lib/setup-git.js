@@ -9,6 +9,8 @@
  *   applyGit({ ctx, cfg, config, git, before }) → installs the protected-branch guard (all three local layers), then — after its own confirmation —
  *                               applies server-side branch protection on GitHub or prints the steps for Azure Repos / others
  *                               (git = the settings as saved now, before = as they were)
+ *   applyAutomation({ ctx, cfg })  → after its own confirmation, writes the delivery automation of the Git server (automation-install.js), or switches
+ *                               the setting back off with the reason (cfg = as saved now)
  *   summary(git)                   → one line for Setup's closing message
  *
  * Nothing here touches the PM tool or the notifier. The server call is the only external action; it is confirmed first and runs
@@ -19,6 +21,8 @@ const path = require('path');
 const { runIntegration } = require('./dryrun');
 const gitInstall = require('./git-install');
 const gitProtect = require('./git-protect');
+const automation = require('./automation-install');
+const { mergeYamlFile } = require('./yaml-merge');
 const gitOps     = require('./git-ops');
 const guard      = require('./git-guard');
 const naming     = require('./git-naming');
@@ -155,10 +159,38 @@ async function applyGit({ ctx, cfg, config, git, before }) {
   await serverProtection({ ctx, cfg, config, git, extra });
 }
 
+async function applyAutomation({ ctx, cfg }) {
+  if (cfg.git.automation === 'off') {
+    if (automation.isInstalled(cfg.repoRoot)) ctx.send(`ℹ️  The delivery automation is off. Its files are still there but do nothing; delete ${automation.HOME}/ and ${automation.WORKFLOWS.github} if you want them gone.`);
+    return;
+  }
+  // The setting also decides which state a finished pull request gives a story, so it must not say "on" when nothing runs.
+  const leaveOff = () => mergeYamlFile(cfg.project.file, { git: { automation: 'off' } });
+  const reason   = automation.gap(cfg);
+  if (reason) { leaveOff(); ctx.send(`ℹ️  The delivery automation stays off: ${reason}. Everything else works without it.`); return; }
+
+  const { files, problems } = automation.pending(cfg);
+  if (files.length > 0) {
+    const fresh  = !automation.isInstalled(cfg.repoRoot);
+    const server = cfg.git.automation === 'github' ? 'GitHub Actions' : 'Azure Pipelines';
+    const workflow = automation.WORKFLOWS[cfg.git.automation];
+    if (!(await ctx.confirm(`${fresh ? 'Add' : 'Update'} the delivery automation for ${server}? It writes ${files.length} file(s) into ${automation.HOME}/${files.includes(workflow) ? ` and ${workflow}` : ''}. After a pull request was merged it moves the stories, gives them to the right person, tells the team and writes the release note. It never merges or pushes anything. No secret is stored in these files.`))) {
+      if (fresh) leaveOff();
+      ctx.send(fresh ? 'The delivery automation stays off. Run /evyasys:Setup again whenever you want it.' : 'The delivery automation was left as it is.');
+      return;
+    }
+    automation.install(cfg);
+    ctx.send(`⚙️  Delivery automation for ${server} ${fresh ? 'added' : 'updated'}: ${automation.HOME}/ · ${workflow}`);
+  } else ctx.send('⚙️  Delivery automation: already up to date.');
+  problems.forEach(p => ctx.send(`⚠️  ${p}`));
+  const all = automation.steps(cfg);
+  ctx.send(`A few things are left to do on the server, ${all.length} short steps, some optional. First: ${all[0].title.toLowerCase()} — ${all[0].text}`);
+}
+
 /** A pull request can only be opened from here on GitHub and Azure Repos; saying "on" for any other host would fail every Build. */
 function hostSupportsPullRequests(repoRoot, remote) {
   const url = gitOps.isRepo(repoRoot) ? gitOps.remoteUrl(repoRoot, remote) : null;
   return !!url && !!parseRemote(url);
 }
 
-module.exports = { readAnswers, applyGit, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };
+module.exports = { readAnswers, applyGit, applyAutomation, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };

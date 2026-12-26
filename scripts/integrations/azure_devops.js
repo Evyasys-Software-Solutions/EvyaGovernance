@@ -15,13 +15,14 @@
  *   existing work item instead of creating a duplicate. Each accepts an
  *   already-loaded `cfg` to avoid re-reading config per call.
  *
- * Delivery API: setAssignee, linkBranch (the branch shows up under "Development" on the work item).
+ * Delivery API: setAssignee, getProgress, linkBranch (the branch shows up under "Development" on the work item).
  */
 const fs = require('fs');
 const path = require('path');
 const { loadConfig } = require('../lib/config');
 const { markdownToHtml } = require('../lib/markdown-to-html');
 const { parseRetryAfter, isFatalNetworkError } = require('../lib/http-retry');
+const { boardAuth } = require('../lib/azure-auth');
 
 const ADO_TAG_PREFIX    = 'evya:';
 const TAG_SEPARATOR     = '; ';
@@ -37,8 +38,6 @@ const BOARD_FIELDS      = ['System.Id', 'System.Title', 'System.State', 'System.
 const HIERARCHY_PARENT  = 'System.LinkTypes.Hierarchy-Reverse';
 const DEPENDENCY_PRED   = 'System.LinkTypes.Dependency-Reverse';
 const AC_FIELD          = 'Microsoft.VSTS.Common.AcceptanceCriteria';
-
-function authHeader(pat) { return 'Basic ' + Buffer.from(':' + pat).toString('base64'); }
 
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
@@ -69,7 +68,8 @@ async function adoFetch(cfg, suffix, { method = 'GET', body, contentType = JSON_
   if (!cfg.azure.org || !cfg.azure.project) {
     throw new Error('AZURE_ORG / AZURE_PROJECT not set (check .evyasys/project.yaml or env).');
   }
-  if (!cfg.azure.pat) {
+  const authorization = boardAuth(cfg.azure);
+  if (!authorization) {
     throw new Error('No PAT available. Run scripts/login.sh (macOS/Linux) or scripts/setup.ps1 (Windows) once.');
   }
   const fetchFn   = typeof fetch !== 'undefined' ? fetch : require('node-fetch');
@@ -82,7 +82,7 @@ async function adoFetch(cfg, suffix, { method = 'GET', body, contentType = JSON_
       signal: require('../lib/http-timeout').timeoutSignal(),
         method,
         headers: {
-          'Authorization': authHeader(cfg.azure.pat),
+          'Authorization': authorization,
           'Content-Type': contentType,
           'Accept': 'application/json',
         },
@@ -591,6 +591,14 @@ async function setAssignee({ cfg: given, adoId, assignee }) {
   return { assigned: true };
 }
 
+/** Where a work item stands: { state, done }. A removed item counts as done: nothing may bring it back. */
+async function getProgress({ cfg, adoId }) {
+  const item   = await adoFetch(cfg, `workitems/${toNumericId(adoId)}?fields=System.WorkItemType,System.State&api-version=7.1`);
+  const state  = item.fields['System.State'];
+  const known  = (await validStates(cfg, item.fields['System.WorkItemType'])).find(s => s.name === state);
+  return { state, done: !!known && ['Completed', 'Removed'].includes(known.category) };
+}
+
 /** Show a branch of an Azure Repos repository on the work item. `project` is the repository's own, which may differ from the board's. */
 async function linkBranch({ cfg: given, adoId, project, repo, branch }) {
   const cfg = given || await loadConfig();
@@ -635,5 +643,5 @@ if (require.main === module) {
 
 module.exports = {
   findEpic, createEpic, createStory, createSubtasks, setState, getWorkItem, createBug,
-  listBoard, getItems, findByEvyaIds, upsertWorkItem, linkDependency, addComment, setAssignee, linkBranch,
+  listBoard, getItems, findByEvyaIds, upsertWorkItem, linkDependency, addComment, setAssignee, getProgress, linkBranch,
 };

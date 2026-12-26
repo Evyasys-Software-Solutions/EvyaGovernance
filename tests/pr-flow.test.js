@@ -168,7 +168,10 @@ test('pr_host (GitHub): creates idempotently, comments, never exposes the token 
 
   assert.deepEqual(await prHost.createPullRequest({ cfg: { ...cfg, dryRun: true }, remoteUrl, branch: 'b', base: 'main', title: 't', body: 'b' }), { dryRun: true });
   await assert.rejects(prHost.createPullRequest({ cfg, remoteUrl: 'https://gitlab.com/o/r', branch: 'b', base: 'main', title: 't', body: 'b' }), /not a GitHub or Azure Repos address/);
-  assert.deepEqual(Object.keys(prHost).sort(), ['commentOnPullRequest', 'createPullRequest', 'findPullRequest', 'markReady', 'updatePullRequest']);
+  assert.deepEqual(Object.keys(prHost).sort(), ['commentOnPullRequest', 'createPullRequest', 'findOwnComment', 'findPullRequest', 'markReady', 'mergedPullRequest', 'publishPreRelease',
+    'pullRequestChecks', 'pullRequestCommits', 'releaseUrl', 'saveOwnComment', 'updatePullRequest']);
+  const code = require('fs').readFileSync(require.resolve('../scripts/integrations/pr_host'), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+  assert.doesNotMatch(code, /\/merges?\b|\/reviews\b|\/reviewers\b|autoComplete|mergePullRequest|completionOptions|'PUT'|git\/refs/, 'nothing here can merge, approve or move a branch');
 });
 
 test('pr_host: a description changes only between our markers, and a draft becomes ready — on both hosts, without any other call', async () => {

@@ -41,6 +41,7 @@
 - [ ] Detected values shown in one summary; anything not found has a default, nothing stops Setup
 - [ ] Technical questions only for Developer / All
 - [ ] User told that the QA and owner names are committed with the project; no token or webhook in any `git_*` field
+- [ ] Delivery automation offered only for GitHub / Azure Repos; its server steps shown one at a time; secrets typed by the user outside this chat
 
 ## Confirmation (Step 4)
 - [ ] Summary table shown before any file is written
