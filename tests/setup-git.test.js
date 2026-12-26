@@ -17,6 +17,10 @@ function repo(remote) {
   return root;
 }
 
+// The person's settings and credentials live in the home folder; tests get one of their own.
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-setup-home-'));
+Object.assign(process.env, { HOME, USERPROFILE: HOME });
+
 const CONFIG = {
   pm_tool: 'local', notification_tool: 'none', compress_preference: 'keep',
   git_enabled: 'yes', git_remote: 'origin', git_base_branch: 'main', git_protected_branches: 'staging, hotfix/*, bad branch;rm',
@@ -43,10 +47,14 @@ test('setup: the git step saves flat git: keys, installs every guard layer and r
   const root = repo('https://dev.azure.com/org/Proj/_git/repo');
   const { out, cfg } = await runSetup(root, CONFIG);
 
-  assert.deepEqual(cfg.git, {
-    configured: true, remote: 'origin', baseBranch: 'main', protectedBranches: ['staging', 'hotfix/*'], branchPrefix: 'feature/',
-    prEnabled: true, draft: false, stateAfterPr: 'Ready for QA', taskState: 'Done', reviewEnabled: true, blockedOperations: [],
+  const { raw, types, ...git } = cfg.git;
+  assert.deepEqual(git, {
+    configured: true, enabled: true, remote: 'origin', baseBranch: 'main', productionBranch: '', protectedBranches: ['staging', 'hotfix/*'],
+    alias: '', branchPattern: '', typesSaved: false, branchPrefix: 'feature/', commitStyle: 'conventional',
+    prEnabled: true, draft: false, draftFirst: true, stateAfterPr: 'Ready for QA', stateAfterIntegration: 'Ready for QA', stateAfterProduction: 'Done',
+    automation: 'off', qaAssignee: '', owner: '', taskState: 'Done', reviewEnabled: true, blockedOperations: [],
   });
+  assert.deepEqual(types.map(t => t.name), ['feature', 'bugfix', 'feedback', 'hotfix']);
   assert.deepEqual(gitInstall.verify(root), []);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.evyasys/git-policy.json'), 'utf8')).protected, ['hotfix/*', 'staging']);
   assert.match(out, /Protected branches — main, master, develop.*staging, hotfix\/\*/);
@@ -56,10 +64,11 @@ test('setup: the git step saves flat git: keys, installs every guard layer and r
   assert.doesNotMatch(fs.readFileSync(path.join(root, '.evyasys/project.yaml'), 'utf8'), /bad branch/);
 });
 
-test('setup: answering no changes nothing — no guard, no git: section, and Build keeps its older behaviour', async () => {
+test('setup: answering no is recorded, installs nothing and turns pull requests off', async () => {
   const root = repo('https://github.com/o/r.git');
-  const { cfg } = await runSetup(root, { ...CONFIG, git_enabled: 'no' });
-  assert.equal(cfg.git.configured, false);
+  const { cfg, out } = await runSetup(root, { ...CONFIG, git_enabled: 'no' });
+  assert.deepEqual([cfg.git.configured, cfg.git.enabled], [true, false]);
+  assert.match(out, /Git is off for this project — everything else works the same/);
   assert.equal(cfg.git.prEnabled, false);
   assert.ok(!fs.existsSync(path.join(root, '.githooks')));
   assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-git-guard.js')));
@@ -110,8 +119,8 @@ test('git-protect: request body forbids force pushes and deletion, includes admi
 
 test('blocked operations: only known operations are saved, written to the policy and read back by the guard and Build', () => {
   const fsx = require('fs'); const osx = require('os'); const pathx = require('path');
-  const settings = require('../scripts/lib/setup-git').gitSettings({ git_blocked_operations: 'Push, pull, rm -rf, switch' });
-  assert.equal(settings.blocked_operations, 'push,pull,switch');
+  const settings = require('../scripts/lib/setup-git').readAnswers({ git_enabled: 'yes', git_blocked_operations: 'Push, pull, rm -rf, switch' });
+  assert.equal(settings.settings.blocked_operations, 'push,pull,switch');
   const repo = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'evya-blocked-'));
   require('../scripts/lib/git-install').install(repo, { blockedOperations: ['push', 'Pull'] });
   assert.deepEqual(require('../scripts/lib/git-guard').loadBlockedOperations(repo), ['pull', 'push']);

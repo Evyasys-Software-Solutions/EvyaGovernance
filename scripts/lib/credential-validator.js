@@ -52,7 +52,7 @@ async function validateAdo({ org, pat }) {
   }
   if (res.status === 401) return { ok: false, message: `❌ Azure DevOps PAT is invalid or expired. Re-generate at: https://dev.azure.com/${org}/_usersSettings/tokens` };
   if (res.status === 404) return { ok: false, message: `❌ Azure DevOps org "${org}" not found. Check the organisation name (case-sensitive).` };
-  return { ok: false, message: `❌ Azure DevOps returned HTTP ${res.status}. Check org name and PAT scope (needs Work Items Read & Write).` };
+  return { ok: false, message: `❌ Azure DevOps returned HTTP ${res.status}. Check org name and PAT scope (needs Work Items Read & write, and Code Read & write when the code is in Azure Repos).` };
 }
 
 // ── JIRA ──────────────────────────────────────────────────────────────────────

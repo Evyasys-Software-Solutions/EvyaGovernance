@@ -35,6 +35,13 @@
 - [ ] If not set: one-time Y/N question asked; preference saved to `~/.evyasys/settings.json`
 - [ ] Compression choice never asked twice on the same machine
 
+## Role and Git (Step 3b)
+- [ ] Role asked once per person; saved on this computer only
+- [ ] "Uses Git?" asked once; a recorded "no" is not asked again unless the user brings it up
+- [ ] Detected values shown in one summary; anything not found has a default, nothing stops Setup
+- [ ] Technical questions only for Developer / All
+- [ ] User told that the QA and owner names are committed with the project; no token or webhook in any `git_*` field
+
 ## Confirmation (Step 4)
 - [ ] Summary table shown before any file is written
 - [ ] Sensitive values (tokens, passwords) shown as `•••••••` — never printed in plain text
@@ -43,5 +50,5 @@
 
 ## Output (Step 5)
 - [ ] Exactly one `<!-- EVYACONFIG ... -->` block emitted
-- [ ] All 30 config fields present in the JSON (empty strings for unused)
+- [ ] All config fields present in the JSON (empty strings for unused)
 - [ ] Closing message references `/evyasys:Docs` as the next step (it also writes module knowledge — no separate command)

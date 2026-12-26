@@ -13,7 +13,7 @@ const blocked = (command, branch, upstream, extra) => verdict(command, branch, u
 
 test('protected branches: the built-ins always apply, case-insensitively, and projects can only add', () => {
   for (const name of ['main', 'master', 'develop', 'release', 'release/4.1', 'releases/1', 'Main', 'refs/heads/main', 'production']) assert.ok(guard.isProtectedBranch(name), name);
-  for (const name of ['feature/main', 'evya/EVYA-1-login', 'maintenance', 'releasenotes', 'my-develop', null, '']) assert.ok(!guard.isProtectedBranch(name), String(name));
+  for (const name of ['feature/main', 'evya/EVYA-1-login', 'maintenance', 'my-release', 'my-develop', null, '']) assert.ok(!guard.isProtectedBranch(name), String(name));
   assert.ok(guard.isProtectedBranch('staging', ['staging']));
   assert.ok(guard.isProtectedBranch('main', ['staging']));
 });

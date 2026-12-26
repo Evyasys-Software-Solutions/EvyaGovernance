@@ -23,7 +23,7 @@
  * become work items.
  */
 const { loadConfig }  = require('../../scripts/lib/config');
-const { reject } = require('../../scripts/lib/hook-ctx');
+const { reject, available } = require('../../scripts/lib/hook-ctx');
 const pm              = require('../../scripts/lib/pm-adapter');
 const notify          = require('../../scripts/lib/notify-adapter');
 const report          = require('../../scripts/lib/qa-report');
@@ -120,8 +120,8 @@ module.exports = async function (ctx) {
   }
 
   // 6. Story sign-off or app-level notification
-  if (gated && cfg.pmTool !== 'local') await pm.ensureCredentials(cfg);
-  if (gated && hasNotify) await notify.ensureCredentials(cfg);
+  if (gated && cfg.pmTool !== 'local') await available(ctx, `Updating ${labels.pmLabel}`, () => pm.ensureCredentials(cfg));
+  if (gated && hasNotify) await available(ctx, `The ${labels.notifyLabel} message`, () => notify.ensureCredentials(cfg));
   if (entries.length > 0) {
     const done = await story.finaliseStories({ cfg, entries, collected, prepared, labels });
     done.forEach(d => ctx.send(report.renderStoryLine(d, labels)));
@@ -133,8 +133,7 @@ module.exports = async function (ctx) {
 
   // 7. Bugs — grouped, one work item per approved cluster
   if (filing) {
-    if (approved.length > 0) {
-      await pm.ensureCredentials(cfg);
+    if (approved.length > 0 && await available(ctx, `Filing in ${labels.pmLabel}`, () => pm.ensureCredentials(cfg))) {
       const result = await pipeline.fileApproved({ cfg, prepared, approved, labels, storyId: entries.length === 1 ? entries[0].story.storyId : null });
       finalInfo.filed = result.filed;
       if (result.errors.length > 0) ctx.send(report.renderIssues('Bug filing problems', result.errors.map(message => ({ message }))));

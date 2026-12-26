@@ -56,7 +56,7 @@ For Azure DevOps, JIRA, or GitHub Projects, collect credentials then validate be
 **If Azure DevOps:**
 - Ask: "Azure DevOps organisation name?" (e.g. `EvyaCorp`)
 - Ask: "Azure DevOps project name?" (e.g. `CustomerPortal`)
-- Ask: "Do you have a Personal Access Token?" — scope needed: Work Items Read & write. Generate at: `https://dev.azure.com/<org>/_usersSettings/tokens`. Collect the token — it will be saved encrypted.
+- Ask: "Do you have a Personal Access Token?" — scope needed: Work Items Read & write, plus Code Read & write if the code is in Azure Repos (for pull requests). Generate at: `https://dev.azure.com/<org>/_usersSettings/tokens`. Collect the token — it will be saved encrypted.
 - **→ Validate immediately:**
   ```
   node "$VALIDATOR" ado --org "<org>" --pat "<pat>"
@@ -127,7 +127,7 @@ For Teams, Slack, WhatsApp, or Email, collect credentials then validate before c
 > ```
 
 **If Teams:**
-- Ask: "Teams incoming webhook URL for this project's channel?" — Teams channel → ··· → Connectors → Incoming Webhook → copy URL. This URL goes into `project.yaml` (not the credentials file).
+- Ask: "Teams incoming webhook URL for this project's channel?" — Teams channel → ··· → Connectors → Incoming Webhook → copy URL. The URL is a secret: it is stored encrypted on this computer, never in `project.yaml`.
 - **→ Validate immediately** (this sends a one-time test card to the channel):
   ```
   node "$VALIDATOR" teams --webhook "<url>"
@@ -136,7 +136,7 @@ For Teams, Slack, WhatsApp, or Email, collect credentials then validate before c
   - `ok: false` → Show the `message` field. Ask to re-enter the URL or skip.
 
 **If Slack:**
-- Ask: "Slack incoming webhook URL?" — create at `https://api.slack.com/messaging/webhooks`. Goes into `project.yaml`.
+- Ask: "Slack incoming webhook URL?" — create at `https://api.slack.com/messaging/webhooks`. The URL is a secret: it is stored encrypted on this computer, never in `project.yaml`.
 - **→ Validate immediately** (this sends a one-time test message to the channel):
   ```
   node "$VALIDATOR" slack --webhook "<url>"
@@ -218,27 +218,64 @@ Ask the user exactly once:
 
 ---
 
-## Step 3b — Git (protected branches and pull requests)
+## Step 3b — Your role, and Git
 
-Code reaches `main`, `release` and `develop` **only through a pull request** — Setup installs the guard that enforces it, and `/evyasys:Build` raises the pull requests. Ask once, plainly:
+**1. Role** — ask once (skip if it is already known: `node -e "require('<plugin>/scripts/lib/config').loadConfig({}).then(c => console.log(c.user.role || ''))"`):
 
-> **Set up Git for pull requests and branch protection?** (strongly recommended)
-> Installs a guard so nothing can be committed, pushed or merged straight into `main`, `master`, `develop`, `development`, `release*`, `production`, `prod` or `trunk` — not by Claude, not by a mistake, not by `git push`. `/evyasys:Build` then pushes a feature branch and opens the pull request when the story's tests and report are complete.
-> **(Y) Yes** · **(N) No — skip** (nothing changes; Build keeps its older behaviour)
+> **What do you mostly do here?** Design / concept · Planning · Development · QA / testing · All of it
 
-If **N**: set `git_enabled = "no"`, leave every `git_*` field empty and move on. If a `git:` section already exists in `project.yaml`, show it and ask whether to keep or change it.
+→ `role` = `design` / `planner` / `developer` / `qa` / `all`. It is saved on this computer only and just decides how things are worded and which questions you get. Anyone can run any command.
 
-If **Y** (read-only git only — `git remote get-url origin`, `git symbolic-ref refs/remotes/origin/HEAD`, `git branch -r`):
+**2. Git** — if `project.yaml` has `git.enabled: "false"`, do not ask (mention it in the "what I already know" summary). Otherwise:
 
-1. **Remote** — show the detected remote (default `origin`) and where it points (GitHub / Azure Repos / other). For anything that is not GitHub or Azure Repos say: "I can guard your branches, but you will open pull requests by hand" and set `git_pr_enabled = "false"`. No remote at all → same, and say so.
-2. **Base branch** — the branch pull requests target. Default: the detected default branch (`git_base_branch`).
-3. **More protected branches** — "The built-in list is always protected. Any other branch to protect (comma-separated, e.g. `staging`, `hotfix/*`)? Enter to skip." (`git_protected_branches`)
-4. **Branch prefix** — feature branches are `<prefix><StoryID>`; default `feature/` (`git_branch_prefix`).
-5. **Pull requests from Build** — "Should `/evyasys:Build` raise the pull request when a story is ready? (Y default)" → `git_pr_enabled`; "As a draft?" (N default) → `git_draft`; "After the PR, set the story to which state?" default `Ready for QA` (`git_state_after_pr`); "Should Build run an independent reviewer on the pull request?" (Y default) → `git_review`.
-6. **Blocked operations** — "Is any git operation to be switched off completely for this project? Choose from `push`, `pull`, `fetch`, `switch` (also covers `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone` — comma-separated, Enter for none." (`git_blocked_operations`). **What is enforced where:** Claude's own git commands are refused for every blocked operation; the git hooks also refuse `push` and `commit` for anyone; Evyasys itself (Build's branch, commit and pull request) refuses `switch`, `commit` and `push`, and Build then raises no pull request and says so. Other operations are not blocked in your own terminal — say so when you confirm. This is per project and can be changed by re-running Setup.
-7. **Server-side protection** — explain: "The local guards stop mistakes. Only the git host can stop a determined push. I can apply branch protection on GitHub for you (needs admin rights and `gh auth login`), or show you the steps for Azure Repos." Ask: **(A) apply it now** (GitHub only) · **(M) show me the steps** · **(S) skip** → `git_server_protection` = `apply` / `manual` / `skip`; and "How many approvals must a pull request have? (1 by default; 0 if you work alone)" → `git_required_reviews`. The hook asks for a final confirmation before touching the server.
+> **Does this project use Git (GitHub, Azure Repos, …)?** Yes · No · Not sure
 
-Never run any state-changing git command yourself. Set `git_enabled = "yes"`.
+Always run the free, read-only detection first — it answers "Not sure" (`repo: true` = yes):
+
+```
+node "<plugin>/scripts/lib/git-detect.js" --board-name "<Azure DevOps project / Jira key / GitHub repository from Step 1a>"
+```
+
+- **No** → `git_enabled = "no"`, leave the other `git_*` fields empty, say "Fine — everything works without it" and move on. Never bring it up again.
+- **Yes, but this folder is no repository** → still accept the settings; the hook saves them and installs the guard on the next Setup.
+- **Detection fails or finds nothing** → use the defaults below. Never stop Setup for it.
+
+**3. One summary to accept or change.** Everything here differs between projects and is saved in `project.yaml` (`git:`), so on a re-run show the `saved` values from the detection. Show it as a table in plain words, with the detected value or the default, and ask once: **"Use these? (yes · or tell me what to change)"**
+
+| Setting | Field | Default when nothing is found |
+|---|---|---|
+| Finished work comes together in | `git_base_branch` | `integration` from the detection, else the main branch |
+| What is live | `git_production_branch` | `production` from the detection, else `main` |
+| Kinds of work, and where each starts | `git_branch_types` | `feature=integration,bugfix=integration,feedback=integration,hotfix=production` (`integration` / `production` mean the two branches above; any other word is a branch name) |
+| Short name of the project | `git_alias` | `alias.value`; **ask when `alias.from` is `none`** and say what it is for: "used in branch names, e.g. `feature-cp-1042`". No answer → leave it out, names simply have none |
+| Branch names look like | `git_branch_pattern` | `pattern.value`, shown as the `example` |
+| Commit messages | `git_commit_style` | `commitStyle` (`ticket` = "[1042] Title", `conventional` = "feat(EVYA-1042): Title") |
+| After the pull request, the story becomes | `git_state_after_pr` | `Ready for QA` |
+| Merged for testing → the story becomes | `git_state_after_dev_merge` | `Ready for QA` |
+| Live → the story becomes | `git_state_after_main_merge` | `Done` |
+| Who tests a merged story | `git_qa_assignee` | empty |
+| Who owns a released story | `git_owner` | empty |
+
+Say with the last two: *"These names are saved in the project and committed with it, so everyone with access to the code can see them. Leave them empty to set them on the server instead (`EVYASYS_QA_ASSIGNEE`, `EVYASYS_OWNER`), which also wins over what is saved here."* The two merge states, the two names, *draft from the first commit* and *automation* below are **saved now and used by the automatic merge steps of a later version** — say so in one line, and do not press for answers.
+
+**4. Only for Development and All** — offer "Any technical settings to change? (Enter for the defaults)", and ask only about what they pick:
+
+| Setting | Field | Default |
+|---|---|---|
+| Remote | `git_remote` | the detected one, else `origin` |
+| Build raises the pull request | `git_pr_enabled` | yes; no when `pullRequests` is false (not GitHub / Azure Repos: "you open pull requests by hand") |
+| Pull request as a draft · draft from the first commit | `git_draft` · `git_draft_first` | no · yes |
+| Independent reviewer on the pull request | `git_review` | yes |
+| More protected branches | `git_protected_branches` | none. `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` and the two branches above always are |
+| Git operations switched off | `git_blocked_operations` | none. From `push`, `pull`, `fetch`, `switch` (also `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone`. Claude and Evyasys refuse all of them; the git hooks also refuse `push` and `commit` for anyone; the rest still work in your own terminal — say so |
+| Task state after the pull request | `git_task_state` | `Done` |
+| Automation runs on | `git_automation` | `off` (or `github` / `azure`) |
+| Protection on the server | `git_server_protection` | `skip`. "The local guard stops mistakes; only the server can stop a determined push." `apply` (GitHub, needs admin rights and the GitHub CLI) · `manual` (show the steps) |
+| Approvals a pull request needs | `git_required_reviews` | 1 (0 when working alone) |
+
+What the guard does, in one line: nobody — not Claude, not a mistake — commits or pushes straight into the protected branches; an unusual branch name is only questioned, never refused.
+
+**Filling the fields:** `""` keeps what is saved, `"none"` clears a setting back to its default, anything else is checked and saved. Set `git_enabled = "yes"` with the accepted values; when Git was not discussed on a re-run leave `git_enabled` empty. **Never put a token, password or webhook into a `git_*` field**, and never run a state-changing git command yourself.
 
 ---
 
@@ -252,12 +289,13 @@ Show a summary table before saving anything:
 | [PM-specific fields, e.g. Org, Project Key] | [values] | `project.yaml` |
 | [PM credential, e.g. PAT, API token] | ••••••• (hidden) | `~/.evyasys/credentials` (encrypted) |
 | Notification Tool | [tool name] | `project.yaml` |
-| [Notification URL / numbers] | [values] | `project.yaml` |
+| [Numbers / addresses] | [values] | `project.yaml` |
+| [Teams / Slack webhook] | ••••••• | `~/.evyasys/credentials` (encrypted) |
 | [Notification auth token if applicable] | ••••••• | `~/.evyasys/credentials` (encrypted) |
-| Git | [remote → provider], base [branch], protected: built-in list + [extras], blocked operations [list or none], prefix [feature/], PRs [on/off], after PR → [state], server protection [apply/manual/skip] | `project.yaml` (`git:`) + `.claude/` · `.githooks/` · `.evyasys/git-policy.json` |
+| Your role | [role] | `~/.evyasys/settings.json` (this computer only) |
+| Git | [not used] or [branches, name pattern with its example, commit style, states, names, pull requests on/off, extra protected / switched-off] | `project.yaml` (`git:`) + `.claude/` · `.githooks/` · `.evyasys/git-policy.json` |
 | Context Compression | [only include this row if compress_preference is "enable" or "disable"] Enable / Disable | `~/.evyasys/settings.json` (this machine only) |
 
-Omit the Git row when the user answered **N** to Step 3b.
 Omit the Context Compression row entirely when `compress_preference` is `"keep"` — the user made no change to it.
 
 Tell the user:
@@ -307,18 +345,30 @@ Output **exactly one** block in this format. All fields are required even if emp
   "release_output_dir": "",
   "release_naming_convention": "",
   "compress_preference": "keep",
-  "git_enabled": "no",
+  "role": "",
+  "git_enabled": "",
   "git_remote": "",
+  "git_alias": "",
+  "git_branch_types": "",
+  "git_branch_pattern": "",
   "git_base_branch": "",
+  "git_production_branch": "",
   "git_protected_branches": "",
-  "git_branch_prefix": "",
+  "git_commit_style": "",
   "git_pr_enabled": "",
   "git_draft": "",
+  "git_draft_first": "",
   "git_review": "",
   "git_state_after_pr": "",
+  "git_state_after_dev_merge": "",
+  "git_state_after_main_merge": "",
+  "git_task_state": "",
+  "git_automation": "",
+  "git_qa_assignee": "",
+  "git_owner": "",
+  "git_blocked_operations": "",
   "git_server_protection": "skip",
-  "git_required_reviews": "",
-  "git_blocked_operations": ""
+  "git_required_reviews": ""
 }
 -->
 ```
@@ -331,7 +381,7 @@ After outputting the block, tell the user:
 > - PM tool: [tool name]
 > - Notifications: [tool name]
 >
-> - Git: [protected branches guarded, pull requests on/off — only if Step 3b was answered Y]
+> - Git: [not used, or: protected branches guarded, pull requests on/off, branches like <example>]
 >
 > **Next step:** Run `/evyasys:Docs` to scan your codebase and generate the documentation layer (core documents, rules, digests, architecture, module knowledge) that all delivery commands depend on — and wire it into Claude Code.
 >

@@ -35,7 +35,10 @@ If you overrode a workflow in `.evyasys/workflows/<old-name>/`, move it to `plan
 | Blocked: "[evyasys:git-guard] … protected branch" | By design — create a feature branch (`git switch -c feature/<name>`) and raise a pull request. Setup's own files take the same road |
 | Build: "No pull request was raised" | Fix the numbered points it lists (usually a missing report section or a not-green full test run) and run Build again — nothing was changed on the board |
 | Build: "the protected-branch guard is not fully in place" | Run `/evyasys:Setup` (Git step) to repair it |
-| Build: "not a git repository" | Open Claude Code from inside your git repo — the review needs a diff |
+| "This folder is not connected to Git" | Fine if that is intended — everything else works. Otherwise open Claude Code from inside your repository |
+| "I stopped: … switching would have overwritten yours" | Nothing was changed. Save or move the named files, then try again |
+| "Both your copy and the one on the server have new changes" | Nothing was combined. Ask a developer to bring the two together |
+| Setup warns that a webhook is in `project.yaml` | It still works, but anyone who can read the repository can post to your channel. Create a new webhook, enter it in Setup (stored encrypted), delete the old `webhook:` line |
 | Build: a check "was never run" / "passed on different code" | Something changed after the checks ran; run them again after your last edit |
 | Build finds no checks | Add a `test`/`lint`/`build` script, or describe your commands in `.evyasys/checks.json` |
 | Plan: "an ID was taken on the board" | A teammate used it meanwhile — re-run `/evyasys:Plan` (fresh IDs from the live board) |

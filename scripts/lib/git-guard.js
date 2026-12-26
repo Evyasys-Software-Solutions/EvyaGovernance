@@ -1,7 +1,7 @@
 /**
  * Git guard — protected branches can only change through a pull request.
  *
- * `main`, `master`, `develop`, `development`, `release`, `release/*`, `releases/*`, `production`, `prod` and `trunk` are protected
+ * `main`, `master`, `develop`, `development`, `dev`, `release*` (also `release/x`), `production`, `prod` and `trunk` are protected
  * ALWAYS (the built-in list cannot be shortened); a project may add more through `git.protected_branches` in `.evyasys/project.yaml`,
  * which Setup copies to `.evyasys/git-policy.json`.
  *
@@ -19,6 +19,9 @@
  *   · `--no-verify`, and changing core.hooksPath, which would switch the git hooks off
  *   · merging a pull request from the command line (`gh pr merge`, `gh api …/merge`, `az repos pr update --status completed`)
  *
+ * What it only asks about or mentions, never refuses: a new branch whose name does not follow the project's pattern (`branch_name` in the
+ * policy file). In Claude the person is asked; in a terminal the first push of such a branch prints a hint.
+ *
  * Fail-safe: a command that cannot be parsed never wedges a session (exit 0) unless it plainly contains a git write.
  *
  * CLI:
@@ -27,7 +30,8 @@
  *
  * API:
  *   isProtectedBranch(name, extra)            → boolean
- *   analyzeGitCommand(command, state)         → { blocked, rule?, reason? }   state = { protectedList, branch(), upstream() }
+ *   analyzeGitCommand(command, state)         → { blocked, rule?, reason?, ask? }   state = { protectedList, branch(), upstream(), oddName(name) }
+ *   oddBranchName(projectDir, name)           → what to tell the person, or null when the name fits (or the project has no pattern)
  *   loadPolicy(projectDir)                    → string[] of protected patterns (built-ins + the project's)
  *   loadBlockedOperations(projectDir)         → string[] of git operations the project switched off (e.g. push, pull, switch)
  */
@@ -36,8 +40,10 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const POLICY_FILE = ['.evyasys', 'git-policy.json'];
-const DEFAULT_PROTECTED = ['main', 'master', 'develop', 'development', 'release', 'release/*', 'releases/*', 'production', 'prod', 'trunk'];
+const DEFAULT_PROTECTED = ['main', 'master', 'develop', 'development', 'dev', 'release*', 'release/*', 'releases/*', 'production', 'prod', 'trunk'];
 const WRITE_ON_PROTECTED = new Set(['commit', 'merge', 'rebase', 'cherry-pick', 'revert', 'am', 'apply-and-commit']);
+// An all-zero commit in pre-push means "nothing there": on the right a new branch, on the left a deletion.
+const NO_COMMIT_RE    = /^0+$/;
 const RESET_MODE_RE   = /^--(hard|soft|mixed|keep|merge)$/;
 const RESET_TARGET_RE = /^(HEAD[~^@]|@[~^{]|ORIG_HEAD|[0-9a-f]{7,40}$|origin\/|upstream\/)/i;
 const SHELLS          = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'pwsh', 'powershell', 'cmd']);
@@ -90,13 +96,35 @@ function loadBlockedOperations(projectDir) {
   return broken ? ['push'] : asList(json.blocked_operations).map(o => o.toLowerCase());
 }
 
+// Anything unreadable here means "no opinion": a naming hint must never get in the way.
+function oddBranchName(projectDir, name) {
+  const rule = readPolicy(projectDir).json.branch_name;
+  if (!rule || typeof rule.regex !== 'string' || typeof name !== 'string' || !/^[A-Za-z0-9][\w./-]*$/.test(name)) return null;
+  try {
+    return new RegExp(rule.regex, 'i').test(name) ? null : `"${name}" does not follow this project's branch names (for example ${rule.example})`;
+  } catch { return null; }
+}
+
 function isOperationBlocked(sub, blockedOps) {
   return blockedOps.some(op => (OPERATION_ALIASES[op] || [op]).includes(sub));
 }
 
+/**
+ * The integration, production and extra protected branches straight from the `git:` section of project.yaml. Read here as well, so a policy
+ * file that is missing, older or damaged never leaves them open. This file is copied into projects, so it cannot use the config loader.
+ */
+function configuredBranches(projectDir) {
+  let text;
+  try { text = fs.readFileSync(path.join(projectDir, '.evyasys', 'project.yaml'), 'utf8'); } catch { return []; }
+  const section = text.replace(/^\uFEFF/, '').match(/^git\s*:[^\n]*\n((?:[ \t#][^\n]*\n?|\r?\n)*)/m);
+  if (!section) return [];
+  return [...section[1].matchAll(/^[ \t]+(?:base_branch|production_branch|protected_branches)\s*:\s*["']?([^"'#\r\n]*)/gm)]
+    .flatMap(m => m[1].split(',')).map(s => s.trim()).filter(Boolean);
+}
+
 function loadPolicy(projectDir) {
   const { json } = readPolicy(projectDir);
-  return [...new Set([...DEFAULT_PROTECTED, ...asList(json.protected)])];
+  return [...new Set([...DEFAULT_PROTECTED, ...asList(json.protected), ...configuredBranches(projectDir)])];
 }
 
 // ── Parsing ───────────────────────────────────────────────────────────────────
@@ -221,6 +249,12 @@ function checkBranchMove(args, extra) {
   return hit ? block('branch-protected', `"${hit}" is a protected branch — it cannot be moved, renamed or deleted from here`) : null;
 }
 
+/** The name in "git branch <name> [<start>]"; null for every other form (listing, deleting, renaming, upstream). */
+function createdByBranch(args) {
+  const creates = args.length > 0 && args.every(a => !a.startsWith('-') || ['-f', '--force', '-t', '--track', '--no-track', '-q', '--quiet'].includes(a));
+  return creates ? args.find(a => !a.startsWith('-')) || null : null;
+}
+
 function checkReset(args, extra) {
   const moves = args.some(a => RESET_MODE_RE.test(a)) || args.some(a => !a.startsWith('-') && RESET_TARGET_RE.test(a));
   return moves ? block('write-protected', 'resetting would move the protected branch') : null;
@@ -263,7 +297,10 @@ function checkGit(tokens, state) {
     const hit = args.filter(a => !a.startsWith('-') && a.includes(':')).map(a => a.slice(a.lastIndexOf(':') + 1)).find(dst => isProtectedBranch(dst, extra));
     if (hit) return block('branch-protected', `"${hit}" is a protected branch — a refspec must not overwrite it locally`);
   }
-  if (sub === 'branch') return checkBranchMove(args, extra);
+  if (sub === 'branch') {
+    state.created(createdByBranch(args));
+    return checkBranchMove(args, extra);
+  }
   if (sub === 'update-ref') {
     const hit = args.find(a => /^refs\/heads\//.test(a) && isProtectedBranch(a, extra));
     return hit ? block('branch-protected', `"${hit}" is a protected branch — refs cannot be rewritten from here`) : null;
@@ -275,6 +312,7 @@ function checkGit(tokens, state) {
     const create = args.some(a => /^(-b|-B|-c|-C|--orphan|--create|--force-create)$/.test(a));
     const names  = args.filter(a => !a.startsWith('-'));
     if (args.some(a => /^(-B|-C|--force-create)$/.test(a)) && isProtectedBranch(names[0], extra)) return block('branch-protected', `"${names[0]}" is a protected branch — it cannot be reset by re-creating it`);
+    if (create) state.created(names[0]);
     if (names.length > 0 && !args.includes('--')) state.set(create ? names[0] : names[names.length - 1]);
     return null;
   }
@@ -368,6 +406,7 @@ function analyse(command, state, depth) {
 function analyzeGitCommand(command, state) {
   let current;
   let known = false;
+  let ask   = null;
   const view = {
     protectedList: state.protectedList || DEFAULT_PROTECTED,
     blockedOps:    state.blockedOps || [],
@@ -375,8 +414,9 @@ function analyzeGitCommand(command, state) {
     upstream: () => (state.upstream ? state.upstream() : null),
     set:      (name) => { current = name; known = true; },
     alias:    name => (state.alias ? state.alias(name) : null),
+    created:  (name) => { if (name && !ask && state.oddName) ask = state.oddName(name); },
   };
-  return analyse(String(command || ''), view, 0) || { blocked: false };
+  return analyse(String(command || ''), view, 0) || { blocked: false, ...(ask ? { ask } : {}) };
 }
 
 // ── CLI ───────────────────────────────────────────────────────────────────────
@@ -418,7 +458,12 @@ function claudeHook() {
       branch:        () => currentBranch(cwd),
       upstream:      () => upstreamBranch(cwd),
       alias:         name => runGit(cwd, ['config', '--get', `alias.${name}`]),
+      oddName:       name => oddBranchName(projectDir, name),
     });
+    if (verdict.ask) {
+      process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `[evyasys:git-guard] ${verdict.ask}. Create it anyway?` } })}\n`);
+      return 0;
+    }
     if (!verdict.blocked) return 0;
     process.stderr.write(message(verdict.rule, verdict.reason));
     return 2;
@@ -455,10 +500,12 @@ function gitHook(name, rest) {
       const parts  = line.trim().split(/\s+/);
       const remote = parts[2];
       if (parts.length < 4 || !remote || !remote.startsWith('refs/heads/')) continue;
+      const hint = !NO_COMMIT_RE.test(parts[1]) && NO_COMMIT_RE.test(parts[3]) ? oddBranchName(projectDir, remote.replace('refs/heads/', '')) : null;
       if (isProtectedBranch(remote, list)) {
         process.stderr.write(message('pre-push', `"${remote.replace('refs/heads/', '')}" is a protected branch — it only changes through a pull request`));
         return 1;
       }
+      if (hint) process.stderr.write(`[evyasys:git-guard] note: ${hint}. The push goes ahead.\n`);
     }
     return 0;
   }
@@ -473,4 +520,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { isProtectedBranch, analyzeGitCommand, loadPolicy, loadBlockedOperations, DEFAULT_PROTECTED, POLICY_FILE };
+module.exports = { isProtectedBranch, analyzeGitCommand, oddBranchName, loadPolicy, loadBlockedOperations, DEFAULT_PROTECTED, POLICY_FILE };

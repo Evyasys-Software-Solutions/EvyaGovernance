@@ -25,7 +25,7 @@ It's an open-source plugin that connects Claude Code to **Azure DevOps, Jira, Gi
 
 ## Install (once per machine)
 
-You need **Node.js 18+**, **Claude Code** and a git repo. In Claude Code, run these one at a time:
+You need **Node.js 18+** and **Claude Code**. Git is optional. In Claude Code, run these one at a time:
 
 ```
 /plugin marketplace add https://github.com/Evyasys-Software-Solutions/EvyaGovernance.git
@@ -90,7 +90,7 @@ Every command explains itself: `/evyasys:<Command> --help` (for example `/evyasy
 
 | Command | What it does |
 |---|---|
-| `/evyasys:Setup` | Choose board, notifications and Git rules; enter credentials |
+| `/evyasys:Setup` | Choose board, notifications, your role and Git rules (Git is optional); enter credentials |
 | `/evyasys:Docs` | Generate docs, rules, guides and module knowledge; bring old module docs up to the standard |
 | `/evyasys:Architecture` | Scan the structure, write the architecture documents, advise generics, module layout, queries and theme, design a core where none exists. **Your `client/` folder always wins over ours** |
 | `/evyasys:Security` | Scan for what is proven (not for what is merely imaginable), find the security controls that exist and the ones missing, write the security documents, draft stories for gaps. Works with Architecture. **Your `client/` folder always wins over ours** |
@@ -167,7 +167,8 @@ You never edit these by hand. `/evyasys:Docs` creates them the first time (and r
 | Guarantee | How |
 |---|---|
 | Nothing on production is created, changed or deleted | Environments are classified. `prod` and unknown ones are read-only in code, with no override |
-| Protected branches change only through a pull request | A Claude hook, git hooks and optional server protection. Nothing is ever merged for you |
+| Starting a task never loses work | Its own branch from the latest version, after your yes. Unsaved files are saved or taken along — never stashed or overwritten |
+| Protected branches (`main`, `develop`, `release`, …) change only through a pull request | A Claude hook, git hooks and optional server protection. Nothing is ever merged for you |
 | Git operations you choose are switched off | Setup can disable `push`, `pull`, `switch` and others per project |
 | No pull request without proof | The verdict, pass rate and a complete delivery report are computed from evidence |
 | A leaked credential or a confirmed new critical flaw never ships — and nothing else is held up by security | The review and a scan inform every story; only those stop it — a credential in code, disabled certificate or token verification, or a reviewer-confirmed critical flaw this change introduced (`security_gate: warn`, the default; `block` is stricter, `off` is notes only), and a failure of the security layer itself never blocks delivery |

@@ -20,7 +20,7 @@ async function setStoryState(storyId, state) {
   const pmId = adoMap.lookup(cfg.repoRoot, storyId);
   if (!pmId) return { skipped: true, reason: `${storyId} is not in .ado-map.json — run /evyasys:Plan first` };
 
-  await pm.ensureCredentials(cfg);
+  try { await pm.ensureCredentials(cfg); } catch (err) { return { skipped: true, reason: `${err.message} Add it with /evyasys:Setup.` }; }
   const res = await runIntegration({
     name: `${cfg.pmTool}:set-state(${state}) [#${pmId}]`, cfg, args: { storyId: pmId, state },
     live: () => pm.setState(cfg, { storyId: pmId, state }),

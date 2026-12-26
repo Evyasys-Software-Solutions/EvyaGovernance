@@ -101,7 +101,7 @@ function lintTests(ctx) {
 }
 
 function lintIntegrity({ parse, configChanges, artefactsMissing, storyFound, isRepo, issue }) {
-  if (!isRepo)     issue(CRITICAL, 'integrity', 'Build requires a git repository — the evidence fingerprint cannot cover uncommitted files without one');
+  if (!isRepo)     issue(NOTE, 'integrity', 'this project is not under Git, so only the files listed by the story could be checked, not whether others changed too');
   if (!storyFound) issue(CRITICAL, 'integrity', 'the story has no folder on the board — run /evyasys:Plan first');
   if (parse.length === 0) issue(CRITICAL, 'integrity', 'no changed files were listed — a build must change something');
   parse.filter(p => !p.ok).forEach(p => issue(CRITICAL, 'integrity', `${p.path}: ${p.error}`));
@@ -132,13 +132,14 @@ function lintSecurity({ security, issue }) {
     review.blocking.forEach(f => issue(strict || (f.severity === 'critical' && f.introduced !== false && !off) ? CRITICAL : stop, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text}${(strict || (f.severity === 'critical' && f.introduced !== false && !off)) ? ' (fix it; this cannot be accepted)' : ''}`));
     review.open.filter(f => f.severity === 'medium').forEach(f => issue(strict ? IMPORTANT : NOTE, 'security', `open ${f.severity} finding${f.file ? ` at ${f.file}${f.line ? `:${f.line}` : ''}` : ''} — ${f.text}`));
   }
-  (scan || []).forEach(f => issue(f.severity === 'critical' && !off ? CRITICAL : (strict ? IMPORTANT : NOTE), 'security', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}${f.severity === 'critical' ? '' : ' (accept: evyasys:allow-security <reason> on the line, or rules_off in .evyasys/security/client/overrides.md)'}`));
+  (scan || []).forEach(f => issue(f.severity === 'critical' && !off ? CRITICAL : (strict && !f.unproven ? IMPORTANT : NOTE), 'security', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}${f.severity === 'critical' ? '' : ' (accept: evyasys:allow-security <reason> on the line, or rules_off in .evyasys/security/client/overrides.md)'}`));
 }
 
 /**
  * The architecture gate never holds work for its own failure or for a judgement call. `architecture_gate` (client setting): `warn` (default) — a missing review, a scan that
  * could not run and medium findings are *notes*; what still stops a story is a high / critical finding the reviewer confirmed and this change introduced, and a high / critical
- * pattern the scan proved; `block` — a missing review and medium findings hold the story too; `off` — notes only.
+ * pattern the scan proved; `block` — a missing review and medium findings hold the story too; `off` — notes only. A finding marked `unproven` (no earlier version to
+ * compare with, see build-verify.withoutBaseline) is a note: it may have been there all along.
  */
 function lintArchitecture({ architecture, issue }) {
   if (!architecture) return;
@@ -154,7 +155,7 @@ function lintArchitecture({ architecture, issue }) {
     review.blocking.forEach(f => issue(strict || (f.introduced !== false && !off) ? CRITICAL : NOTE, 'architecture', `open ${f.severity} finding${where(f)} — ${f.text}${f.introduced === false ? ' (already in the code before this story)' : ' (fix it; this cannot be accepted)'}`));
     review.open.filter(f => f.severity === 'medium').forEach(f => issue(soft, 'architecture', `open ${f.severity} finding${where(f)} — ${f.text}`));
   }
-  (scan || []).filter(f => f.severity !== 'low').forEach(f => issue(f.severity === 'medium' ? soft : (off ? NOTE : CRITICAL), 'architecture', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}${f.severity === 'medium' ? ' (accept: evyasys:allow-architecture <reason> on the line, or rules_off in .evyasys/architecture/client/overrides.md)' : ''}`));
+  (scan || []).filter(f => f.severity !== 'low').forEach(f => issue(f.unproven ? NOTE : (f.severity === 'medium' ? soft : (off ? NOTE : CRITICAL)), 'architecture', `scan [${f.rule}] ${f.file}:${f.line} — ${f.message}${f.severity === 'medium' ? ' (accept: evyasys:allow-architecture <reason> on the line, or rules_off in .evyasys/architecture/client/overrides.md)' : ''}`));
 }
 
 function lintKnowledge({ knowledge, issue }) {

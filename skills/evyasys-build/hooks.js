@@ -28,7 +28,7 @@
  * and a story with review blockers is not moved on. Without git configured, every one of these steps is skipped.
  */
 const { loadConfig }  = require('../../scripts/lib/config');
-const { reject } = require('../../scripts/lib/hook-ctx');
+const { reject, available } = require('../../scripts/lib/hook-ctx');
 const pm              = require('../../scripts/lib/pm-adapter');
 const notify          = require('../../scripts/lib/notify-adapter');
 const contextDoc      = require('../../scripts/lib/context-doc');
@@ -36,10 +36,11 @@ const report          = require('../../scripts/lib/build-report');
 const { userFlags }   = require('../../scripts/lib/build-entry');
 const buildPr         = require('../../scripts/lib/build-pr');
 const gitInstall      = require('../../scripts/lib/git-install');
+const gitOps          = require('../../scripts/lib/git-ops');
 const kbUpdate        = require('../../scripts/lib/kb-update');
 const archRegistry    = require('../../scripts/lib/arch-registry');
 const secRegistry    = require('../../scripts/lib/sec-registry');
-const { collectStories, verifyAll, persistKnowledge, assessAll, finaliseAll } = require('../../scripts/lib/build-pipeline');
+const { collectStories, verifyAll, persistKnowledge, assessAll, finaliseAll, commitRecords } = require('../../scripts/lib/build-pipeline');
 
 const READY_STATE = 'Ready for QA';
 
@@ -48,16 +49,21 @@ module.exports = async function (ctx) {
   const cfg       = await loadConfig({ ctx });
   const flags     = userFlags(ctx.args);
   const hasNotify = cfg.notificationTool !== 'none';
-  const labels    = { pmLabel: pm.toolLabel(cfg), notifyLabel: notify.toolLabel(cfg), hasNotify, readyState: READY_STATE, prState: cfg.git.stateAfterPr };
+  const inRepo    = gitOps.isRepo(cfg.repoRoot);
+  // Recorded as "no Git" in Setup, or simply not a repository: Build works the same and does not talk about Git.
+  const usesGit   = inRepo && (cfg.git.enabled || !cfg.git.configured);
+  const labels    = { usesGit, pmLabel: pm.toolLabel(cfg), notifyLabel: notify.toolLabel(cfg), hasNotify, readyState: READY_STATE, prState: cfg.git.stateAfterPr };
 
-  const prMode = buildPr.isPrMode(cfg, flags);
+  const wantsPr   = inRepo && buildPr.isPrMode(cfg, flags);
+  const prMode    = wantsPr && !!gitOps.remoteUrl(cfg.repoRoot, cfg.git.remote);
+  if (wantsPr && !prMode) ctx.send('ℹ️  No server is connected to this project, so the work is saved on a branch on this computer and no pull request is opened.');
   if (prMode) {
     const missing = gitInstall.verify(cfg.repoRoot);
     if (missing.length > 0) ctx.send(`⚠️  The protected-branch guard is not fully in place — run /evyasys:Setup to repair it:\n   · ${missing.join('\n   · ')}`);
   }
 
   const withheld = buildPr.blockedFor(cfg, ['switch', 'commit', 'push']);
-  if (cfg.git.prEnabled && withheld.length > 0 && !flags.noPr) {
+  if (inRepo && cfg.git.prEnabled && withheld.length > 0 && !flags.noPr) {
     ctx.send(`ℹ️  No pull request will be raised: git ${withheld.join(', git ')} ${withheld.length > 1 ? 'are' : 'is'} switched off for this project (/evyasys:Setup → Git). The work stays in your working tree.`);
   }
 
@@ -91,9 +97,10 @@ module.exports = async function (ctx) {
   }
 
   // 3. Human confirmation gate — MUST come before any PM or notification action
-  const wantsCommit   = prMode || (flags.known ? flags.commit : !!parsed.batch.commitEnabled);
-  const commitEnabled = wantsCommit && buildPr.blockedFor(cfg, ['switch', 'commit']).length === 0;
-  if (wantsCommit && !commitEnabled) ctx.send('ℹ️  No commit will be made: git commit / switch is switched off for this project (/evyasys:Setup → Git).');
+  const wantsCommit   = wantsPr || (flags.known ? flags.commit : !!parsed.batch.commitEnabled);
+  const commitEnabled = wantsCommit && inRepo && buildPr.blockedFor(cfg, ['switch', 'commit']).length === 0;
+  if (wantsCommit && !inRepo) ctx.send('ℹ️  This folder is not connected to Git, so nothing will be committed. Your files stay where they are.');
+  else if (wantsCommit && !commitEnabled) ctx.send('ℹ️  No commit will be made: git commit / switch is switched off for this project (/evyasys:Setup → Git).');
   deliver.forEach(entry => {
     entry.securityReview     = parsed.securityReviews[entry.story.storyId] || null;
     entry.architectureReview = parsed.architectureReviews[entry.story.storyId] || null;
@@ -106,8 +113,8 @@ module.exports = async function (ctx) {
   }
 
   // 4. Per-story pipeline
-  if (cfg.pmTool !== 'local') await pm.ensureCredentials(cfg);
-  if (hasNotify) await notify.ensureCredentials(cfg);
+  if (cfg.pmTool !== 'local') labels.pmReady = await available(ctx, `Updating ${labels.pmLabel}`, () => pm.ensureCredentials(cfg));
+  if (hasNotify) labels.hasNotify = await available(ctx, `The ${labels.notifyLabel} message`, () => notify.ensureCredentials(cfg));
   const knowledge = kb.plan.length > 0 ? persistKnowledge({ cfg, prepared: kb, today: new Date().toISOString().slice(0, 10) }) : null;
   if (knowledge && knowledge.error) ctx.send(`⚠️  Module knowledge could not be written: ${knowledge.error}`);
   const kbPaths = knowledge && knowledge.result ? [...kbUpdate.paths(cfg.repoRoot, knowledge.result), ...kbUpdate.syncSources(cfg.repoRoot, deliver)] : [];
@@ -119,11 +126,13 @@ module.exports = async function (ctx) {
   // 5. Context + status report
   const refreshed = contextDoc.regenerate(cfg.repoRoot);
   if (!refreshed.ok && refreshed.error) ctx.send(`⚠️  Could not refresh CONTEXT.md: ${refreshed.error}`);
+  const recordsNote = commitEnabled ? commitRecords({ cfg, results }) : null;
+  if (recordsNote) ctx.send(`⚠️  ${recordsNote}`);
   if (archDocs.error) ctx.send(`⚠️  ${archDocs.error}`);
   if (secDocs.error) ctx.send(`⚠️  ${secDocs.error}`);
   if (secDocs.written.length > 0) ctx.send(`🔐 Security documents updated automatically: ${secDocs.written.join(', ')}${secDocs.adopted.length > 0 ? ` (${secDocs.adopted.length} edit(s) of yours kept in client/overrides.md)` : ''}`);
   if (archDocs.written.length > 0) ctx.send(`🏗️  Architecture documents updated automatically: ${archDocs.written.join(', ')}${archDocs.adopted.length > 0 ? ` (${archDocs.adopted.length} edit(s) of yours kept in client/overrides.md)` : ''}`);
   if (kbPaths.length > 0) ctx.send(`📚 Module knowledge updated: ${knowledge.result.written.join(', ') || 'nothing changed'}`);
   results.forEach(r => ctx.send(report.renderStatus(r, labels)));
-  ctx.send(report.renderFinal({ results, blockedCount: blocked.length, commitEnabled, pmLabel: labels.pmLabel }));
+  ctx.send(report.renderFinal({ results, blockedCount: blocked.length, commitEnabled, pmLabel: labels.pmLabel, usesGit }));
 };

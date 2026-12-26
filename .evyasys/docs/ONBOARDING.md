@@ -119,7 +119,7 @@ After questions are answered, the agent will:
 | `AZURE_PAT` | Azure DevOps PAT (override credentials file) | `~/.evyasys/credentials` (via Setup) |
 | `AZURE_ORG` | Azure DevOps org | `project.yaml → azure_devops.org` |
 | `AZURE_PROJECT` | Azure DevOps project | `project.yaml → azure_devops.project` |
-| `TEAMS_WEBHOOK` | Teams channel webhook | `project.yaml → teams.webhook` |
+| `TEAMS_WEBHOOK` | Teams channel webhook | `~/.evyasys/credentials` (encrypted) |
 
 Full catalog: see CONFIGURATION_MANAGEMENT.md.
 

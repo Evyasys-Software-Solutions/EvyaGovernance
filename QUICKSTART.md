@@ -99,7 +99,7 @@ Re-run with `--retrain` after major architecture changes, stack upgrades, or des
 /evyasys:Qa plan | run | signoff | release   ← all of QA: workbook, runs, bug drafts, sign-off, PDF release notes
 ```
 
-`Build` asks once whether to write and run unit tests, never touches git unless you add `--commit`, and
+`Build` asks once whether to write and run unit tests, commits only after your yes (with Git set up, on the story's own branch), and
 re-computes its verdict from the checks it actually ran.
 
 > **Upgrading?** Run `/evyasys:Update` and follow the 3 commands it shows. `TrainDocs` + `CreateFunctionalDocs` are now `/evyasys:Docs`, `CreateStory` + `CreateSubtask` are now `/evyasys:Plan`,

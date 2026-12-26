@@ -1,5 +1,5 @@
 /**
- * Git helpers for commands that opt in to branch + local-commit handling (/evyasys:Build --commit).
+ * Git helpers for everything that branches, commits or pushes (/evyasys:Build, git-task.js).
  *
  * Safety properties:
  *   · every git call uses an argument array (no shell), so file names and branch names
@@ -19,11 +19,13 @@ const guard = require('./git-guard');
 
 const BRANCH_RE       = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const REMOTE_RE       = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const PUSH_TIMEOUT_MS = 120_000;
+const MAX_OUTPUT      = 64 * 1024 * 1024;
+const NETWORK_TIMEOUT_MS = 120_000;
 
 // --literal-pathspecs: a file such as src/[id].tsx is a name, never a glob.
+// Only the end is trimmed: a status line starts with a space (" M src/a.txt") that belongs to it.
 function git(repoRoot, args, input) {
-  return execFileSync('git', ['--literal-pathspecs', ...args], { cwd: repoRoot, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+  return execFileSync('git', ['--literal-pathspecs', ...args], { cwd: repoRoot, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: MAX_OUTPUT }).trimEnd();
 }
 
 function gitSafe(repoRoot, args, input) {
@@ -45,21 +47,74 @@ function isRepo(repoRoot) {
   return gitSafe(repoRoot, ['rev-parse', '--is-inside-work-tree']).out === 'true';
 }
 
-/** Paths with uncommitted changes (tracked or untracked), or [] when clean / not a repo. */
-function dirtyFiles(repoRoot) {
-  const res = gitSafe(repoRoot, ['status', '--porcelain', '-z', '--untracked-files=all']);
+/** Uncommitted changes under repoRoot as [{ code, path, from? }]; paths are relative to repoRoot, also when the repository starts higher up. */
+function statusEntries(repoRoot) {
+  const res = gitSafe(repoRoot, ['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']);
   if (!res.ok || !res.out) return [];
-  const entries = res.out.split('\0').filter(Boolean);
-  // Rename entries carry the old path as an extra NUL-separated field.
-  return entries.filter((e, i) => !(i > 0 && /^R/.test(entries[i - 1]))).map(e => e.slice(3));
+  const prefix = gitSafe(repoRoot, ['rev-parse', '--show-prefix']).out || '';
+  const local  = p => (p.startsWith(prefix) ? p.slice(prefix.length) : p);
+  const fields = res.out.split('\0').filter(Boolean);
+  const out    = [];
+  for (let i = 0; i < fields.length; i++) {
+    const entry = { code: fields[i].slice(0, 2), path: local(fields[i].slice(3)) };
+    // A rename or copy carries the old path as an extra NUL-separated field.
+    if (/[RC]/.test(entry.code)) entry.from = local(fields[++i] || '');
+    out.push(entry);
+  }
+  return out;
 }
 
-/** Default branch: origin/HEAD, else main, else master. Returns null when none exists. */
-function detectDefaultBranch(repoRoot) {
-  const head = gitSafe(repoRoot, ['symbolic-ref', 'refs/remotes/origin/HEAD']);
-  const m    = head.ok && head.out.match(/refs\/remotes\/origin\/(.+)$/);
-  if (m) return m[1].trim();
-  return ['main', 'master'].find(name => gitSafe(repoRoot, ['rev-parse', '--verify', name]).ok) || null;
+/** Paths with uncommitted changes (tracked or untracked), or [] when clean / not a repo. */
+function dirtyFiles(repoRoot) {
+  return statusEntries(repoRoot).map(e => e.path);
+}
+
+function refExists(repoRoot, ref) {
+  return gitSafe(repoRoot, ['rev-parse', '-q', '--verify', `${ref}^{commit}`]).ok;
+}
+
+/** False for a repository without a single commit, and for a folder that is not a repository. */
+function hasCommits(repoRoot) {
+  return refExists(repoRoot, 'HEAD');
+}
+
+const localRef  = branch => `refs/heads/${branch}`;
+const remoteRef = (remote, branch) => `refs/remotes/${remote}/${branch}`;
+
+/** Default branch: the remote's HEAD, else main, else master. Returns null when none exists. */
+function detectDefaultBranch(repoRoot, remote = 'origin') {
+  const prefix = remoteRef(remote, '');
+  const head   = gitSafe(repoRoot, ['symbolic-ref', '-q', `${prefix}HEAD`]);
+  if (head.ok && head.out.startsWith(prefix)) return head.out.slice(prefix.length);
+  return ['main', 'master'].find(name => refExists(repoRoot, localRef(name)) || refExists(repoRoot, remoteRef(remote, name))) || null;
+}
+
+/** Bring the remote-tracking branches up to date. Touches no file and no local branch. Returns { ok, error? }. */
+function fetchRemote(repoRoot, remote) {
+  if (!REMOTE_RE.test(String(remote))) return { ok: false, error: `unsafe remote name: ${remote}` };
+  const res = network(repoRoot, ['fetch', '--prune', '--no-recurse-submodules', remote]);
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
+/** One git command that talks to the server: never waits for a typed password, never hangs. */
+function network(repoRoot, args) {
+  try {
+    execFileSync('git', args, {
+      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: NETWORK_TIMEOUT_MS,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err.stderr || err.message).trim().split(/\r?\n/).slice(-3).join(' ') };
+  }
+}
+
+/** Where a new branch starts: the server's copy of `base` when known, else the local one. null when neither exists. */
+function resolveBase(repoRoot, base, remote = 'origin') {
+  const name = base || detectDefaultBranch(repoRoot, remote);
+  if (!name) return null;
+  if (refExists(repoRoot, remoteRef(remote, name))) return { name, ref: `${remote}/${name}` };
+  return refExists(repoRoot, localRef(name)) ? { name, ref: name } : null;
 }
 
 function validateBranchName(name) {
@@ -80,26 +135,28 @@ function validateStagingPath(p) {
 }
 
 /**
- * Ensure the feature branch exists locally, creating it from `base` (auto-detected when omitted).
- * Returns { branch, created, base, error? }.
+ * Check out `branchName` with whatever is in the folder. Continues the branch when it exists here or on the server, otherwise creates it
+ * from `base` (the server's copy first). The base never becomes the upstream. Git itself refuses when a file would be overwritten, ignored
+ * files included (--no-overwrite-ignore) — then nothing has changed.
+ * Returns { branch, created, base, ref, error? }.
  */
-function ensureFeatureBranch(repoRoot, branchName, base = null) {
+function ensureFeatureBranch(repoRoot, branchName, base = null, { remote = 'origin' } = {}) {
   const invalid = validateBranchName(branchName);
   if (invalid) return { branch: branchName, created: false, error: invalid };
+  if (currentBranch(repoRoot) === branchName) return { branch: branchName, created: false, base };
 
-  const resolvedBase = base || detectDefaultBranch(repoRoot);
-  if (!resolvedBase) {
-    return { branch: branchName, created: false, error: 'Cannot determine default branch (checked origin/HEAD, main, master). Set base explicitly.' };
+  const here   = refExists(repoRoot, localRef(branchName));
+  const server = !here && refExists(repoRoot, remoteRef(remote, branchName));
+  const start  = here || server ? null : resolveBase(repoRoot, base, remote);
+  if (!here && !server && !start) {
+    return { branch: branchName, created: false, error: base ? `The branch "${base}" was not found` : 'Cannot determine default branch (checked the remote HEAD, main, master). Set base explicitly.' };
   }
 
-  const exists = gitSafe(repoRoot, ['branch', '--list', branchName]);
-  const switched = exists.ok && exists.out.trim().length > 0
-    ? gitSafe(repoRoot, ['checkout', branchName, '--'])
-    : gitSafe(repoRoot, ['checkout', '-b', branchName, resolvedBase]);
-  const created = !(exists.ok && exists.out.trim().length > 0);
-  return switched.ok
-    ? { branch: branchName, created, base: resolvedBase }
-    : { branch: branchName, created: false, base: resolvedBase, error: switched.err };
+  const how = here ? [branchName, '--'] : (server ? ['-b', branchName, '--track', `${remote}/${branchName}`] : ['-b', branchName, '--no-track', start.ref]);
+  const res = gitSafe(repoRoot, ['checkout', '--no-overwrite-ignore', ...how]);
+  const out = { branch: branchName, created: !here && !server, base: start ? start.name : base, ref: start ? start.ref : null };
+  // A failing post-checkout hook makes git report an error although the switch is complete.
+  return res.ok || currentBranch(repoRoot) === branchName ? out : { ...out, created: false, error: res.err };
 }
 
 /** The checked-out branch, or null when HEAD is detached / the directory is not a repository. */
@@ -110,7 +167,8 @@ function currentBranch(repoRoot) {
 
 /** Returns the reason `branch` may not be written to, or null when it is a normal working branch. */
 function protectedReason(repoRoot, branch) {
-  return guard.isProtectedBranch(branch, guard.loadPolicy(repoRoot))
+  // The branch the project itself starts from counts too, even when Setup never ran and its name is unusual.
+  return guard.isProtectedBranch(branch, guard.loadPolicy(repoRoot)) || (!!branch && branch === detectDefaultBranch(repoRoot))
     ? `"${branch}" is a protected branch — changes reach it only through a pull request`
     : null;
 }
@@ -131,15 +189,8 @@ function pushBranch(repoRoot, { remote, branch }) {
   const refused = protectedReason(repoRoot, branch);
   if (refused) return { pushed: false, error: `Refusing to push: ${refused}` };
 
-  try {
-    execFileSync('git', ['push', '--set-upstream', remote, `refs/heads/${branch}:refs/heads/${branch}`], {
-      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: PUSH_TIMEOUT_MS,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    });
-    return { pushed: true };
-  } catch (err) {
-    return { pushed: false, error: String(err.stderr || err.message).trim().split(/\r?\n/).slice(-3).join(' ') };
-  }
+  const res = network(repoRoot, ['push', '--set-upstream', remote, `${localRef(branch)}:${localRef(branch)}`]);
+  return res.ok ? { pushed: true } : { pushed: false, error: res.error };
 }
 
 /**
@@ -175,7 +226,7 @@ function commitSourceChanges(repoRoot, filePaths, commitMessage) {
 }
 
 module.exports = {
-  dropIgnored,
+  gitSafe, dropIgnored, localRef, remoteRef, refExists, hasCommits, statusEntries, fetchRemote, resolveBase,
   isRepo, dirtyFiles, detectDefaultBranch, validateStagingPath, validateBranchName,
   ensureFeatureBranch, commitSourceChanges, currentBranch, protectedReason, remoteUrl, pushBranch,
 };

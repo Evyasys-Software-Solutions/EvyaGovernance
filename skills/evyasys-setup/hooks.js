@@ -3,7 +3,8 @@
  *
  * Parses the <!-- EVYACONFIG { ... } --> block from the agent output and saves:
  *   - Non-sensitive values to .evyasys/project.yaml  (safe to commit)
- *   - Sensitive credentials encrypted to ~/.evyasys/credentials  (never committed)
+ *   - Sensitive credentials (tokens and Teams / Slack webhooks) encrypted to ~/.evyasys/credentials  (never committed)
+ *   - The person's role to ~/.evyasys/settings.json  (this computer only)
  *
  * Merges into existing config — never clobbers values not present in the block.
  *
@@ -21,11 +22,10 @@
  *   "email_smtp_host": "", "email_smtp_port": "", "email_smtp_user": "", "email_smtp_password": "",
  *   "email_from": "", "email_to": "",
  *   "compress_preference": "enable|disable|keep",
- *   "git_enabled": "yes|no",            "yes" installs the protected-branch guard and saves the git: section
- *   "git_remote": "", "git_base_branch": "", "git_protected_branches": "",   (extra branches, comma-separated — the built-in list always applies)
- *   "git_branch_prefix": "", "git_pr_enabled": "", "git_draft": "", "git_review": "", "git_state_after_pr": "",
- *   "git_server_protection": "apply|manual|skip", "git_required_reviews": "",
- *   "git_blocked_operations": ""        git operations switched off for this project, comma-separated from push, pull, fetch, switch, merge, rebase, reset, stash, commit, clone
+ *   "role": "design|planner|developer|qa|all",      the person's own role — saved in ~/.evyasys/settings.json, never in the project
+ *   "git_enabled": "yes|no|",           "yes" saves the git: settings and installs the guard, "no" records that Git is not used, "" leaves Git as it is
+ *   "git_*": ""                         one field per git: setting (the list is ANSWERS in scripts/lib/setup-git.js): "" keeps, "none" clears
+ *   "git_server_protection": "apply|manual|skip", "git_required_reviews": ""
  * }
  * -->
  *
@@ -34,11 +34,12 @@
  *   "disable" — user said N on first-time ask: write disabled flag, skip install
  *   "keep"    — preference already saved on this machine: do nothing (default)
  */
-const fs   = require('fs');
 const { reject } = require('../../scripts/lib/hook-ctx');
 const path = require('path');
 const os   = require('os');
-const { loadConfig, writeUserCreds }                   = require('../../scripts/lib/config');
+const { loadConfig, writeUserCreds, webhookKey, gitConfig } = require('../../scripts/lib/config');
+const { mergeYamlFile } = require('../../scripts/lib/yaml-merge');
+const userSettings = require('../../scripts/lib/user-settings');
 const { ensureCompress, disableCompress, getCompressState } = require('../../scripts/lib/ensure-compress');
 const setupGit = require('../../scripts/lib/setup-git');
 
@@ -52,53 +53,17 @@ function parseConfigBlock(text) {
   }
 }
 
-/**
- * Update/insert key: value lines in a simple YAML file without clobbering
- * unrelated content. Supports one level of indented sections.
- *
- * `updates` shape:
- *   { _top: { key: value }, sectionName: { key: value }, ... }
- */
-function mergeProjectYaml(projFile, updates) {
-  fs.mkdirSync(path.dirname(projFile), { recursive: true });
-  let body = fs.existsSync(projFile) ? fs.readFileSync(projFile, 'utf8') : '';
-
-  // Top-level scalar keys.
-  for (const [key, value] of Object.entries(updates._top || {})) {
-    if (value === '' || value == null) continue;
-    const quoted = `"${String(value).replace(/"/g, '\\"')}"`;
-    const re = new RegExp(`^(${key}\\s*:\\s*).*$`, 'm');
-    if (re.test(body)) {
-      body = body.replace(re, `$1${quoted}`);
-    } else {
-      body += (body.endsWith('\n') ? '' : '\n') + `${key}: ${quoted}\n`;
-    }
+/** The `git:` keys to save, with pull requests off when the host cannot take them. null when Git was not part of this run. */
+function gitAnswers(ctx, cfg, config) {
+  const { settings, problems } = setupGit.readAnswers(config);
+  problems.forEach(p => ctx.send(`⚠️  Git setting ${p}.`));
+  if (!settings || settings.enabled !== 'true') return settings;
+  const git = gitConfig({ ...cfg.git.raw, ...settings });
+  if (git.prEnabled && !setupGit.hostSupportsPullRequests(cfg.repoRoot, git.remote)) {
+    ctx.send('ℹ️  This project has no GitHub or Azure Repos server connected, so pull requests are opened by hand. Run /evyasys:Setup again if that changes.');
+    return { ...settings, pr_enabled: 'false' };
   }
-
-  // Indented section keys.
-  for (const [section, entries] of Object.entries(updates)) {
-    if (section === '_top') continue;
-    for (const [key, value] of Object.entries(entries)) {
-      if (value === '' || value == null) continue;
-      const quoted = `"${String(value).replace(/"/g, '\\"')}"`;
-      const sectionRe = new RegExp(`^(${section}\\s*:\\s*)$`, 'm');
-      const keyRe     = new RegExp(`^(\\s+${key}\\s*:\\s*).*$`, 'm');
-
-      if (sectionRe.test(body)) {
-        // Section exists.
-        if (keyRe.test(body)) {
-          body = body.replace(keyRe, `$1${quoted}`);
-        } else {
-          body = body.replace(sectionRe, `$1\n  ${key}: ${quoted}`);
-        }
-      } else {
-        // Section missing — append.
-        body += (body.endsWith('\n') ? '' : '\n') + `\n${section}:\n  ${key}: ${quoted}\n`;
-      }
-    }
-  }
-
-  fs.writeFileSync(projFile, body, 'utf8');
+  return settings;
 }
 
 module.exports = async function (ctx) {
@@ -144,12 +109,6 @@ module.exports = async function (ctx) {
     if (config.github_project_number) yamlUpdates.github.project_number = config.github_project_number;
   }
 
-  if (notificationTool === 'teams' && config.teams_webhook) {
-    yamlUpdates.teams = { webhook: config.teams_webhook };
-  }
-  if (notificationTool === 'slack' && config.slack_webhook) {
-    yamlUpdates.slack = { webhook: config.slack_webhook };
-  }
   if (notificationTool === 'whatsapp') {
     yamlUpdates.whatsapp = {};
     if (config.whatsapp_from) yamlUpdates.whatsapp.from = config.whatsapp_from;
@@ -176,10 +135,11 @@ module.exports = async function (ctx) {
     if (config.release_naming_convention) yamlUpdates.release_notes.naming_convention = config.release_naming_convention;
   }
 
-  const gitEnabled = String(config.git_enabled || '').toLowerCase() === 'yes';
-  if (gitEnabled) yamlUpdates.git = setupGit.gitSettings(config);
+  const gitSettings = gitAnswers(ctx, cfg, config);
+  if (gitSettings) yamlUpdates.git = gitSettings;
+  const git = gitConfig(gitSettings ? { ...cfg.git.raw, ...gitSettings } : (cfg.git.configured ? cfg.git.raw : undefined));
 
-  mergeProjectYaml(cfg.project.file, yamlUpdates);
+  mergeYamlFile(cfg.project.file, yamlUpdates);
   ctx.send(`Project config saved → ${cfg.project.file}`);
 
   // ── Write ~/.evyasys/credentials (sensitive — encrypted) ─────────────────────
@@ -188,6 +148,8 @@ module.exports = async function (ctx) {
   if (pmTool === 'jira'   && config.jira_email)          creds.JIRA_EMAIL          = config.jira_email;
   if (pmTool === 'jira'   && config.jira_api_token)      creds.JIRA_API_TOKEN      = config.jira_api_token;
   if (pmTool === 'github' && config.github_token)        creds.GITHUB_TOKEN        = config.github_token;
+  if (notificationTool === 'teams' && config.teams_webhook) creds[webhookKey('teams', cfg.repoRoot)] = config.teams_webhook;
+  if (notificationTool === 'slack' && config.slack_webhook) creds[webhookKey('slack', cfg.repoRoot)] = config.slack_webhook;
   if (notificationTool === 'whatsapp') {
     if (config.twilio_account_sid) creds.TWILIO_ACCOUNT_SID = config.twilio_account_sid;
     if (config.twilio_auth_token)  creds.TWILIO_AUTH_TOKEN  = config.twilio_auth_token;
@@ -202,8 +164,17 @@ module.exports = async function (ctx) {
     ctx.send(`Credentials encrypted → ${os.homedir()}/.evyasys/credentials`);
   }
 
+  if (cfg.webhookInProjectFile) {
+    ctx.send('⚠️  A webhook URL is saved in .evyasys/project.yaml, which is committed: anyone who can read the repository can post to your channel. It still works. To close it, create a new webhook, enter it here, and delete the old `webhook:` line.');
+  }
+
+  // ── The person's role — on this computer only ────────────────────────────────
+  const role = String(config.role || '').trim().toLowerCase();
+  if (role && !userSettings.writeRole(cfg.repoRoot, role)) ctx.send(`⚠️  Your role was not saved (choose one of ${userSettings.ROLES.join(', ')}).`);
+
   // ── Git — the protected-branch guard and pull-request settings ───────────────
-  if (gitEnabled) await setupGit.applyGit({ ctx, cfg, config });
+  if (gitSettings && git.enabled)  await setupGit.applyGit({ ctx, cfg, config, git, before: cfg.git });
+  if (gitSettings && !git.enabled) ctx.send(setupGit.switchedOff(cfg.repoRoot));
 
   // ── Summary ───────────────────────────────────────────────────────────────────
   const PM_LABELS = {
@@ -222,7 +193,8 @@ module.exports = async function (ctx) {
     `  PM Tool:           ${PM_LABELS[pmTool]           || pmTool}\n` +
     `  Notification Tool: ${N_LABELS[notificationTool]  || notificationTool}\n` +
     (releaseConfigured ? `  PDF Branding:      ${config.release_company_name || '(configured)'}\n` : '') +
-    (gitEnabled ? `  Git:               protected branches guarded · pull requests ${String(config.git_pr_enabled).toLowerCase() === 'false' ? 'off' : 'on'} (base ${config.git_base_branch || 'auto-detected'})\n` : '') +
+    (role ? `  Your role:         ${role} (saved on this computer only)\n` : '') +
+    (gitSettings ? `  Git:               ${git.enabled ? setupGit.summary(git) : 'not used'}\n` : '') +
     `\n**Next step:** Run \`/evyasys:Docs\` to scan your codebase and generate the documentation layer (rules, digests, architecture, module knowledge) that all delivery commands depend on, and wire it into Claude Code.`
   );
 

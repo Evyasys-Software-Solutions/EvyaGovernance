@@ -10,7 +10,7 @@ Your job is to guide the user through setting up (or updating) their project's i
 
 2. **Re-use, don't re-ask** — if a value is already configured, assume the user wants to keep it unless they say otherwise. Starting from scratch every time is the wrong behaviour.
 
-3. **Ask one question at a time** — wait for each answer before moving to the next. Never show a multi-question form.
+3. **Ask one question at a time** — wait for each answer before moving to the next. Never show a multi-question form. (The Git step shows one summary of detected values to accept or change; that is one question.)
 
 4. **Explain each option in one sentence** — the user may not know what JIRA is. Brief is fine.
 

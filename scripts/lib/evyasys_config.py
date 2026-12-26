@@ -13,6 +13,7 @@ Default mode is LIVE. Set EVYASYS_DRY_RUN=1 to preview.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -68,10 +69,8 @@ def _decrypt(encoded: str) -> str:
     """Delegate decryption to the Node.js encrypt.js module via a subprocess call."""
     if not encoded or ":" not in encoded:
         return encoded
-    # Fast path: if it doesn't look like our ivHex:ciphertextHex format, return as-is.
-    colon = encoded.index(":")
-    iv_hex = encoded[:colon]
-    if len(iv_hex) != 32:
+    # Fast path: neither the current "v2:…" format nor the legacy ivHex:ciphertextHex one — return as-is.
+    if not encoded.startswith("v2:") and encoded.index(":") != 32:
         return encoded
     try:
         script = Path(__file__).resolve().parent / "_decrypt_helper.js"
@@ -102,6 +101,14 @@ def find_plugin_root(start: Path) -> Path:
 
 def user_creds_path() -> Path:
     return Path.home() / ".evyasys" / "credentials"
+
+
+def webhook_key(tool: str, repo_root: Path) -> str:
+    """Credential name of a webhook for one project (mirror of webhookKey in config.js)."""
+    key = os.path.abspath(repo_root).replace("\\", "/")
+    if sys.platform == "win32":
+        key = key.lower()
+    return f"{tool.upper()}_WEBHOOK_{hashlib.sha256(key.encode('utf-8')).hexdigest()[:12].upper()}"
 
 
 def load_config() -> dict:
@@ -145,6 +152,7 @@ def load_config() -> dict:
 
     teams = {
         "webhook": os.environ.get("TEAMS_WEBHOOK", "")
+                or user_creds.get(webhook_key("teams", repo_root), "")
                 or teams_section.get("webhook", "")
                 or user_creds.get("TEAMS_WEBHOOK", ""),
     }
@@ -168,6 +176,7 @@ def load_config() -> dict:
     slack_section = project.get("slack") or {}
     slack = {
         "webhook": os.environ.get("SLACK_WEBHOOK", "")
+                or user_creds.get(webhook_key("slack", repo_root), "")
                 or slack_section.get("webhook", "")
                 or user_creds.get("SLACK_WEBHOOK", ""),
     }

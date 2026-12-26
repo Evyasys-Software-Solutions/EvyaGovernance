@@ -72,6 +72,16 @@ function securityEvidence(repoRoot, security, safe) {
 }
 
 /**
+ * Without a commit to compare with, everything in a file looks added. Only a file this story created can be charged to it; in the others a
+ * finding is marked unproven, so an old weakness never blocks new work in a project without Git.
+ */
+function withoutBaseline(evidence, files) {
+  if (!evidence) return evidence;
+  const created = new Set(files.filter(f => f.status === 'added').map(f => f.path));
+  return { ...evidence, scan: (evidence.scan || []).map(f => (created.has(f.file) ? f : { ...f, unproven: true })) };
+}
+
+/**
  * Evaluate one story. `testsMode` (when the user passed --tests / --no-tests) overrides the agent's claim.
  * `artefacts` is the { name: body } map the agent supplied. `security` ({ review }), `architecture` ({ review }) and `knowledge` switch on the
  * security, architecture and module-knowledge gates; the scan of the changed files is run here, from disk. Never throws.
@@ -85,6 +95,7 @@ function verifyStory(repoRoot, entry, { testsMode, artefacts = {}, security, arc
     const acIds     = storyAcIds(storyDir, effective.storyId);
     const quality   = testQuality.inspectTests(repoRoot, safe);
     const evidence  = loadEvidence(repoRoot, effective.storyId);
+    const compared  = gitOps.hasCommits(repoRoot) ? found => found : found => withoutBaseline(found, files);
     const result    = evaluateStory({
       entry: effective, evidence, acIds,
       detected:    detect(repoRoot).checks.map(c => c.name),
@@ -96,8 +107,8 @@ function verifyStory(repoRoot, entry, { testsMode, artefacts = {}, security, arc
       artefactsMissing: REQUIRED_ARTEFACTS.filter(name => !artefacts[name]),
       storyFound: !!storyDir,
       isRepo:     gitOps.isRepo(repoRoot),
-      security:   security ? securityEvidence(repoRoot, security, safe) : undefined,
-      architecture: architecture ? archScan.evidence(repoRoot, architecture, safe) : undefined,
+      security:   compared(security ? securityEvidence(repoRoot, security, safe) : undefined),
+      architecture: compared(architecture ? archScan.evidence(repoRoot, architecture, safe) : undefined),
       knowledge,
     });
     return { ...result, evidence, testTotals: quality.totals, testsMode: effective.testsMode };

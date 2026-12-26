@@ -140,15 +140,30 @@ Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section),
 
 ### Git, pull requests and protected branches
 
-Choose **Git** in `/evyasys:Setup` and three things happen:
+**Git is optional.** Answer "no" in `/evyasys:Setup` (or use a folder that is no repository) and every command works the same, without mentioning it. A missing server, token, webhook or board number is skipped with one line, never a failure.
+
+**Starting work.** Build begins by giving the story its own branch — or say "start EVYA-1042" at any time. It gets the latest version, proposes the branch and where it starts, and asks first:
+
+> Start EVYA-1042 "Vendor login"? I'll create `feature-cp-5679` from the latest `develop`.
+
+- Your unsaved files are never lost: save them where they belong, take them along, or cancel. Nothing is stashed, discarded, forced or pushed. If a file would be overwritten, nothing happens and the file is named.
+- Work you leave unfinished stays on its branch and is mentioned; a branch that already exists is continued.
+- "Get the latest" updates your folder only when nothing can get mixed up. "Which branch am I on?" just answers.
+- People in design, planning or QA (your role in Setup) see the same in plain words, without Git terms.
+
+**Your project's own rules.** Setup detects and shows them once; `/evyasys:Setup` changes or clears any of them later. They are `git:` settings in `.evyasys/project.yaml` — see [Getting started](GETTING_STARTED.md#set-up-a-project).
+
+Three layers protect the shared branches:
 
 | Layer | What it does |
 |---|---|
-| **Claude hook** (`.claude/settings.json`) | Blocks any command *before it runs* that would commit, merge, rebase, reset or push on `main`, `master`, `develop`, `development`, `release*`, `production`, `prod`, `trunk` (plus any branch you add) — `git push origin main`, `HEAD:main`, `--force`, `--all`, `--no-verify`, `git -c core.hooksPath=…`, `gh pr merge`, a hidden `bash -c "…"` — all refused with the reason |
+| **Claude hook** (`.claude/settings.json`) | Blocks any command *before it runs* that would commit, merge, rebase, reset or push on `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` (plus your integration and production branches and any you add) — `git push origin main`, `HEAD:main`, `--force`, `--all`, `--no-verify`, `git -c core.hooksPath=…`, `gh pr merge`, a hidden `bash -c "…"` — all refused with the reason |
 | **Git hooks** (`.githooks/`, `core.hooksPath`) | `pre-commit`, `pre-merge-commit`, `pre-push` stop the same things for anyone, by any tool |
 | **Server protection** (optional, asked first) | GitHub branch protection applied for you (admins included, no force-push, no deletion, pull request required); steps shown for Azure Repos |
 
 **Switch operations off per project.** Setup also asks which git operations to disable completely — any of `push`, `pull`, `fetch`, `switch` (covers `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone`. They are saved in `project.yaml` and `.evyasys/git-policy.json` and refused by the Claude hook (and, for `push`, the pre-push hook). With `push` off, Build raises no pull request and says so. Re-run Setup to change it.
+
+An unusual branch *name* is only questioned (in Claude) or mentioned (at the first push), never refused.
 
 The first two cannot be argued with and the third cannot be bypassed from a laptop. Code reaches those branches **only through a pull request that a person merges**.
 
@@ -159,9 +174,9 @@ A story becomes a pull request only when **all** of this holds — computed from
 - the suite did not shrink and the pass rate did not fall against the last delivery
 - the report is complete: deployment / environment notes, ≥ 1 regression area, risks, every skipped item with a reason, nothing "not done" unless you accepted it
 
-Then Build commits on `feature/<StoryID>`, pushes **that branch only**, opens the PR with the full report, and — in the same run — an **independent reviewer** checks the diff against your rules (blocking issues, quality findings, questions, each with `file:line`). The findings are posted on the PR and, together with the report (percentage and details, what to take care of in each environment, regression, risks, skipped, not done), on the story as a comment. The story moves to *Ready for QA* and its tasks to *Done*, and the team is notified twice: PR raised, then review result. If the reviewer finds blocking issues the PR is still raised (so they have a home) but the story and tasks stay where they are until you fix them. If anything in the report is missing, or the reviewer pass did not run: **no PR, no board change** — you are told exactly what to fix. The reviewer can only comment — it cannot approve or merge. `--no-pr` skips all of this for one run.
+Then Build commits on the story's branch, pushes **that branch only**, opens the PR with the full report, and — in the same run — an **independent reviewer** checks the diff against your rules (blocking issues, quality findings, questions, each with `file:line`). The findings are posted on the PR and, together with the report (percentage and details, what to take care of in each environment, regression, risks, skipped, not done), on the story as a comment. The story moves to *Ready for QA* and its tasks to *Done*, and the team is notified twice: PR raised, then review result. If the reviewer finds blocking issues the PR is still raised (so they have a home) but the story and tasks stay where they are until you fix them. If anything in the report is missing, or the reviewer pass did not run: **no PR, no board change** — you are told exactly what to fix. The reviewer can only comment — it cannot approve or merge. `--no-pr` skips all of this for one run.
 
-**Git not set up?** Then every pull-request step is ignored — no delivery report is asked for, no reviewer pass runs, nothing is pushed, and Build behaves exactly as in earlier versions.
+**Git not set up?** Then every pull-request step is ignored — no delivery report is asked for, no reviewer pass runs, nothing is pushed, and the work stays in your folder.
 
 ## `/evyasys:Qa`
 

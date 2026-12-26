@@ -226,17 +226,17 @@ function agentOutput(entry = {}, review = CLEAN_REVIEW) {
     `<!-- EVYASECURITY: S-1\n${JSON.stringify({ summary: 'No issues.', rounds: 1, findings: [] })}\n-->`, ...(review ? [`<!-- EVYAPRREVIEW: S-1\n${JSON.stringify(review)}\n-->`] : [])].join('\n');
 }
 
-async function runBuild(root, agentResult, args = 'S-1') {
+async function runBuild(root, agentResult, args = 'S-1', missing = {}) {
   const saved = { ...process.env };
   const original = { pm: { ...pm }, notify: { ...notify }, host: { ...prHost } };
   Object.assign(process.env, { EVYASYS_REPO_ROOT: root, EVYASYS_NOTIFY_TOOL: 'teams', EVYASYS_DRY_RUN: '0', AZURE_PAT: 'x', TEAMS_WEBHOOK: 'https://hook.invalid' });
   const log = { states: [], comments: [], events: [], prs: [], prComments: [], out: [], confirms: [] };
   Object.assign(pm, {
-    ensureCredentials: async () => {}, supportsUpsert: () => true,
+    ensureCredentials: missing.pm || (async () => {}), supportsUpsert: () => true,
     setState: async (_c, p) => { log.states.push([p.storyId, p.state]); return {}; },
     addComment: async (_c, p) => { log.comments.push(p); return {}; },
   });
-  Object.assign(notify, { ensureCredentials: async () => {}, send: async (_c, p) => { log.events.push(p); return {}; } });
+  Object.assign(notify, { ensureCredentials: missing.notify || (async () => {}), send: async (_c, p) => { log.events.push(p); return {}; } });
   Object.assign(prHost, {
     createPullRequest: async (p) => { log.prs.push(p); return { number: 12, url: 'https://host/pr/12', existing: false }; },
     commentOnPullRequest: async (p) => { log.prComments.push(p.text); return { commented: true }; },
@@ -291,6 +291,41 @@ test('build → pull request: a complete green story is pushed on its feature br
   assert.match(text, /reviewer: No blocking findings \(posted on the PR\)/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.evyasys/.cache/build/baseline.json'), 'utf8')).total, 5);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.evyasys/traceability.json'), 'utf8')).stories['S-1'].pullRequest, 'https://host/pr/12');
+});
+
+test('build → what the delivery wrote is committed with it: nothing of Evyasys\'s own is left behind as unsaved work, inputs stay the person\'s', async () => {
+  const { root, bare } = project();
+  write(root, '.evyasys/board/epics/EP-001/stories/S-1/inputs/customer.txt', 'private notes');
+  await runBuild(root, agentOutput());
+  const left = git(root, 'status', '--porcelain', '--untracked-files=all', '--', '.evyasys/board', '.evyasys/traceability.json', '.evyasys/CONTEXT.md', '.evyasys/.ado-map.json');
+  assert.equal(left, '?? .evyasys/board/epics/EP-001/stories/S-1/inputs/customer.txt');
+  assert.deepEqual(git(root, 'log', '--format=%s', 'main..HEAD').split('\n'), ['chore(S-1): update delivery records', 'feat(S-1): Login']);
+  assert.equal(git(bare, 'rev-parse', 'feature/S-1'), git(root, 'rev-parse', 'HEAD'), 'both commits are on the pull request');
+});
+
+test('build → the branch started for the story is used, and the pull request goes back to where it started', async () => {
+  const { root } = project();
+  git(root, 'push', '-q', 'origin', 'main:refs/heads/support');
+  git(root, 'switch', '-q', '-c', 'feature/S-1-login'); git(root, 'config', 'branch.feature/S-1-login.evyasysbase', 'support');
+  const log = await runBuild(root, agentOutput({ featureBranch: 'feature/something-else' }));
+  assert.deepEqual([log.prs[0].branch, log.prs[0].base], ['feature/S-1-login', 'support']);
+});
+
+test('build → no server, no token, no webhook, no board number: the work is kept on a branch and each missing part is one plain line', async () => {
+  const { root } = project();
+  git(root, 'remote', 'remove', 'origin');
+  fs.rmSync(path.join(root, '.evyasys/.ado-map.json'));
+  const none  = async () => { throw new Error('No token provided.'); };
+  const log   = await runBuild(root, agentOutput(), 'S-1', { pm: none, notify: none });
+  const text = log.out.join('\n');
+  assert.match(text, /No server is connected.*saved on a branch on this computer/);
+  assert.match(text, /Updating Azure DevOps is skipped: No token provided\./);
+  assert.match(text, /message is skipped: No token provided\./);
+  assert.match(text, /S-1 is not on the board yet/);
+  assert.match(text, /1 clean, 0 with warnings/);
+  assert.deepEqual([log.prs, log.states, log.events], [[], [], []]);
+  assert.equal(git(root, 'log', '-1', '--format=%s', 'main'), 'init');
+  assert.match(git(root, 'log', '--format=%s', 'main..feature/S-1'), /feat\(S-1\): Login/);
 });
 
 test('build → not ready: no commit, no push, no PR, no board change — the user is told exactly what to fix', async () => {

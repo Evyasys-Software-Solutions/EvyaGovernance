@@ -26,8 +26,9 @@ Read and follow these two files in order:
 5. Prompts you to choose a **Notification Tool**: None / Teams / Slack / WhatsApp / Email.
 6. Collects the webhook URL or messaging credentials for the chosen notification tool.
 7. **Validates the notification credentials immediately** (sends a test message to Teams/Slack channels, or verifies Twilio/SMTP connection).
-8. Shows a confirmation summary before saving anything.
-9. Outputs a `<!-- EVYACONFIG { ... } -->` block — the hook parses this and saves config to `.evyasys/project.yaml` and credentials (encrypted) to `~/.evyasys/credentials`.
+8. Asks your role (kept on this computer) and whether the project uses Git. If it does, detects branches, naming and commit style and shows one summary to accept or change; if not, records that and moves on.
+9. Shows a confirmation summary before saving anything.
+10. Outputs a `<!-- EVYACONFIG { ... } -->` block — the hook parses this and saves config to `.evyasys/project.yaml` and credentials (encrypted) to `~/.evyasys/credentials`.
 
 ## When to run it
 

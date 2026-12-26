@@ -22,6 +22,7 @@ const fs   = require('fs');
 const path = require('path');
 const { runIntegration } = require('./dryrun');
 const gitOps  = require('./git-ops');
+const gitTask = require('./git-task');
 const pm      = require('./pm-adapter');
 const notify  = require('./notify-adapter');
 const prReport = require('./pr-report');
@@ -112,9 +113,9 @@ async function notifyReviewed({ cfg, story, review, pr, labels, r }) {
   if (res.error) r.errors.notify = res.error;
 }
 
-async function commentOnStory({ cfg, story, text, r }) {
+async function commentOnStory({ cfg, story, text, labels, r }) {
   const pmId = r.pmId;
-  if (!pmId || cfg.pmTool === 'local') return;
+  if (!pmId || cfg.pmTool === 'local' || labels.pmReady === false) return;
   if (!pm.supportsUpsert(cfg)) { r.commentNote = `${pm.toolLabel(cfg)} does not accept comments from here — the report is in the pull request`; return; }
   const res = await runIntegration({ name: `${cfg.pmTool}:comment [#${pmId}]`, cfg, args: { adoId: pmId }, live: () => pm.addComment(cfg, { adoId: pmId, text }) });
   if (res.error) r.errors.comment = res.error; else r.commented = true;
@@ -122,7 +123,7 @@ async function commentOnStory({ cfg, story, text, r }) {
 
 async function moveStoryAndTasks({ cfg, map, story, labels, r, setState }) {
   await setState({ cfg, map, story, labels: { ...labels, readyState: cfg.git.stateAfterPr }, r });
-  if (cfg.pmTool === 'local') return;
+  if (cfg.pmTool === 'local' || labels.pmReady === false) return;
   const keys = Object.keys(map.raw()).filter(k => TASK_KEY_RE(story.storyId).test(k));
   let moved = 0;
   for (const key of keys) {
@@ -140,7 +141,7 @@ async function moveStoryAndTasks({ cfg, map, story, labels, r, setState }) {
 async function raise({ cfg, map, entry, files, labels, r, commit, setState }) {
   const { story, result: verdict, readiness, review } = entry;
   const branch = story.featureBranch;
-  const base   = cfg.git.baseBranch || gitOps.detectDefaultBranch(cfg.repoRoot) || 'main';
+  const base   = gitTask.baseOf(cfg, branch);
   r.pmId = map.lookup(story.storyId) || null;
 
   if (!readiness.ready) {
@@ -160,6 +161,7 @@ async function raise({ cfg, map, entry, files, labels, r, commit, setState }) {
       live: async () => { const res = gitOps.pushBranch(cfg.repoRoot, { remote: cfg.git.remote, branch }); if (!res.pushed) throw new Error(res.error); return res; },
     });
     if (pushed.error) { r.pr = { status: 'failed' }; r.errors.push = pushed.error; return; }
+    r.pushed = true;
   }
 
   const remoteUrl = gitOps.remoteUrl(cfg.repoRoot, cfg.git.remote);
@@ -178,7 +180,7 @@ async function raise({ cfg, map, entry, files, labels, r, commit, setState }) {
   r.pr = { status: 'raised', number: pr.number, url: pr.url, existing: !!pr.existing, branch, base };
 
   await reviewOnPullRequest({ cfg, story, review, pr, remoteUrl, r });
-  await commentOnStory({ cfg, story, text: prReport.renderStoryComment({ story, readiness, verdict, pr, review }), r });
+  await commentOnStory({ cfg, story, text: prReport.renderStoryComment({ story, readiness, verdict, pr, review }), labels, r });
   const changesRequested = !!review && review.blockers.length > 0;
   if (review) r.review = { decision: review.decision, blockers: review.blockers.length, quality: review.quality.length, questions: review.questions.length };
   if (changesRequested) r.pmNote = `the reviewer found ${review.blockers.length} blocking issue(s) — the story stays where it is until they are fixed`;

@@ -15,7 +15,7 @@
  * conversation; this hook is the publish gate. If it is declined, the local files stay.
  */
 const { runIntegration } = require('../../scripts/lib/dryrun');
-const { reject } = require('../../scripts/lib/hook-ctx');
+const { reject, available } = require('../../scripts/lib/hook-ctx');
 const { loadConfig }     = require('../../scripts/lib/config');
 const adoMap             = require('../../scripts/lib/ado-map');
 const pm                 = require('../../scripts/lib/pm-adapter');
@@ -73,7 +73,10 @@ module.exports = async function (ctx) {
   }
 
   // 5. PM integration — verify IDs, then publish
-  await pm.ensureCredentials(cfg);
+  if (!(await available(ctx, `Publishing to ${pmLabel}`, () => pm.ensureCredentials(cfg)))) {
+    ctx.send('The plan is saved locally; run /evyasys:Plan with the same IDs to publish it later.');
+    return;
+  }
   const ids = await verifyRemoteIds({ cfg, manifest: collected.manifest, known });
   if (!ids.ok) { ctx.send(ids.message); return; }
 
@@ -93,8 +96,8 @@ module.exports = async function (ctx) {
 
   const payloads = report.notificationPayloads({ plan: saved.plan, items, ids: pmIds, pmLabel });
   if (hasNotify && (payloads.epics.length > 0 || payloads.stories.length > 0)) {
-    await notify.ensureCredentials(cfg);
-    const failures = await announce({ cfg, payloads });
+    const canNotify = await available(ctx, `The ${notify.toolLabel(cfg)} message`, () => notify.ensureCredentials(cfg));
+    const failures  = canNotify ? await announce({ cfg, payloads }) : [];
     if (failures.length > 0) ctx.send(`⚠ Notification failed: ${failures.map(f => `${f.name} (${f.error})`).join('; ')}`);
   }
 

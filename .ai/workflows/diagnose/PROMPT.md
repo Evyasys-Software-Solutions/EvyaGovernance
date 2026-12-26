@@ -28,6 +28,7 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
 7. **Credentials decrypt** — run: `node -e "const c = require('<plugin-root>/scripts/lib/config').loadConfig({}); console.log('ok')"` — PASS if it doesn't throw.
 8. **PM tool configured** — `cfg.pmTool` is one of `local, devops, jira, github` and required fields are non-empty.
 9. **Notification tool configured** — `cfg.notificationTool` and required fields present (or `none`, which is fine).
+   - WARN if `cfg.webhookInProjectFile`: a webhook URL in the committed `project.yaml` lets anyone who can read the repository post to the channel. Fix: create a new webhook, enter it in `/evyasys:Setup` (it is stored encrypted), delete the old `webhook:` line. Never print the URL.
 
 ### Integrations reachability (3)
 
@@ -63,9 +64,11 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
 
 ### Git state (2)
 
-19. **In a git repository** — `git rev-parse --is-inside-work-tree`. FAIL if not.
-20. **Default branch detected** — `git symbolic-ref refs/remotes/origin/HEAD` OR `main` OR `master` exists.
-    - Report the detected default branch.
+**Git is optional.** `git.enabled: "false"` in `project.yaml` → both SKIP ("this project works without Git").
+
+19. **In a git repository** — `git rev-parse --is-inside-work-tree`. If not: SKIP when there is no `git:` section; WARN when Setup recorded Git ("commands still work; branches and pull requests are skipped"). Never FAIL.
+20. **Default branch detected** — SKIP when 19 did not pass. Otherwise `git symbolic-ref refs/remotes/origin/HEAD` OR `main` OR `master` exists.
+    - Report the detected default branch. WARN if none is found, or if `git.base_branch` does not exist (fix: `/evyasys:Setup`).
 
 ---
 
@@ -88,7 +91,7 @@ Project config
   ✅ 6  project.yaml valid
   ✅ 7  Credentials decrypt (AES-256-GCM v2)
   ✅ 8  PM tool: devops (org=<org>, project=<project>)
-  ✅ 9  Notification tool: teams (webhook stored in project.yaml)
+  ✅ 9  Notification tool: teams (webhook stored encrypted)
 
 Integrations reachability
   ✅ 10 Azure DevOps API reachable (org verified via /_apis/projects)

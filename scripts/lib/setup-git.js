@@ -1,53 +1,114 @@
 /**
  * The Git step of /evyasys:Setup — everything the hook does with the agent's `git_*` answers.
  *
- *   gitSettings(config)        → the flat `git:` keys for .evyasys/project.yaml (one nesting level — the YAML reader supports no more)
- *   applyGit({ ctx, cfg, config }) → installs the protected-branch guard (all three local layers), then — after its own confirmation —
+ * Every value that differs between projects is a `git:` key in .evyasys/project.yaml (one nesting level — the YAML reader supports no more),
+ * never a constant in the code. For each answer: "" or absent keeps what is saved, "none" clears it (back to the default), anything else is
+ * checked and saved. Tokens and webhooks never go into that file.
+ *
+ *   readAnswers(config)            → { settings, problems }   settings: the `git:` keys to write (null = remove); null when Git was not discussed
+ *   applyGit({ ctx, cfg, config, git, before }) → installs the protected-branch guard (all three local layers), then — after its own confirmation —
  *                               applies server-side branch protection on GitHub or prints the steps for Azure Repos / others
+ *                               (git = the settings as saved now, before = as they were)
+ *   summary(git)                   → one line for Setup's closing message
  *
  * Nothing here touches the PM tool or the notifier. The server call is the only external action; it is confirmed first and runs
  * through runIntegration (dry-run previews it).
  */
+const fs   = require('fs');
+const path = require('path');
 const { runIntegration } = require('./dryrun');
 const gitInstall = require('./git-install');
 const gitProtect = require('./git-protect');
 const gitOps     = require('./git-ops');
 const guard      = require('./git-guard');
+const naming     = require('./git-naming');
 const { parseRemote } = require('./git-remote');
 
-const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/*-]*$/;
-
-const flag = (value, fallback) => (['true', 'yes', 'y'].includes(String(value || '').toLowerCase()) ? 'true' : (['false', 'no', 'n'].includes(String(value || '').toLowerCase()) ? 'false' : fallback));
-
-function protectedList(config) {
-  return String(config.git_protected_branches || '').split(',').map(s => s.trim()).filter(s => s !== '' && BRANCH_RE.test(s) && !s.includes('..'));
-}
-
+const CLEAR      = 'none';
+const PATTERN_RE = /^[A-Za-z0-9][A-Za-z0-9._/*-]*$/;
 // Operations a project may switch off entirely; anything else is ignored so a typo can never block an unrelated command.
 const SWITCHABLE = ['push', 'pull', 'fetch', 'switch', 'merge', 'rebase', 'reset', 'stash', 'commit', 'clone'];
 
-function blockedOperations(config) {
-  return [...new Set(String(config.git_blocked_operations || '').split(',').map(s => s.trim().toLowerCase()).filter(s => SWITCHABLE.includes(s)))];
+const splitList = value => String(value || '').split(',').map(s => s.trim()).filter(Boolean);
+
+// ── One check per kind of answer: { value } or { problem } ────────────────────
+
+const text   = value => ({ value });
+const branch = (value) => { const bad = gitOps.validateBranchName(value); return bad ? { problem: bad } : { value }; };
+const check  = validate => (value) => { const problem = validate(value); return problem ? { problem } : { value }; };
+const flag   = (value) => {
+  const word = value.toLowerCase();
+  if (['true', 'yes', 'y'].includes(word)) return { value: 'true' };
+  return ['false', 'no', 'n'].includes(word) ? { value: 'false' } : { problem: 'answer yes or no' };
+};
+const oneOf  = (...allowed) => value => (allowed.includes(value.toLowerCase()) ? { value: value.toLowerCase() } : { problem: `choose one of ${allowed.join(', ')}` });
+const branches   = value => ({ value: splitList(value).filter(s => PATTERN_RE.test(s) && !s.includes('..')).join(',') });
+const operations = value => ({ value: [...new Set(splitList(value.toLowerCase()).filter(s => SWITCHABLE.includes(s)))].join(',') });
+
+const ANSWERS = [
+  { answer: 'git_remote',                 key: 'remote',                 read: text },
+  { answer: 'git_alias',                  key: 'alias',                  read: check(naming.validateAlias) },
+  { answer: 'git_branch_types',           key: 'branch_types',           read: check(naming.validateTypes) },
+  { answer: 'git_branch_pattern',         key: 'branch_pattern',         read: check(naming.validatePattern) },
+  { answer: 'git_branch_prefix',          key: 'branch_prefix',          read: text },
+  { answer: 'git_base_branch',            key: 'base_branch',            read: branch },
+  { answer: 'git_production_branch',      key: 'production_branch',      read: branch },
+  { answer: 'git_protected_branches',     key: 'protected_branches',     read: branches },
+  { answer: 'git_commit_style',           key: 'commit_style',           read: oneOf('conventional', 'ticket') },
+  { answer: 'git_pr_enabled',             key: 'pr_enabled',             read: flag },
+  { answer: 'git_draft',                  key: 'draft',                  read: flag },
+  { answer: 'git_draft_first',            key: 'draft_first',            read: flag },
+  { answer: 'git_review',                 key: 'review',                 read: flag },
+  { answer: 'git_state_after_pr',         key: 'state_after_pr',         read: text },
+  { answer: 'git_state_after_dev_merge',  key: 'state_after_dev_merge',  read: text },
+  { answer: 'git_state_after_main_merge', key: 'state_after_main_merge', read: text },
+  { answer: 'git_task_state',             key: 'task_state',             read: text },
+  { answer: 'git_automation',             key: 'automation',             read: oneOf('off', 'github', 'azure') },
+  { answer: 'git_qa_assignee',            key: 'qa_assignee',            read: text },
+  { answer: 'git_owner',                  key: 'owner',                  read: text },
+  { answer: 'git_blocked_operations',     key: 'blocked_operations',     read: operations },
+];
+
+function readAnswers(config) {
+  const enabled = String(config.git_enabled || '').trim().toLowerCase();
+  if (enabled === 'no')  return { settings: { enabled: 'false' }, problems: [] };
+  if (enabled !== 'yes') return { settings: null, problems: [] };
+
+  const settings = { enabled: 'true' };
+  const problems = [];
+  for (const { answer, key, read } of ANSWERS) {
+    const given = String(config[answer] ?? '').trim();
+    if (given === '') continue;
+    if (given.toLowerCase() === CLEAR) { settings[key] = null; continue; }
+    const { value, problem } = read(given);
+    if (problem) problems.push(`${key}: "${given}" was not saved — ${problem}`); else settings[key] = value || null;
+  }
+  // The pattern replaces the older prefix; keeping both would leave a setting that no longer does anything.
+  if (settings.branch_pattern) settings.branch_prefix = null;
+  return { settings, problems };
 }
 
-function gitSettings(config) {
-  return {
-    remote:             config.git_remote,
-    base_branch:        config.git_base_branch,
-    protected_branches: protectedList(config).join(','),
-    branch_prefix:      config.git_branch_prefix,
-    pr_enabled:         flag(config.git_pr_enabled, 'true'),
-    draft:              flag(config.git_draft, 'false'),
-    state_after_pr:     config.git_state_after_pr,
-    review:             flag(config.git_review, 'true'),
-    blocked_operations: blockedOperations(config).join(','),
-  };
+/** Everything that may only change through a pull request, besides the built-in list. */
+function protectedBy(git) {
+  return [...new Set([...git.protectedBranches, git.baseBranch, git.productionBranch].filter(Boolean))].filter(b => !guard.isProtectedBranch(b, guard.DEFAULT_PROTECTED));
 }
 
-async function serverProtection({ ctx, cfg, config, extra }) {
+function summary(git) {
+  const example = git.branchPattern ? ` · branches like ${naming.branchName(git, { storyId: '1042' })}` : '';
+  return `protected branches guarded · pull requests ${git.prEnabled ? 'on' : 'off'} (base ${git.baseBranch || 'auto-detected'})${example}`;
+}
+
+/** Git was answered "no": say so once, and mention a guard an earlier Setup left behind, because it keeps working. */
+function switchedOff(repoRoot) {
+  const left = fs.existsSync(path.join(repoRoot, gitInstall.GUARD_REL));
+  return 'Git is off for this project — everything else works the same, and nobody is asked about it again.' +
+    (left ? ` The protected-branch guard from an earlier Setup is still installed and keeps working; delete ${gitInstall.GUARD_REL} and ${gitInstall.HOOKS_DIR}/ if you want it gone.` : '');
+}
+
+async function serverProtection({ ctx, cfg, config, git, extra }) {
   const mode = String(config.git_server_protection || 'skip').toLowerCase();
   if (mode === 'skip') return;
-  const remote    = (config.git_remote || 'origin').trim();
+  const { remote } = git;
   const remoteUrl = gitOps.remoteUrl(cfg.repoRoot, remote);
   const all       = [...new Set([...guard.DEFAULT_PROTECTED, ...extra])];
   const reviews   = config.git_required_reviews;
@@ -71,19 +132,32 @@ async function serverProtection({ ctx, cfg, config, extra }) {
   for (const r of res.result || []) ctx.send(r.ok ? `🔒 ${r.branch} is protected on GitHub` : `⚠️  ${r.branch}: ${r.error}\n${gitProtect.manualSteps(remoteUrl, [r.branch], reviews).join('\n')}`);
 }
 
-async function applyGit({ ctx, cfg, config }) {
-  const extra   = protectedList(config);
-  const result  = gitInstall.install(cfg.repoRoot, { extraProtected: extra, blockedOperations: blockedOperations(config) });
+async function applyGit({ ctx, cfg, config, git, before }) {
+  if (!gitOps.isRepo(cfg.repoRoot)) {
+    ctx.send('This folder is not connected to Git yet, so only the choices were saved. Run /evyasys:Setup again once it is, to switch on the branch guard.');
+    return;
+  }
+  const extra  = protectedBy(git);
+  const result = gitInstall.install(cfg.repoRoot, {
+    extraProtected: extra, dropProtected: protectedBy(before).filter(b => !extra.includes(b)), blockedOperations: git.blockedOperations, nameRule: naming.nameRule(git),
+  });
+  const files = '.claude/hooks/ · .claude/settings.json · .githooks/ · .gitattributes · .evyasys/git-policy.json · .evyasys/project.yaml';
   ctx.send([
-    `🔒 Protected branches — main, master, develop, development, release*, production, prod, trunk${extra.length > 0 ? `, ${extra.join(', ')}` : ''} can only change through a pull request.`,
-    ...(blockedOperations(config).length > 0 ? [`⛔ Switched off for this project: git ${blockedOperations(config).join(', git ')} — the guard refuses them for Claude and for the git hooks (push).`] : []),
+    `🔒 Protected branches — main, master, develop, development, dev, release*, production, prod, trunk${extra.length > 0 ? `, ${extra.join(', ')}` : ''} can only change through a pull request.`,
+    ...(git.blockedOperations.length > 0 ? [`⛔ Switched off for this project: git ${git.blockedOperations.join(', git ')} — the guard refuses them for Claude and for the git hooks (push).`] : []),
     ...(result.written.length > 0 ? [`   Installed: ${result.written.join(', ')}`] : ['   Already installed — nothing changed.']),
     ...(result.problems.length > 0 ? ['', ...result.problems.map(p => `⚠️  ${p}`)] : []),
     '',
     'Commit the new files on a branch and merge them through a pull request (the guard also stops direct commits to main, so Setup\'s own files take the same road):',
-    '   .claude/hooks/ · .claude/settings.json · .githooks/ · .gitattributes · .evyasys/git-policy.json · .evyasys/project.yaml',
+    `   ${files}`,
   ].join('\n'));
-  await serverProtection({ ctx, cfg, config, extra });
+  await serverProtection({ ctx, cfg, config, git, extra });
 }
 
-module.exports = { gitSettings, applyGit, SWITCHABLE };
+/** A pull request can only be opened from here on GitHub and Azure Repos; saying "on" for any other host would fail every Build. */
+function hostSupportsPullRequests(repoRoot, remote) {
+  const url = gitOps.isRepo(repoRoot) ? gitOps.remoteUrl(repoRoot, remote) : null;
+  return !!url && !!parseRemote(url);
+}
+
+module.exports = { readAnswers, applyGit, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };

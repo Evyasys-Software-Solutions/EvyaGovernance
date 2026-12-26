@@ -83,7 +83,7 @@ function testsModeLine(deliver, flagMode) {
  * @param flagMode     'write' | 'skip' | undefined — the user's own --tests / --no-tests
  * @param commitEnabled whether the hook will branch + commit
  * @param prMode       whether ready stories become pull requests (each deliver entry then carries `readiness`)
- * @param labels       { pmLabel, notifyLabel, hasNotify, readyState, prState }
+ * @param labels       { pmLabel, notifyLabel, hasNotify, readyState, prState, usesGit }
  */
 function prLines(deliver) {
   return deliver.map(v => {
@@ -141,7 +141,7 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels, kb })
     ...kbLines(kb),
     testsModeLine(deliver, flagMode),
     `Docs flagged for retrain: ${docs.length > 0 ? docs.join(', ') : 'none'}`,
-    `Git behaviour: ${prMode ? '🔀 pull requests — a READY story is committed on its feature branch, pushed and opened as a PR; main / release / develop are never touched' : (commitEnabled ? '🔧 --commit (branch + local commit of the listed files, never pushed)' : '📝 default (no git operations — you commit manually)')}`,
+    `Git behaviour: ${prMode ? '🔀 pull requests — a READY story is committed on its feature branch, pushed and opened as a PR; main / release / develop are never touched' : (commitEnabled ? '🔧 --commit (branch + local commit of the listed files, never pushed)' : (labels.usesGit === false ? '📁 none — the work stays in this folder' : '📝 default (no git operations — you commit manually)'))}`,
     ...(prMode ? ['Pull-request readiness (tests, report, regression, skipped / not-done):', ...prLines(deliver)] : []),
     '',
     'For each story I will:',
@@ -154,12 +154,12 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels, kb })
         ...(labels.hasNotify ? [`  · Send a pr-raised / pr-blocked notification to ${labels.notifyLabel}`] : []),
       ]
       : [
-        ...(commitEnabled ? ['  · Ensure the feature branch exists and create a local commit of the listed files'] : []),
+        ...(commitEnabled ? ['  · Ensure the feature branch exists and create a local commit of the listed files and the story\'s own records'] : []),
         `  · Set state to ${labels.readyState} in ${labels.pmLabel}`,
         ...(labels.hasNotify ? [`  · Send a dev-finished notification to ${labels.notifyLabel}`] : []),
       ]),
     ...(kb && kb.plan.some(d => d.status !== 'unchanged') ? ['  · Write the module knowledge above to .evyasys/knowledge/modules/ and refresh the module index, registry and knowledge index' + (prMode || commitEnabled ? ' (included in the commit)' : '')] : []),
-    '  · Update traceability and refresh .evyasys/CONTEXT.md',
+    `  · Update traceability and refresh .evyasys/CONTEXT.md${prMode || commitEnabled ? ', saved in a small second commit on the same branch' : ''}`,
     '',
   ].join('\n');
 }
@@ -167,9 +167,9 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels, kb })
 function renderStatus(r, labels) {
   const parts = [];
   if (r.artefacts && r.artefacts.length > 0) parts.push(`${r.artefacts.length} artefact(s)`);
-  if (r.workingTreeOnly) parts.push(`${r.filesInWorkingTree} file(s) in working tree (uncommitted)`);
+  if (r.workingTreeOnly) parts.push(labels.usesGit === false ? `${r.filesInWorkingTree} file(s) changed` : `${r.filesInWorkingTree} file(s) in working tree (uncommitted)`);
   if (r.featureBranch)   parts.push(`branch \`${r.featureBranch}\`${r.branchCreated ? ' (created)' : ''}`);
-  if (r.commitSha)       parts.push(`commit \`${r.commitSha}\` (${r.pr && r.pr.status === 'raised' ? 'pushed' : 'local — not pushed'})`);
+  if (r.commitSha)       parts.push(`commit \`${r.commitSha}\` (${r.pushed ? 'pushed' : 'local — not pushed'})`);
   if (r.pr && r.pr.status === 'raised') parts.push(`🔀 PR #${r.pr.number}${r.pr.existing ? ' (already open)' : ''} ${r.pr.url || ''}`.trim());
   if (r.pr && r.pr.status === 'blocked') parts.push(`🛑 no pull request — ${r.pr.blockers.length} thing(s) to fix`);
   if (r.commented)       parts.push('report posted on the story');
@@ -177,6 +177,7 @@ function renderStatus(r, labels) {
   if (r.commentNote)     parts.push(r.commentNote);
   if (r.tasksMoved)      parts.push(`${r.tasksMoved} task(s) moved`);
   if (r.commitNote)      parts.push(r.commitNote);
+  if (r.branchNote)      parts.push(`⚠️ ${r.branchNote}`);
   if (r.pmUpdated)       parts.push(`${labels.pmLabel} → ${r.pmState || labels.readyState}${r.pmId ? ` (#${r.pmId})` : ''}`);
   if (r.pmNote)          parts.push(r.pmNote);
   if (r.notified)        parts.push(`notified ${labels.notifyLabel}`);
@@ -192,7 +193,7 @@ function renderStatus(r, labels) {
   ].filter(Boolean).join('\n');
 }
 
-function renderFinal({ results, blockedCount, commitEnabled, pmLabel }) {
+function renderFinal({ results, blockedCount, commitEnabled, pmLabel, usesGit = true }) {
   const waiting = results.filter(r => r.pr && r.pr.status === 'blocked').length;
   const clean   = results.filter(r => Object.keys(r.errors).length === 0 && !(r.pr && r.pr.status === 'blocked')).length;
   const ids     = results.filter(r => r.pmId).map(r => `  ${r.storyId} → ${pmLabel} #${r.pmId}`);
@@ -200,7 +201,7 @@ function renderFinal({ results, blockedCount, commitEnabled, pmLabel }) {
     (ids.length > 0 ? `${ids.join('\n')}\n` : '') +
     (results.some(r => r.pr && r.pr.status === 'raised') ? 'Next: the pull request(s) above — with the reviewer\'s findings already on them and on the stories — are merged by a person, then `/evyasys:Qa`. Fix any blocking review issues first.\n' : '') +
     (results.some(r => r.pr && r.pr.status === 'blocked') ? 'Next: fix the numbered points above and run `/evyasys:Build <StoryID>` again — nothing was raised, the board is unchanged.\n' : '') +
-    (clean > 0 && !results.some(r => r.pr) ? `Next: review with \`git status\` / \`git diff\`${commitEnabled ? ' / `git show HEAD`' : ''}, push when ready, then \`/evyasys:Qa signoff <StoryID>\`.` : '');
+    (clean > 0 && !results.some(r => r.pr) ? `Next: ${usesGit ? `review with \`git status\` / \`git diff\`${commitEnabled ? ' / `git show HEAD`' : ''}, push when ready` : 'look at the result'}, then \`/evyasys:Qa signoff <StoryID>\`.` : '');
 }
 
 module.exports = { renderVerification, renderBlocked, renderConfirm, renderStatus, renderFinal };

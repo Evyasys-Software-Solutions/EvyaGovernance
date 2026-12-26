@@ -1,10 +1,10 @@
 # Prompt: /evyasys:Build <StoryID|EpicID> [...] [--tests | --no-tests] [--commit] [--no-pr]
 
 <HARD-GATE>
-This command WRITES CODE (and tests) to the working tree, and — after the hook's confirmation — the module knowledge documents the change affects (`.evyasys/knowledge/modules/**` only). It runs no state-changing git command (read-only `git status` / `branch --list` are fine); with `--commit` only the hook commits.
+This command WRITES CODE (and tests) to the working tree, and — after the hook's confirmation — the module knowledge documents the change affects (`.evyasys/knowledge/modules/**` only). It runs no state-changing git command itself (read-only `git status` / `branch --list` are fine): the `git` hook starts the story's branch after the user's yes, and with `--commit` only the Build hook commits. **Git is optional** — without it everything below works in the folder as it is.
 The only PM change you trigger is the disclosed *In Progress* transition after the user approves Gate 2 (via `pm-state.js`); *Ready for QA* and every notification belong to the hook, after its confirmation.
 You never state that a check passed unless `project-checks.js` reported it for the code as it is NOW.
-**Protected branches:** you never commit, push, merge, rebase or reset on `main`, `master`, `develop`, `development`, `release*`, `production`, `prod`, `trunk` or any branch the project protects, and you never merge a pull request (`gh pr merge`, the web API, `az repos pr update`). A hook blocks these before they run — do not look for a way around it. Code reaches a protected branch only through a pull request that a person merges.
+**Protected branches:** you never commit, push, merge, rebase or reset on `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` or any branch the project protects, and you never merge a pull request (`gh pr merge`, the web API, `az repos pr update`). A hook blocks these before they run — do not look for a way around it. Code reaches a protected branch only through a pull request that a person merges.
 Every cited file, symbol and pattern is fact-checked with the verifier before it is presented.
 </HARD-GATE>
 
@@ -26,6 +26,8 @@ Stories run **sequentially** (parallel code changes are unsafe). Run all phases 
 
 ## Phase 0 — Load once (one parallel batch, target < 15 s)
 
+**Start the task first, before loading anything else and before any code** (the files may change with the branch): follow `<plugin-ai>/core/git-flow.md` with `action: start` and the story ID. Once per run: with several stories, start the first one only. Skip it with no message when `.evyasys/project.yaml` has no `git:` section or `git.enabled` is `"false"`. If it cannot start or the user says no, ask once whether to carry on in the folder as it is — never stop Build for it. An unmerged story that this one depends on: say so and ask whether to start from its branch (`base`).
+
 **Context pack (free, one call, before anything else):** `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Build --story <id> [--files <changed files>]` — it lists, in order, the project context, memory, the touched modules' documents (only the ones Build needs), the story / design already recorded and the person's inputs folder, with sizes and the module decision. Read what `read` names, as far as the work needs; do not open anything under `skip`; act on `notes`. If `fingerprint` equals the one you already saw this session, nothing changed — do not re-read. The steps below are what to do *with* it; they never re-hunt for the same sources. **Your documents:** when the pack shows story inputs (or the design's), read those first; if there are none and the story has open technical questions, say in the Gate 1 message: *"Drop any extra specs or samples in `<inputs.folder>/` and say 'read them' — or go ahead without."* It is one line, never a separate wait.
 
 0. **`.evyasys/CONTEXT.md`** — read first; treat as primary ground truth.
@@ -43,9 +45,9 @@ Stories run **sequentially** (parallel code changes are unsafe). Run all phases 
 9. **Templates** this pack's `BRAINSTORM_TEMPLATE.md`, `REVIEW_TEMPLATE.md` and `DEVSUMMARY_TEMPLATE.md`, and `<plugin-ai>/workflows/qa/TEST_PLAN_TEMPLATE.md`. (No release-notes template — `/evyasys:Qa` sign-off owns that.)
 10. **Project checks — run once:** `node "$EVYA_AI/../scripts/lib/project-checks.js" detect`. It prints the real format/lint/type-check/build/test commands this project has. Remember them; do not re-detect.
 
-11. **Git flow — decide once.** `prFlow` is true when `.evyasys/project.yaml` has a `git:` section whose `pr_enabled` is not `"false"` **and** `git.blocked_operations` contains none of `push`, `commit`, `switch` **and** the arguments do not contain `--no-pr`. **In `prFlow` build exactly one story per run** — with several stories or an epic, build them one at a time (the hook refuses a PR run with more than one story). Read `git.review` too (anything but `"false"` → the reviewer pass is on). **When `prFlow` is false, skip Phase 4b and Phase 7b entirely, omit `prReport` and `featureBranch` from the output, drop every pull-request line from the gates, and emit no `EVYAPRREVIEW` block — the older flow applies unchanged.**
+11. **Git flow — decide once.** `prFlow` is true when `.evyasys/project.yaml` has a `git:` section whose `enabled` and `pr_enabled` are not `"false"` **and** the folder is a Git repository with a server connected **and** `git.blocked_operations` contains none of `push`, `commit`, `switch` **and** the arguments do not contain `--no-pr`. **In `prFlow` build exactly one story per run** — with several stories or an epic, build them one at a time (the hook refuses a PR run with more than one story). Read `git.review` too (anything but `"false"` → the reviewer pass is on). **When `prFlow` is false, skip Phase 4b and Phase 7b entirely, omit `prReport` and `featureBranch` from the output, drop every pull-request line from the gates, and emit no `EVYAPRREVIEW` block — the older flow applies unchanged.**
 
-Stop conditions: no `.evyasys/docs/` → "Run `/evyasys:Docs` first." Not a git repo → "Build needs a git repository." 
+Stop conditions: no `.evyasys/docs/` → "Run `/evyasys:Docs` first." No Git is **not** one: carry on, say nothing about Git, and give the reviewers the full changed files instead of a diff (mark each file as new or changed).
 
 **Idempotency guards — confirm before proceeding (inside Gate 1):**
 - `_DevSummary.md` exists → "Appears already built. (r) redo — overwrite · (c) continue · (a) abort".
@@ -59,8 +61,8 @@ Announce per story: `📋 EVYA-XXXX — <title>. Impacted: Security · DB · API
 ## Phase 1 — Probe + Gate 1 (one message)
 
 Probe in parallel with the ambiguity analysis:
-- `git status --porcelain`. **Unrelated** dirty files (anything outside `.evyasys/` — the board, knowledge, design and cache folders are Evyasys's own and never count) → stop and ask the user to commit/stash first (they would be mixed into the change). Files you will change that are already dirty → note and continue.
-- Default branch (`origin/HEAD` → `main` → `master`); existing feature branch for the story.
+- `git status --porcelain` (skip without Git). Unsaved files outside `.evyasys/` that came along or were already here → list them in Gate 1 as the user's own; never put them in `filesChanged` unless this story changes them. No stop: only the listed files are committed.
+- The branch you are on (from the start step); emit it as `featureBranch` when that field is asked for.
 - Targeted codebase probe for the layers the story touches (do not rescan the repo).
 
 Then send **Gate 1** exactly as `QUESTIONING.md` describes: the unit-test choice (unless a flag answered it) plus every genuine **technical** question — the whole technical checklist in `QUESTIONING.md` is walked, the answered ones are stated as assumptions and only the open ones are asked — in one message. Nothing technical is asked after Gate 1, so ask everything now. No genuine ambiguity and a flag given → skip silently: `✅ Gate 1 — nothing to ask.`
@@ -263,11 +265,13 @@ You emit blocks; the hook re-verifies everything, asks the final confirmation, t
 - **Pull-request flow** (the project ran Setup's git step; not `--no-pr`): if the verdict is SUCCESS, the full suite is green on the final code, the pass rate and suite size have not regressed, the reviewer pass ran, and `prReport` is complete → it commits on the feature branch, pushes that branch, opens the pull request, posts the reviewer's findings on it, posts the full report and the findings on the story as a comment, sets the story to the configured state (default *Ready for QA*) and its tasks to done (not while the reviewer's blockers remain), and notifies (pull request raised, then review result). Otherwise it raises **nothing**, leaves the board as it is and sends a *pr-blocked* notification listing exactly what to fix.
 - **Otherwise** (no git configured, or `--no-pr`): sets *Ready for QA*, notifies; with `--commit` it also makes a local commit — never pushes.
 
+It also commits the story's own records (board folder, map, scenarios) and, in a small second commit, the traceability — so nothing is left over for the next task. The user's `inputs/` files are never committed for them. In a folder without Git, without a token, a webhook or a board number, the hook skips that one step with one line and finishes the rest.
+
 You never run git or write to `.evyasys/board/` yourself.
 
 ## Phase 10 — Status
 
-After the hook, show per-story status (files, tests, commit SHA if any, pull request link, PM state, notification) and the next steps: with a pull request → the reviewer's findings are already on the PR and the story, fix any blocking ones, a person merges, then `/evyasys:Qa`; with "no pull request — fix first" → fix the numbered points and run Build again; without git configured → `git status` / `git diff` → commit + push → `/evyasys:Qa signoff <StoryID>`.
+After the hook, show per-story status (files, tests, commit SHA if any, pull request link, PM state, notification) and the next steps: with a pull request → the reviewer's findings are already on the PR and the story, fix any blocking ones, a person merges, then `/evyasys:Qa`; with "no pull request — fix first" → fix the numbered points and run Build again; without git configured but in a repository → `git status` / `git diff` → commit + push → `/evyasys:Qa signoff <StoryID>`; without Git at all → `/evyasys:Qa signoff <StoryID>`.
 
 ---
 
@@ -312,7 +316,7 @@ Per story, emit one metadata comment (valid JSON only) then four artefact blocks
 - `kb` — **always**, in `EVYABUILD`: `{ "unchanged": { "<module>": "why no document changed, 15+ characters" }, "newModules": [ { "name", "code", "entityPrefix", "route", "status", "summary" } ] }` (both optional — `{}` when every touched module was updated). A new module name is kebab-case: letters, digits, `-` or `_`, no spaces.
 - `EVYA_DOC` blocks — Phase 6b: `=== EVYA_DOC: knowledge/modules/<module>/<file>.md ===` … `=== END_EVYA_DOC: … ===`, one per module document written; only `knowledge/modules/**` is accepted from Build.
 - `prReport` — **required when the project raises pull requests (`prFlow`)** (Phase 7b): `{ "deployment": ["Run migration 0042 before the API starts", "Set LOGIN_RATE_LIMIT (default 5)"], "regression": ["Password login unchanged — tests/login.test.js::accepts valid password"], "risks": ["Rate limit can lock out shared office IPs"], "skipped": [{ "item": "Mobile layout check", "reason": "no device available in this environment" }], "notDone": [], "rollback": "Revert the PR; migration 0042 is additive" }`. Use `["none"]` for `deployment` / `risks` only when you checked.
-- **Only if the user passed `--commit`** (or the project raises pull requests, where it is optional — the default is `feature/<StoryID>`), also add `"featureBranch": "feature/EVYA-XXXX-short-title"` and `"commitMessage": "feat(EVYA-XXXX): <title>\n\n<body>"` (escape `\n` and `\"`). Omit both otherwise.
+- **Only if the user passed `--commit`** (or the project raises pull requests, where it is optional — the hook uses the branch the story was started on, else a name from the project's pattern; leave `commitMessage` out to get the project's own style), also add `"featureBranch": "feature/EVYA-XXXX-short-title"` and `"commitMessage": "feat(EVYA-XXXX): <title>\n\n<body>"` (escape `\n` and `\"`). Omit both otherwise.
 
 Artefact blocks — plain markdown, names must match in the start and end line, exactly these four (never `ReleaseNotes.md`):
 

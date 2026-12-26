@@ -1,0 +1,73 @@
+/**
+ * Post-agent hook for evyasys-git — start a task on its own branch, get the latest version, say where things stand.
+ *
+ * The agent emits one block; everything about HOW lives in scripts/lib/git-task.js, every sentence in git-task-report.js:
+ *   <!-- EVYAGIT { "action": "start", "storyId": "EVYA-1042", "type": "", "base": "", "changes": "save|carry" } -->
+ *
+ * Asks before anything changes (§4). It touches no PM tool, sends no notification and never pushes. A project without Git answers
+ * quietly and finishes normally, so no command is ever held up by it. When a choice is missing, or Git refuses, nothing has changed and the
+ * run ends as "rejected" (exit 4) with what to ask the person.
+ */
+const { loadConfig } = require('../../scripts/lib/config');
+const { reject }     = require('../../scripts/lib/hook-ctx');
+const adoMap         = require('../../scripts/lib/ado-map');
+const gitTask        = require('../../scripts/lib/git-task');
+const report         = require('../../scripts/lib/git-task-report');
+
+const BLOCK_RE = /<!--\s*EVYAGIT\s*([\s\S]*?)-->/i;
+
+function parseRequest(output) {
+  const m = String(output || '').match(BLOCK_RE);
+  try {
+    const request = m && JSON.parse(m[1]);
+    return request && typeof request === 'object' ? request : null;
+  } catch { return null; }
+}
+
+/** The outcomes that need no confirmation because nothing will change. Returns true when the action is finished. */
+function settled(ctx, plan, role) {
+  if (plan.status === 'off')     { if (!plan.quiet) ctx.send(plan.message); return true; }
+  if (plan.status === 'current') { ctx.send(plan.message || report.current(plan, role)); return true; }
+  if (plan.status !== 'ready')   { reject(ctx, plan.message); return true; }
+  return false;
+}
+
+async function startTask(ctx, cfg, request) {
+  const { role } = cfg.user;
+  const plan = gitTask.inspectStart(cfg, adoMap.snapshot(cfg.repoRoot), request);
+  if (settled(ctx, plan, role)) return;
+  if (cfg.dryRun) { ctx.send(`[evyasys:dry-run] ${report.confirmStart(plan, role)}`); return; }
+  if (plan.identity && !(await ctx.confirm(report.confirmIdentity(plan.identity)))) { ctx.send('Cancelled — nothing was changed.'); return; }
+  if (!(await ctx.confirm(report.confirmStart(plan, role)))) { ctx.send('Cancelled — nothing was changed.'); return; }
+
+  const result = gitTask.start(cfg, plan);
+  if (result.ok) ctx.send(report.started(plan, result, role)); else reject(ctx, result.error);
+}
+
+async function latest(ctx, cfg) {
+  const { role } = cfg.user;
+  const plan = gitTask.inspectLatest(cfg);
+  if (settled(ctx, plan, role)) return;
+  if (cfg.dryRun) { ctx.send(`[evyasys:dry-run] ${report.confirmLatest(plan, role)}`); return; }
+  if (!(await ctx.confirm(report.confirmLatest(plan, role)))) { ctx.send('Cancelled — nothing was changed.'); return; }
+
+  const result = gitTask.getLatest(cfg, plan);
+  if (result.ok) ctx.send('✅ You now have the latest version.'); else reject(ctx, result.error);
+}
+
+async function status(ctx, cfg) {
+  const info = gitTask.describe(cfg);
+  ctx.send(info.status === 'off' ? info.message || 'This project does not use Git.' : report.described(info));
+}
+
+const ACTIONS = { start: startTask, latest, status };
+
+module.exports = async function (ctx) {
+  const cfg     = await loadConfig({ ctx });
+  const request = parseRequest(ctx.agentResult);
+  if (!request || !Object.keys(ACTIONS).includes(request.action)) {
+    reject(ctx, `No usable EVYAGIT block found. Expected <!-- EVYAGIT { "action": "${Object.keys(ACTIONS).join('|')}", … } -->. Nothing was changed.`);
+    return;
+  }
+  await ACTIONS[request.action](ctx, cfg, request);
+};

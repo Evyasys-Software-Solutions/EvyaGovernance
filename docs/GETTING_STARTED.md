@@ -8,7 +8,7 @@
 |---|---|
 | **Node.js 18+** | Runs the plugin's hooks and tools |
 | **Claude Code** | `npm install -g @anthropic-ai/claude-code` (verify with `claude --version`) |
-| **A git repository** | Build reviews your diff |
+| *Optional* **Git** | For branches, pull requests and protected branches. Everything else works in a plain folder |
 | *Optional* Python 3.8+ | Faster code scans and context compression; everything works without it |
 | *Optional* an Azure DevOps / Jira / GitHub project and a Teams / Slack / WhatsApp / Email channel | Or choose "local" and "none" and use Evyasys with files only |
 
@@ -35,9 +35,10 @@ Do this **once per project** (the first teammate). Everyone else runs `git pull`
 |---|---|
 | **Board (PM tool)** | Local folder only · Azure DevOps · Jira · GitHub Projects |
 | **Notifications** | None · Microsoft Teams · Slack · WhatsApp · Email |
-| **Git** | Protected branches, switched-off operations, pull-request settings, optional server-side protection — see [Git, pull requests and protected branches](COMMANDS.md#git-pull-requests-and-protected-branches) |
+| **Your role** | Design · Planning · Development · QA · All — kept on your computer, only changes the wording and which questions you get |
+| **Git** (optional) | One summary of what was detected — branches, naming, commit style — to accept or change; protected branches, switched-off operations, pull-request settings, optional server-side protection — see [Git, pull requests and protected branches](COMMANDS.md#git-pull-requests-and-protected-branches) |
 
-Credentials are **validated live** before they are saved. Non-secret settings go to `.evyasys/project.yaml` (commit it). Secrets are saved **encrypted** to `~/.evyasys/credentials` and never committed.
+Credentials are **validated live** before they are saved. Non-secret settings go to `.evyasys/project.yaml` (commit it). Secrets (tokens and Teams / Slack webhooks) are saved **encrypted** to `~/.evyasys/credentials` and never committed.
 
 ```yaml
 # .evyasys/project.yaml — written for you by /evyasys:Setup
@@ -47,21 +48,33 @@ azure_devops:
   org: "YourAzureOrg"
   project: "YourAzureProject"
 notification_tool: "teams"        # none | teams | slack | whatsapp | email
-teams:
-  webhook: "https://<env>.environment.api.powerplatform.com/powerautomate/..."
 git:
+  enabled: "true"                 # "false" = this project does not use Git
   remote: "origin"
-  base_branch: "main"             # the branch pull requests target
-  protected_branches: "staging"   # added to the built-in list (main, master, develop, release*, …)
+  base_branch: "develop"          # where finished work comes together; pull requests target it
+  production_branch: "main"       # what is live
+  branch_types: "feature=integration,bugfix=integration,feedback=integration,hotfix=production"
+  alias: "cp"                     # short project name used in branch names
+  branch_pattern: "{type}-{alias}-{id}"   # → feature-cp-5679
+  commit_style: "conventional"    # conventional | ticket ("[5679] Title")
+  protected_branches: "staging"   # added to the built-in list (main, master, develop, dev, release*, …)
   blocked_operations: ""          # e.g. "push,pull" — git operations switched off for this project
-  branch_prefix: "feature/"
   pr_enabled: "true"              # Build raises the pull request
   state_after_pr: "Ready for QA"
+  # Saved now, used by the automatic merge steps of a later version:
+  draft_first: "true"
+  state_after_dev_merge: "Ready for QA"
+  state_after_main_merge: "Done"
+  automation: "off"               # off | github | azure
+  qa_assignee: ""                 # committed with the project; EVYASYS_QA_ASSIGNEE wins
+  owner: ""                       # committed with the project; EVYASYS_OWNER wins
 ```
+
+Every setting has a default, so any line can be missing. Run Setup again to see, change or clear them. Projects set up before this version keep their `branch_prefix` names until then.
 
 **Azure DevOps without the wizard:**
 ```bash
-bash ~/.claude/plugins/marketplaces/EvyaGovernance/scripts/login.sh          # macOS / Linux — paste your PAT (Work Items: Read & write)
+bash ~/.claude/plugins/marketplaces/EvyaGovernance/scripts/login.sh          # macOS / Linux — paste your PAT (Work Items: Read & write; also Code: Read & write for Azure Repos)
 ```
 ```powershell
 powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\plugins\marketplaces\EvyaGovernance\scripts\login.ps1"   # Windows
@@ -72,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\plugins\marke
 Then run `/evyasys:Docs` and **commit what was created** so the team shares it. With the Git step, `main` is protected, so even this goes through a branch and a pull request:
 
 ```bash
-git switch -c chore/evyasys-setup
+git switch -c chore/evyasys-setup      # if Claude asks about the unusual name, say yes
 git add .evyasys CLAUDE.md .claude .githooks .gitattributes && git commit -m "Add Evyasys project config and documentation" && git push -u origin chore/evyasys-setup
 ```
 
@@ -84,7 +97,7 @@ git add .evyasys CLAUDE.md .claude .githooks .gitattributes && git commit -m "Ad
 /evyasys:Qa signoff EVYA-1042    # test plan → In QA … then Done when every gate passes, plus release notes
 ```
 
-With Git set up, Build ends with a **pull request**. Without it, review with `git diff`, commit and push yourself — Evyasys then never touches git unless you add `--commit`, and never pushes. Either way it never writes to `main`, `release` or `develop` and never merges anything.
+With Git set up, Build ends with a **pull request**. Without it, review with `git diff`, commit and push yourself — Evyasys then never touches git unless you add `--commit`, and never pushes. Either way it never writes to `main`, `release`, `develop` or your own integration and production branches, and never merges anything.
 
 ## Running your first sprint (team onboarding)
 

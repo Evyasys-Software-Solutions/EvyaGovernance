@@ -1,0 +1,81 @@
+/**
+ * Settings that belong to the person, not the project — `~/.evyasys/settings.json`. Never committed, never reset by plugin updates.
+ *
+ * Shared by the compression preference (compress-settings.js) and the per-project choices below:
+ *   { "compress": { … }, "projects": { "<project folder>": { "role": "developer" } } }
+ *
+ * The role is asked once per person in /evyasys:Setup. It only changes how Git is worded and which questions are asked; it grants and
+ * forbids nothing.
+ *
+ * API:
+ *   ROLES                              design | planner | developer | qa | all
+ *   settingsFile() / readSettings() / writeSettings(updates) → boolean      (deep-merged, atomic)
+ *   projectKey(repoRoot)               the key of this project folder on this computer
+ *   readRole(repoRoot) → role | null   writeRole(repoRoot, role) → boolean
+ */
+const fs   = require('fs');
+const os   = require('os');
+const path = require('path');
+
+const ROLES = ['design', 'planner', 'developer', 'qa', 'all'];
+
+function settingsFile() {
+  return path.join(os.homedir(), '.evyasys', 'settings.json');
+}
+
+function readSettings() {
+  const file = settingsFile();
+  if (!fs.existsSync(file)) return {};
+  try {
+    const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return json && typeof json === 'object' && !Array.isArray(json) ? json : {};
+  } catch (err) {
+    // Surfaced because the user's preferences may be lost; {} lets the caller degrade gracefully instead of crashing.
+    console.warn(
+      `[evyasys] Warning: could not parse ${file} (${err.message}). ` +
+      'Preferences will be re-collected on next Setup. The file will be regenerated on next save.'
+    );
+    return {};
+  }
+}
+
+function deepMerge(target, source) {
+  const result = { ...target };
+  for (const [k, v] of Object.entries(source)) {
+    const both = v && typeof v === 'object' && !Array.isArray(v) && result[k] && typeof result[k] === 'object';
+    result[k] = both ? deepMerge(result[k], v) : v;
+  }
+  return result;
+}
+
+function writeSettings(updates) {
+  const file = settingsFile();
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    // Written beside the target and renamed, so a crash mid-write can't leave settings.json corrupt.
+    const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tmp, `${JSON.stringify(deepMerge(readSettings(), updates), null, 2)}\n`, 'utf8');
+    fs.renameSync(tmp, file);
+    return true;
+  } catch (err) {
+    console.warn(`[evyasys] Warning: could not write ${file}: ${err.message}`);
+    return false;
+  }
+}
+
+/** Windows paths differ in case and separators between shells; the same folder must always give the same key. Mirrored in evyasys_config.py. */
+function projectKey(repoRoot) {
+  const abs = path.resolve(repoRoot).replace(/\\/g, '/');
+  return process.platform === 'win32' ? abs.toLowerCase() : abs;
+}
+
+function readRole(repoRoot) {
+  const project = (readSettings().projects || {})[projectKey(repoRoot)] || {};
+  return ROLES.includes(project.role) ? project.role : null;
+}
+
+function writeRole(repoRoot, role) {
+  return ROLES.includes(role) && writeSettings({ projects: { [projectKey(repoRoot)]: { role } } });
+}
+
+module.exports = { ROLES, settingsFile, readSettings, writeSettings, projectKey, readRole, writeRole };

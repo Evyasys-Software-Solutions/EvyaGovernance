@@ -27,7 +27,7 @@ Write-Host ''
 if ([string]::IsNullOrWhiteSpace($Pat)) {
     Write-Host 'Step 1 — Azure DevOps Personal Access Token'
     Write-Host 'Generate one at: https://dev.azure.com/<org>/_usersSettings/tokens'
-    Write-Host 'Scope needed: Work Items (Read & write).'
+    Write-Host 'Scope needed: Work Items (Read & write); add Code (Read & write) when your code is in Azure Repos.'
     $secure = Read-Host 'Paste your PAT (input hidden)' -AsSecureString
     $bstr   = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     $Pat    = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)

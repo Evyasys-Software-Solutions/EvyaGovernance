@@ -325,7 +325,7 @@ test('hook: evidence-backed story is delivered; stale evidence is blocked; unmap
     out.length = 0;
     await run(buildOutput('S-9'));
     assert.deepEqual(stateCalls, []);
-    assert.match(out.join('\n'), /not in \.ado-map\.json/);
+    assert.match(out.join('\n'), /not on the board yet/);
   } finally {
     Object.assign(pm, original.pm);
     Object.assign(notify, original.notify);

@@ -10,6 +10,20 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [Unreleased]
+
+> **Nothing is required.** Projects set up earlier keep their branch names and settings. Run `/evyasys:Setup` again to record your role and the new Git settings and to refresh the guard.
+
+- **Git is optional, and recorded.** Setup asks whether the project uses it; "no" is remembered (`git.enabled: "false"`). Build, Diagnose and every hook work in a plain folder, without a server, token, webhook or board number: that step is skipped with one line.
+- **Starting a task.** Build (or "start EVYA-1042") proposes the story's branch from the latest version and asks first. Unsaved files are saved where they belong or taken along — never stashed, discarded or overwritten. "Get the latest" only moves forward when nothing can get mixed up. No new command.
+- **Your role** (design, planning, development, QA, all) is kept on your computer and decides the wording and which questions you get.
+- **Every project-specific Git value is a setting** — branch types and where each starts, name pattern, alias, integration and production branch, extra protected branches, commit style, states, automation host, QA assignee, owner. Setup detects them, shows one summary, and can change or clear each. Draft-first, the merge states, automation and the two names are stored now and used by a later version.
+- **Protection:** `dev`, `release*` and the project's own integration and production branches are always protected, even when the policy file is missing. Unusual branch names are questioned, never refused.
+- **Fixed:** the first changed file in a list lost its first letter; new branches started from a possibly old local copy and could track the base branch; Build left its own board files uncommitted; saving a setting could change a same-named one in another section, and settings could not be cleared.
+- **Security:** Teams and Slack webhooks are stored encrypted per project instead of in the committed `project.yaml`; Setup and Diagnose point out older ones.
+
+---
+
 ## [4.4.1] — 2026-12-26
 
 > **Updating to 4.4.1:** run `/plugin marketplace update EvyaGovernance`, then `claude plugin update evyasys@EvyaGovernance` in a terminal, then `/reload-plugins`, then quit and reopen Claude Code. Do it directly this once: the older `/evyasys:Update` may report the wrong current version.

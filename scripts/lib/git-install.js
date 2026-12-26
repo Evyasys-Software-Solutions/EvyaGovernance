@@ -4,7 +4,7 @@
  *   .claude/hooks/evyasys-git-guard.js     copy of scripts/lib/git-guard.js — Claude Code runs it before every Bash / PowerShell command
  *   .claude/settings.json                  a PreToolUse entry for it, merged in (nothing else in the file is touched)
  *   .githooks/{pre-commit,pre-merge-commit,pre-push}   git hooks for EVERY tool, human or agent, activated by core.hooksPath
- *   .evyasys/git-policy.json               the protected branches the project added to the built-in list
+ *   .evyasys/git-policy.json               the protected branches the project added to the built-in list, switched-off operations, the branch-name rule
  *   .gitattributes                         pins .githooks/* to LF so a Windows checkout cannot break the shell scripts
  *
  * Existing files that are not ours are never overwritten; a core.hooksPath that already points somewhere else (Husky, a shared
@@ -12,14 +12,15 @@
  * Idempotent: running it twice changes nothing.
  *
  * API:
- *   install(repoRoot, { extraProtected }) → { written, problems, hooksPathSet }
+ *   install(repoRoot, { extraProtected, dropProtected, blockedOperations, nameRule }) → { written, problems, hooksPathSet }
+ *                                           dropProtected: branches the person took off the list; any other entry in the policy file is kept
  *   verify(repoRoot)                      → string[] of problems (empty = every layer is in place and current)
  */
 const fs   = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { mergeHookEntry, hasHookEntry } = require('./settings-merge');
-const { DEFAULT_PROTECTED, POLICY_FILE } = require('./git-guard');
+const { DEFAULT_PROTECTED, POLICY_FILE, loadPolicy } = require('./git-guard');
 
 const MARKER       = 'evyasys-git-guard';
 const GUARD_SOURCE = path.join(__dirname, 'git-guard.js');
@@ -31,16 +32,17 @@ const ATTRIBUTES   = '.gitattributes';
 const ATTR_LINE    = `${HOOKS_DIR}/* text eol=lf`;
 const CLAUDE_CMD   = 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/evyasys-git-guard.js"';
 const CLAUDE_MATCH = 'Bash|PowerShell';
-const BUILTIN_CASE = DEFAULT_PROTECTED.join('|');
+const SHELL_SAFE   = /^[A-Za-z0-9][A-Za-z0-9._/*-]*$/;
 
 const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
 
-function hookScript(name) {
+function hookScript(name, protectedList = DEFAULT_PROTECTED) {
+  const names = protectedList.filter(p => SHELL_SAFE.test(p)).join('|');
   const stdinLoop = name === 'pre-push'
     ? [
       '  while read -r _local_ref _local_sha remote_ref _remote_sha; do',
       '    case "${remote_ref#refs/heads/}" in',
-      `      ${BUILTIN_CASE}) [ "$remote_ref" != "${'${remote_ref#refs/heads/}'}" ] && echo "[evyasys:git-guard] blocked: $remote_ref is protected — it only changes through a pull request." >&2 && exit 1;;`,
+      `      ${names}) [ "$remote_ref" != "${'${remote_ref#refs/heads/}'}" ] && echo "[evyasys:git-guard] blocked: $remote_ref is protected — it only changes through a pull request." >&2 && exit 1;;`,
       '    esac',
       '  done',
     ]
@@ -48,7 +50,7 @@ function hookScript(name) {
       ...(name === 'pre-commit' ? ['  git rev-parse -q --verify HEAD >/dev/null 2>&1 || exit 0'] : []),
       '  branch=$(git symbolic-ref --short -q HEAD)',
       '  case "$branch" in',
-      `    ${BUILTIN_CASE}) echo "[evyasys:git-guard] blocked: $branch is protected — it only changes through a pull request." >&2; exit 1;;`,
+      `    ${names}) echo "[evyasys:git-guard] blocked: $branch is protected — it only changes through a pull request." >&2; exit 1;;`,
       '  esac',
     ];
   return [
@@ -59,7 +61,7 @@ function hookScript(name) {
     'if command -v node >/dev/null 2>&1 && [ -f "$guard" ]; then',
     `  exec node "$guard" --git-hook ${name} "$@"`,
     'fi',
-    '# Node is not available: fall back to the built-in protected names.',
+    '# Node is not available: fall back to the protected names known when Setup ran.',
     'if true; then',
     ...stdinLoop,
     'fi',
@@ -81,13 +83,13 @@ function writeIfChanged(file, content, mode) {
   return true;
 }
 
-function installPolicy(repoRoot, extraProtected, blockedOperations) {
+function installPolicy(repoRoot, { extraProtected, dropProtected, blockedOperations, nameRule }) {
   const file = path.join(repoRoot, ...POLICY_FILE);
   let existing = [];
   try { existing = JSON.parse(read(file) || '{}').protected || []; } catch { existing = []; }
-  const extras = [...new Set([...existing, ...extraProtected].map(s => String(s).trim()).filter(Boolean))].sort();
+  const extras = [...new Set([...existing.filter(b => !dropProtected.includes(b)), ...extraProtected].map(s => String(s).trim()).filter(Boolean))].sort();
   const blocked = [...new Set(blockedOperations.map(o => String(o).trim().toLowerCase()).filter(Boolean))].sort();
-  return writeIfChanged(file, `${JSON.stringify({ version: 1, protected: extras, blocked_operations: blocked }, null, 2)}\n`);
+  return writeIfChanged(file, `${JSON.stringify({ version: 1, protected: extras, blocked_operations: blocked, ...(nameRule ? { branch_name: nameRule } : {}) }, null, 2)}\n`);
 }
 
 function installGitHooks(repoRoot, written, problems) {
@@ -96,7 +98,7 @@ function installGitHooks(repoRoot, written, problems) {
     const file = path.join(repoRoot, rel);
     const current = read(file);
     if (current !== null && !current.includes(MARKER)) { problems.push(`${rel} already exists and is not ours — left untouched, so that git hook is not active`); continue; }
-    if (writeIfChanged(file, hookScript(name), 0o755)) written.push(rel);
+    if (writeIfChanged(file, hookScript(name, loadPolicy(repoRoot)), 0o755)) written.push(rel);
   }
   const attrFile = path.join(repoRoot, ATTRIBUTES);
   const attrs    = read(attrFile) || '';
@@ -117,12 +119,12 @@ function activateHooksPath(repoRoot, problems) {
   return set.ok;
 }
 
-function install(repoRoot, { extraProtected = [], blockedOperations = [] } = {}) {
+function install(repoRoot, { extraProtected = [], dropProtected = [], blockedOperations = [], nameRule = null } = {}) {
   const written  = [];
   const problems = [];
 
   if (writeIfChanged(path.join(repoRoot, GUARD_REL), fs.readFileSync(GUARD_SOURCE, 'utf8'))) written.push(GUARD_REL);
-  if (installPolicy(repoRoot, extraProtected, blockedOperations)) written.push(POLICY_FILE.join('/'));
+  if (installPolicy(repoRoot, { extraProtected, dropProtected, blockedOperations, nameRule })) written.push(POLICY_FILE.join('/'));
 
   const settingsFile = path.join(repoRoot, SETTINGS);
   const merged = mergeHookEntry(read(settingsFile), {

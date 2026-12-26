@@ -10,15 +10,20 @@
  * Supported PM tools:   local | devops | jira | github
  * Supported notify tools: none | teams | slack | whatsapp | email
  *
- * Sensitive credentials (PAT, API tokens, auth tokens) are stored encrypted in
- * ~/.evyasys/credentials using AES-256-CBC with a machine-derived key.
- * Non-sensitive config (tool selection, org names, webhook URLs) lives in project.yaml.
+ * Sensitive credentials (PAT, API tokens, auth tokens, Teams / Slack webhook URLs) are stored encrypted in
+ * ~/.evyasys/credentials using AES-256-GCM with a machine-derived key. A webhook belongs to one project, so its key
+ * carries the project (webhookKey). A webhook an older Setup saved in project.yaml still works.
+ * Non-sensitive config (tool selection, org names) lives in project.yaml.
  */
 const fs      = require('fs');
 const os      = require('os');
 const path    = require('path');
 const readline = require('readline');
-const { encrypt, decrypt } = require('./encrypt');
+const crypto  = require('crypto');
+const { encrypt, decrypt }     = require('./encrypt');
+const { mergeYamlFile }        = require('./yaml-merge');
+const { projectKey, readRole } = require('./user-settings');
+const { parseTypes }           = require('./git-naming');
 
 function findPluginRoot(start) {
   let cur = start;
@@ -100,6 +105,46 @@ function writeUserCreds(updates) {
   return file;
 }
 
+/** Credential name of a webhook for THIS project — a computer-wide one would post one project's cards into another's channel. */
+function webhookKey(tool, repoRoot) {
+  return `${tool.toUpperCase()}_WEBHOOK_${crypto.createHash('sha256').update(projectKey(repoRoot)).digest('hex').slice(0, 12).toUpperCase()}`;
+}
+
+/** The `git:` section with its defaults — every project-specific Git value comes from here. Also used by Setup on settings it is about to save. */
+function gitConfig(section) {
+  // `enabled: "false"` records the answer "this project does not use Git", so nobody is asked again.
+  const g          = section || {};
+  const gitEnabled = !!section && g.enabled !== 'false';
+  return {
+    configured:        !!section,
+    enabled:           gitEnabled,
+    remote:            g.remote || 'origin',
+    baseBranch:        g.base_branch || '',
+    protectedBranches: String(g.protected_branches || '').split(',').map(s => s.trim()).filter(Boolean),
+    productionBranch:  g.production_branch || '',
+    alias:             g.alias || '',
+    branchPattern:     g.branch_pattern || '',
+    types:             parseTypes(g.branch_types),
+    typesSaved:        !!g.branch_types,
+    branchPrefix:      g.branch_prefix || 'feature/',
+    commitStyle:       g.commit_style || 'conventional',
+    prEnabled:         gitEnabled && g.pr_enabled !== 'false',
+    draft:             g.draft === 'true',
+    stateAfterPr:      g.state_after_pr || 'Ready for QA',
+    taskState:         g.task_state || 'Done',
+    // Read by the delivery automation, which is not part of this version yet.
+    draftFirst:        g.draft_first !== 'false',
+    stateAfterIntegration: g.state_after_dev_merge || 'Ready for QA',
+    stateAfterProduction:  g.state_after_main_merge || 'Done',
+    automation:        g.automation || 'off',
+    qaAssignee:        process.env.EVYASYS_QA_ASSIGNEE || g.qa_assignee || '',
+    owner:             process.env.EVYASYS_OWNER || g.owner || '',
+    reviewEnabled:     g.review !== 'false',
+    blockedOperations: String(g.blocked_operations || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+    raw:               g,
+  };
+}
+
 /** The project the command runs against: EVYASYS_REPO_ROOT, else EVYA_REPO_ROOT, else the working directory. */
 function resolveRepoRoot() {
   return process.env.EVYASYS_REPO_ROOT || process.env.EVYA_REPO_ROOT || process.cwd();
@@ -141,6 +186,7 @@ async function loadConfig({ ctx } = {}) {
   // ── Teams ─────────────────────────────────────────────────────────────────────
   const teams = {
     webhook: process.env.TEAMS_WEBHOOK
+          || userCreds[webhookKey('teams', repoRoot)]
           || (project.teams && project.teams.webhook)
           || userCreds.TEAMS_WEBHOOK
           || '',
@@ -165,6 +211,7 @@ async function loadConfig({ ctx } = {}) {
   // ── Slack ─────────────────────────────────────────────────────────────────────
   const slack = {
     webhook: process.env.SLACK_WEBHOOK
+          || userCreds[webhookKey('slack', repoRoot)]
           || (project.slack && project.slack.webhook)
           || userCreds.SLACK_WEBHOOK
           || '',
@@ -199,20 +246,7 @@ async function loadConfig({ ctx } = {}) {
   };
 
   // ── Git — only a project that ran /evyasys:Setup's git step opts in to pull requests; others keep the older behaviour ──
-  const g = project.git || {};
-  const git = {
-    configured:        !!project.git,
-    remote:            g.remote || 'origin',
-    baseBranch:        g.base_branch || '',
-    protectedBranches: String(g.protected_branches || '').split(',').map(s => s.trim()).filter(Boolean),
-    branchPrefix:      g.branch_prefix || 'feature/',
-    prEnabled:         !!project.git && g.pr_enabled !== 'false',
-    draft:             g.draft === 'true',
-    stateAfterPr:      g.state_after_pr || 'Ready for QA',
-    taskState:         g.task_state || 'Done',
-    reviewEnabled:     g.review !== 'false',
-    blockedOperations: String(g.blocked_operations || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
-  };
+  const git = gitConfig(project.git);
 
   const wit = project.work_item_types || {};
 
@@ -258,6 +292,8 @@ async function loadConfig({ ctx } = {}) {
       task:  process.env.ADO_TYPE_TASK  || wit.task  || 'Task',
     },
     userCreds: { file: userCredsPath() },
+    webhookInProjectFile: !!((project.teams && project.teams.webhook) || (project.slack && project.slack.webhook)),
+    user: { role: readRole(repoRoot) },
     _ctx: ctx,
   };
 }
@@ -268,7 +304,7 @@ async function ensurePat(cfg) {
   if (cfg.azure.pat) return cfg.azure.pat;
   if (cfg.dryRun) return '';
   console.log('\nAzure DevOps PAT is required.');
-  console.log('Generate one at: https://dev.azure.com/<org>/_usersSettings/tokens (scope: Work Items Read & write).');
+  console.log('Generate one at: https://dev.azure.com/<org>/_usersSettings/tokens (scope: Work Items Read & write; add Code Read & write when the code is in Azure Repos).');
   const pat = await prompt('Paste your PAT (saved encrypted to ~/.evyasys/credentials): ');
   if (!pat) throw new Error('No PAT provided.');
   writeUserCreds({ AZURE_PAT: pat });
@@ -313,9 +349,9 @@ async function ensureSlackWebhook(cfg) {
   if (cfg.slack.webhook) return;
   if (cfg.dryRun) return;
   console.log('Create an incoming webhook at: https://api.slack.com/messaging/webhooks');
-  const url = await prompt('Slack webhook URL (will be saved to .evyasys/project.yaml): ');
+  const url = await prompt('Slack webhook URL (saved encrypted to ~/.evyasys/credentials): ');
   if (!url) throw new Error('No Slack webhook provided.');
-  _writeProjectYaml(cfg, { slack: { webhook: url } });
+  writeUserCreds({ [webhookKey('slack', cfg.repoRoot)]: url });
   cfg.slack.webhook = url;
 }
 
@@ -324,9 +360,9 @@ async function ensureTeamsWebhook(cfg) {
   if (cfg.dryRun) return;
   console.log(`\nNo Teams webhook found for project "${cfg.project.name || cfg.repoRoot}".`);
   console.log('Channel → Connectors → Incoming Webhook → copy the URL.');
-  const url = await prompt('Paste the Teams webhook URL (will be saved to .evyasys/project.yaml): ');
+  const url = await prompt('Paste the Teams webhook URL (saved encrypted to ~/.evyasys/credentials): ');
   if (!url) throw new Error('No webhook provided.');
-  _writeProjectYaml(cfg, { teams: { webhook: url } });
+  writeUserCreds({ [webhookKey('teams', cfg.repoRoot)]: url });
   cfg.teams.webhook = url;
 }
 
@@ -398,37 +434,15 @@ async function ensureEmailCreds(cfg) {
     cfg.email.smtpPassword = pass;
   }
   if (Object.keys(yamlUpdates.email).length > 0) {
-    _writeProjectYaml(cfg, yamlUpdates);
+    mergeYamlFile(cfg.project.file, yamlUpdates);
   }
-}
-
-/** Write one or more section.key values into project.yaml without clobbering unrelated content. */
-function _writeProjectYaml(cfg, updates) {
-  const projFile = cfg.project.file;
-  fs.mkdirSync(path.dirname(projFile), { recursive: true });
-  let body = fs.existsSync(projFile) ? fs.readFileSync(projFile, 'utf8') : '';
-  for (const [section, keys] of Object.entries(updates)) {
-    for (const [key, value] of Object.entries(keys)) {
-      const quoted = `"${value}"`;
-      const sectionRe = new RegExp(`^(${section}\\s*:\\s*$)`, 'm');
-      const keyRe     = new RegExp(`^(\\s+${key}\\s*:\\s*).*$`, 'm');
-      if (sectionRe.test(body)) {
-        if (keyRe.test(body)) {
-          body = body.replace(keyRe, `$1${quoted}`);
-        } else {
-          body = body.replace(sectionRe, `$1\n  ${key}: ${quoted}`);
-        }
-      } else {
-        body += (body.endsWith('\n') ? '' : '\n') + `\n${section}:\n  ${key}: ${quoted}\n`;
-      }
-    }
-  }
-  fs.writeFileSync(projFile, body);
 }
 
 module.exports = {
   loadConfig,
   resolveRepoRoot,
+  webhookKey,
+  gitConfig,
   writeUserCreds,
   readUserCreds,
   prompt,

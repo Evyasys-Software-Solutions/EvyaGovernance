@@ -76,7 +76,7 @@ async function publish({ cfg, releaseData, markdown, info, log }) {
   out.historyFile = recordHistory(cfg, releaseData, info);
 
   if (cfg.notificationTool !== 'none') {
-    await notify.ensureCredentials(cfg);
+    try { await notify.ensureCredentials(cfg); } catch (err) { return { ...out, notifyError: err.message }; }
     const res = await runIntegration({
       name: `${cfg.notificationTool}:release-generated`, cfg, args: { storyId: info.releaseName, storyCount: info.storyCount, version: releaseData.version, pdfFile: info.pdfPath },
       live: () => notify.send(cfg, {
