@@ -32,7 +32,23 @@ You need **Node.js 18+**, **Claude Code** and a git repo. In Claude Code, run th
 /plugin install evyasys@EvyaGovernance
 ```
 
-Pick **Install for you (user scope)**, then quit and reopen Claude Code. Type `/evya` and you should see 9 commands. (Clone-based install, requirements and a `project.yaml` example are in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).)
+Pick **Install for you (user scope)**, then quit and reopen Claude Code. Type `/evya` and you should see 11 commands. (Clone-based install, requirements and a `project.yaml` example are in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).)
+
+## Update to the latest version
+
+`/evyasys:Update` shows what is new and the steps below. Run them in Claude Code, one at a time:
+
+```
+/plugin marketplace update EvyaGovernance
+/plugin update evyasys@EvyaGovernance
+/reload-plugins
+```
+
+Then quit and reopen Claude Code. Your project files, settings and credentials are not changed.
+
+- **Coming from 4.4.0 or older?** Run the three steps directly this once: the older `/evyasys:Update` may report the wrong current version.
+- **Old versions in the cache** are never read. Once you are on the latest version, `/evyasys:Update` offers to delete them.
+- **Commands missing or broken?** Run `/evyasys:Repair`.
 
 ## Set up your project (once)
 
