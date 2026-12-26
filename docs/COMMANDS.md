@@ -169,12 +169,14 @@ Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section),
 
 **Your project's own rules.** Setup detects and shows them once; `/evyasys:Setup` changes or clears any of them later. They are `git:` settings in `.evyasys/project.yaml` — see [Getting started](GETTING_STARTED.md#set-up-a-project).
 
+**Passwords and keys** never travel with a save: files that look like keys are left out, a real-looking key in a new line stops the save, and every commit the server does not have yet is checked once more before it is sent.
+
 Three layers protect the shared branches:
 
 | Layer | What it does |
 |---|---|
-| **Claude hook** (`.claude/settings.json`) | Blocks any command *before it runs* that would commit, merge, rebase, reset or push on `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` (plus your integration and production branches and any you add) — `git push origin main`, `HEAD:main`, `--force`, `--all`, `--no-verify`, `git -c core.hooksPath=…`, `gh pr merge`, a hidden `bash -c "…"` — all refused with the reason |
-| **Git hooks** (`.githooks/`, `core.hooksPath`) | `pre-commit`, `pre-merge-commit`, `pre-push` stop the same things for anyone, by any tool |
+| **Claude hook** (`.claude/settings.json`, and the plugin itself once Setup installed the guard) | Blocks any command *before it runs* that would commit, merge, rebase, reset or push on `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` (plus your integration and production branches and any you add) — `git push origin main`, `HEAD:main`, `--force`, `--all`, `--no-verify`, `git -c core.hooksPath=…`, `gh pr merge`, a hidden `bash -c "…"`, `cd other-folder && git commit` — all refused with the reason |
+| **Git hooks** (`core.hooksPath` → `.git/evyasys/hooks`; `.githooks/` is the shared copy) | `pre-commit`, `pre-merge-commit`, `pre-push` stop the same things for anyone, by any tool, on every branch and in every worktree |
 | **Server protection** (optional, asked first) | GitHub branch protection applied for you (admins included, no force-push, no deletion, pull request required); steps shown for Azure Repos |
 
 **Switch operations off per project.** Setup also asks which git operations to disable completely — any of `push`, `pull`, `fetch`, `switch` (covers `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone`. They are saved in `project.yaml` and `.evyasys/git-policy.json` and refused by the Claude hook (and, for `push`, the pre-push hook). With `push` off, Build raises no pull request and says so. Re-run Setup to change it.

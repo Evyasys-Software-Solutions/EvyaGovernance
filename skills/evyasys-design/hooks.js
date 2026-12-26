@@ -61,7 +61,7 @@ module.exports = async function (ctx) {
 
   // 5. Next step
   const ready = saved.status === 'ready';
-  const next  = report.renderNext({ id, ready, stories: designStory.storiesOf(cfg.repoRoot, id), justSaved: plan ? plan.stories : [] });
+  const next  = report.renderNext({ id, ready, stories: designStory.storiesOf(cfg.repoRoot, id), justSaved: plan ? plan.stories : [], storyDeclined: prepared.manifest.story === 'no' });
   if (next) ctx.send(next);
   if (!ready) return;
 

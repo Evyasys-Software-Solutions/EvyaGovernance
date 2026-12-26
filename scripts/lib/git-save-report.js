@@ -6,26 +6,28 @@
  *   confirmSave(plan, role)      → the one question that covers commit, push, pull request and board
  *   saved(plan, result, role)    → the outcome
  */
-const { plural, isDev, fileList, firstLine } = require('./git-task-report');
+const { plural, isDev, fileList, firstLine, credentials } = require('./git-task-report');
 
 const NOTHING_NEW = 'Everything is already saved.';
 const SIGN_IN_RE  = /authenticat|could not read (?:username|password)|permission|denied|\b40[13]\b|not authorized|terminal prompts disabled/i;
+const HELD_RE     = /^These files contain what looks like/;
 const REJECTED_RE = /\brejected\b|non-fast-forward|fetch first/i;
 const SAY_SAVE    = 'then say "save" again';
 
-const WHAT = { story: 'your work', plan: 'the plan', design: 'the design', qa: 'the test results' };
+const WHAT = { story: 'your work', plan: 'the plan', design: 'the design', qa: 'the test results', setup: 'the Evyasys settings' };
 
-const credentials = files => `These files contain what looks like a real password or key, and saving would share it: ${fileList(files)}. Take it out (read it from a setting instead), or put the words evyasys:allow-secret on that line if it is only a sample, ${SAY_SAVE}. Nothing was changed.`;
 const otherStory  = ({ branch, story, asked }) => [
   `This folder holds the work for ${story} (\`${branch}\`), not ${asked}.`,
   `  · start ${asked} first and take the files along ("action": "start", "storyId": "${asked}", "changes": "carry"), then save`,
   `  · or save them with ${story} ("storyId": "${story}")`,
   'Nothing was changed. Ask the person, then run this again with their choice.',
 ].join('\n');
+const nothingOfKind = (kind, others) => `There is nothing new in ${WHAT[kind]}. ${plural(others, 'other open file')} ${others === 1 ? 'is' : 'are'} still unsaved; say "save my work" for ${others === 1 ? 'it' : 'them'}.`;
 const notSaved = error => `Your files could not be saved: ${firstLine(error)}. They are still here exactly as they were.`;
 
 function pushFailed(error) {
   const here = 'Your work is saved on this computer, but not on the server yet';
+  if (HELD_RE.test(error))     return `${here}. ${error}`;
   if (REJECTED_RE.test(error)) return `${here}: the server has newer changes of the same work. I never overwrite them — ask a developer to bring both together, ${SAY_SAVE}.`;
   if (SIGN_IN_RE.test(error))  return `${here}: the server did not accept the sign-in. Sign in once (a developer can help: \`git fetch\` in a terminal asks for it), ${SAY_SAVE}.`;
   return `${here} (${firstLine(error)}). When the connection is back, say "save" again.`;
@@ -89,4 +91,4 @@ function saved(plan, result, role) {
   ].join('\n');
 }
 
-module.exports = { NOTHING_NEW, BY_HAND, credentials, otherStory, notSaved, pushFailed, requestFailed, updateFailed, confirmSave, saved };
+module.exports = { NOTHING_NEW, BY_HAND, credentials, otherStory, nothingOfKind, notSaved, pushFailed, requestFailed, updateFailed, confirmSave, saved };

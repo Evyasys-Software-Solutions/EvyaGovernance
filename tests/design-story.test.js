@@ -78,6 +78,13 @@ test('a design without a story says so and offers both ways on', async () => {
   assert.deepEqual(asked, []);
 });
 
+test('somebody who already said no to the story is not asked again: only Plan is named', async () => {
+  const { text, rejected } = await run(tmpRepo(), output().replace('"openQuestions"', '"story":"no","openQuestions"'));
+  assert.equal(rejected, false);
+  assert.match(text, /Next: \/evyasys:Plan with design "vendor-onboarding"/);
+  assert.doesNotMatch(text, /create the story/);
+});
+
 test('a story from the design is an ordinary board story: linked to the design, no epic line, no tasks file, next step named', async () => {
   const root = tmpRepo();
   const { text, asked } = await run(root, output(story()));

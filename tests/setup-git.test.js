@@ -58,7 +58,7 @@ test('setup: the git step saves flat git: keys, installs every guard layer and r
   assert.deepEqual(gitInstall.verify(root), []);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.evyasys/git-policy.json'), 'utf8')).protected, ['hotfix/*', 'staging']);
   assert.match(out, /Protected branches — main, master, develop.*staging, hotfix\/\*/);
-  assert.match(out, /Commit the new files on a branch and merge them through a pull request/);
+  assert.match(out, /Say "save my work" and I put them on a branch of their own, with a pull request/);
   assert.match(out, /Azure DevOps → Repos → Branches/, 'manual server steps for Azure Repos');
   assert.match(out, /Git:\s+protected branches guarded · pull requests on \(base main\)/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, '.evyasys/project.yaml'), 'utf8'), /bad branch/);

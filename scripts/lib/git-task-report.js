@@ -5,13 +5,19 @@
  * API: the messages used by git-task.js, plus
  *   confirmStart(plan, role) / confirmIdentity(identity) / confirmLatest(plan, role)     → the questions
  *   started(plan, result, role) / current(plan, role) / described(info)                  → the outcome
+ *   credentials(files, commits)                                                          → why a password or key is not saved or sent
  *   plural, isDev, fileList, firstLine                                                   → wording helpers shared with git-save-report.js
+ *
+ * `role` is what Setup saved for this person. Only people who said they develop (or do everything) get the Git terms; anyone else, also somebody
+ * who was never asked, reads plain words.
  */
 const MAX_FILES    = 5;
 const GIT_ROLES    = ['developer', 'all'];
 const WAYS_ON      = 'You can carry on in this folder as it is, or stop here.';
 
-const NO_REPO         = 'This folder is not connected to Git, so the work happens directly in it.';
+const NO_REPO         = 'This folder is not connected to Git, so the work happens directly in it. To use Git, connect the folder first (a developer can help), then run /evyasys:Setup git.';
+const NOT_SET_UP      = 'Git is not set up here yet, so I did nothing with it; your files are safe in this folder. To switch it on, run /evyasys:Setup git (about a minute), then ask me again.';
+const SWITCHED_OFF    = 'This project was set to work without Git, so I did nothing with it; your files are safe in this folder. To change that, run /evyasys:Setup git, then ask me again.';
 const NO_COMMITS      = 'This project has nothing saved in Git yet, so the work happens directly in this folder.';
 const NEEDS_STORY     = 'Which story or ticket is this for? I need its number to name the work.';
 const NEEDS_IDENTITY  = 'Git needs a name and an email to save your files, and none is set on this computer. Ask for both, then run this again with "identity": { "name": "…", "email": "…" }. Nothing was changed.';
@@ -25,7 +31,7 @@ const BOTH_CHANGED    = 'Both your copy and the one on the server have new chang
 const NEWER_ON_SERVER = 'The server has a newer version of this work, but it changes files you have open here. Save your files first, then say "get the latest".';
 
 const plural   = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const isDev    = role => !role || GIT_ROLES.includes(role);
+const isDev    = role => GIT_ROLES.includes(role);
 const firstLine = error => String(error || '').split(/\r?\n/).map(l => l.trim()).find(Boolean) || 'unknown error';
 
 function fileList(files) {
@@ -56,9 +62,22 @@ function unsaved({ files, canSave, branch }) {
 
 const cannotSave = branch => `I can't save files ${branch ? `on \`${branch}\` (it is protected, or saving is switched off for this project)` : 'here, because this folder is not on a branch'}. They can come along into the new task ("changes": "carry"), or we stop. Nothing was changed.`;
 const secrets    = files => `These look like passwords or keys, so I will not put them into the project's history: ${fileList(files)}. Add them to .gitignore, or take everything along ("changes": "carry"). Nothing was changed.`;
+/** `commits`: the value is in work that was saved earlier, so changing the file alone does not take it out. */
+function credentials(files, commits = []) {
+  const earlier = commits.length > 0 ? `It is part of work saved earlier (${fileList(commits)}), so taking it out needs a developer; nothing is sent until then. Please also replace that password or key with a new one.` : 'Nothing was changed.';
+  return `These files contain what looks like a real password or key, and saving would share it: ${fileList(files)}. Take it out (read it from a setting instead), or put the words evyasys:allow-secret on that line if it is only a sample, then say "save" again. ${earlier}`;
+}
 const unsavedBeforeLatest = files => `A newer version is ready, but you have ${plural(files.length, 'unsaved file')}: ${fileList(files)}. I only update when nothing can get mixed up. Save or finish them first. Nothing was changed.`;
 
-function planElsewhere({ storyId, base, current }) {
+function planElsewhere({ storyId, base, current }, role) {
+  if (!isDev(role)) {
+    return [
+      `The plan for ${storyId} is saved together with other unfinished work and is not in the shared version yet, so it would disappear from this folder if the new work started from the shared version.`,
+      ...(current ? [`  · keep the plan: start from what is open now, the unfinished work included ("base": "${current}") — recommended`] : []),
+      '  · start from the shared version, without the plan ("withoutPlan": true)',
+      'Nothing was changed. Ask the person, then run this again with their choice.',
+    ].join('\n');
+  }
   return [
     `The plan for ${storyId} is saved ${current ? `on \`${current}\`` : 'here'} but is not in \`${base}\` yet, so it would disappear from this folder if the work started from \`${base}\`.`,
     ...(current ? [`  · start from \`${current}\` so the plan stays with it ("base": "${current}") — recommended`] : []),
@@ -82,6 +101,7 @@ function switchFailed(error, { saved, kept } = {}) {
 
 function wherefrom(plan) {
   const { server, base } = plan;
+  if (plan.into !== base) return { dev: ` from \`${base}\`, which holds its plan (it still goes into \`${plan.into}\`)`, plain: ', together with its plan' };
   if (server.remote && server.reached) return { dev: ` from the latest \`${base}\``, plain: ', based on the latest version' };
   if (!server.remote) return { dev: ` from \`${base}\``, plain: ', based on the version on this computer' };
   const age = `the copy on this computer${plan.baseDate ? ` (its newest change is from ${plan.baseDate})` : ''}`;
@@ -132,13 +152,17 @@ function started(plan, result, role) {
 
 const current = (plan, role) => `✅ You are already working on ${plan.storyId || 'this'}${isDev(role) ? ` (\`${plan.branch}\`)` : ''}.`;
 
-function described(info) {
+function described(info, role) {
+  const dev = isDev(role);
+  const at  = dev ? `You are on \`${info.branch}\`${info.protected ? ' (protected: it only changes through a pull request)' : ''}.`
+    : (info.protected ? 'This folder shows the shared version of the project.' : 'This folder holds a separate copy of the project for one piece of work.');
   return [
-    info.branch ? `You are on \`${info.branch}\`${info.protected ? ' (protected: it only changes through a pull request)' : ''}.` : 'This folder is showing an older version, not a branch.',
+    info.branch ? at : `This folder is showing an older version${dev ? ', not a branch' : ''}.`,
     info.unsaved.length > 0 ? `${plural(info.unsaved.length, 'unsaved file')}: ${fileList(info.unsaved)}.` : 'Everything is saved.',
     ...(info.onlyHere > 0 ? [`${plural(info.onlyHere, 'saved change')} only on this computer.`] : []),
     ...(info.behind > 0 ? [`${plural(info.behind, 'newer change')} on the server — say "get the latest".`] : []),
-    ...(info.server.remote && !info.server.reached ? ['I could not check the server just now.'] : []),
+    ...(info.unused ? ['Evyasys does not use Git in this project: saving is up to you. /evyasys:Setup git switches it on.'] : []),
+    ...(!info.unused && info.server.remote && !info.server.reached ? ['I could not check the server just now.'] : []),
   ].join('\n');
 }
 
@@ -148,8 +172,8 @@ function saveMessage(style, { storyId, branch }) {
 }
 
 module.exports = {
-  NO_REPO, NO_COMMITS, NEEDS_STORY, NEEDS_IDENTITY, BUSY, MOVED, NO_BRANCH, NO_SERVER, ONLY_HERE, UP_TO_DATE, BOTH_CHANGED, NEWER_ON_SERVER,
-  switchedOff, badName, noSuchBase, failed, saveFailed, offline, unsaved, cannotSave, secrets, unsavedBeforeLatest, planElsewhere, switchFailed,
+  NO_REPO, NOT_SET_UP, SWITCHED_OFF, NO_COMMITS, NEEDS_STORY, NEEDS_IDENTITY, BUSY, MOVED, NO_BRANCH, NO_SERVER, ONLY_HERE, UP_TO_DATE, BOTH_CHANGED, NEWER_ON_SERVER,
+  switchedOff, badName, noSuchBase, failed, saveFailed, offline, unsaved, cannotSave, secrets, credentials, unsavedBeforeLatest, planElsewhere, switchFailed,
   plural, isDev, fileList, firstLine,
   confirmStart, confirmIdentity, confirmLatest, started, current, described, saveMessage,
 };

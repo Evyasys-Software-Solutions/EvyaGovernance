@@ -6,7 +6,7 @@
  *   runSave(ctx, cfg, plan)                  → saves and reports; a null plan does nothing
  *
  * Saving is a convenience after finished work: outside evyasys-git (`strict`) a reason not to save is one line and never a failure, and a project
- * without Git hears nothing at all.
+ * without Git hears nothing at all. Somebody who asked for the save itself always gets an answer.
  */
 const adoMap  = require('./ado-map');
 const gitSave = require('./git-save');
@@ -19,7 +19,7 @@ const DECLINED = { strict: 'Cancelled — nothing was changed.', step: 'Not save
 function refuse(ctx, plan, strict) {
   if (plan.status === 'stop' || plan.status === 'choose') {
     if (strict) reject(ctx, plan.message); else ctx.send(`ℹ️  Not saved to Git yet. ${plan.message}`);
-  } else if (strict && !plan.quiet) ctx.send(plan.message);
+  } else if (strict) ctx.send(plan.message);
   return null;
 }
 

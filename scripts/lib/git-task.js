@@ -12,6 +12,9 @@
  *
  * A project without Git, or one that answered "no" in Setup, gets status "off": the caller carries on in the folder as it is.
  *
+ * A story whose plan is saved on a branch of its own (Plan or Design was saved first) starts from that branch without a question, and still goes
+ * into the integration branch: that one is recorded, so its pull request reaches the team.
+ *
  * API (cfg from loadConfig, map from adoMap.snapshot):
  *   inspectStart(cfg, map, request) → plan      request = { storyId, type?, base?, branch?, title?, changes?: 'save'|'carry', identity?: { name, email }, withoutPlan? }
  *        plan.status: off | current | stop | choose | ready         (stop and choose carry `message`; nothing has changed)
@@ -20,7 +23,8 @@
  *   getLatest(cfg, plan)            → { ok, error? }
  *   describe(cfg)                   → { status, branch, protected, unsaved[], onlyHere, behind }
  *   baseOf(cfg, branch)             → the branch this task goes back into (recorded at the start, else from its type)
- *   unavailable, context, refresh, hasIdentity, setIdentity, isIdentity, catchUp, distance, serverCopy, saveFiles, storyFacts, SECRET_RE
+ *        plan.base is where the branch starts, plan.into where it goes back to; they differ only for a story that starts from its plan
+ *   unavailable, context, refresh, hasIdentity, setIdentity, isIdentity, catchUp, distance, serverCopy, saveFiles, storyFacts, SETUP_FILES
  *                                   → the same building blocks for git-save.js
  */
 const fs     = require('fs');
@@ -28,6 +32,8 @@ const path   = require('path');
 const gitOps = require('./git-ops');
 const naming = require('./git-naming');
 const text   = require('./git-task-report');
+const { SECRET_RE, credentialsIn } = require('./git-secrets');
+const { WORKFLOWS } = require('./automation-install');
 const { findStoryDir } = require('./board-paths');
 
 const STORY_ID_RE  = /^[A-Za-z0-9][\w-]*$/;
@@ -35,10 +41,12 @@ const NAME_RE      = /^[^<>\r\n]{1,100}$/;
 const EMAIL_RE     = /^[^\s<>@]+@[^\s<>@]+$/;
 const TITLE_RE     = /^#\s+(?:[A-Za-z0-9]+-\d+\s*[—:-]*\s*)?(.+)$/m;
 const TYPE_LINE_RE = /^Type:\s*(.+)$/im;
-const SECRET_RE    = /(?:^|\/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]*)?|id_(?:rsa|ed25519|ecdsa)|credentials(?:\.json)?|[^/]*\.(?:pem|pfx|p12|key|keystore|jks))$/i;
 const BUSY_FILES   = ['MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG'];
 const UNMERGED_RE  = /^(?:DD|AU|UD|UA|DU|AA|UU)$/;
 const RECORDS_DIR  = '.evyasys/';
+// Everything /evyasys:Setup writes, below the project folder.
+const SETUP_FILES  = ['.evyasys/project.yaml', '.evyasys/git-policy.json', '.evyasys/automation/', '.claude/', '.githooks/', '.gitattributes', WORKFLOWS.github];
+const GUIDE_RE     = /(?:^|\/)(?:CLAUDE|AGENTS)\.md$/;
 
 const stop   = message => ({ status: 'stop', message });
 const choose = (need, message) => ({ status: 'choose', need, message });
@@ -48,9 +56,9 @@ const choose = (need, message) => ({ status: 'choose', need, message });
 const read  = (top, args) => { const res = gitOps.gitSafe(top, args); return res.ok ? res.out.trim() : ''; };
 const count = (top, args) => Number(read(top, ['rev-list', '--count', ...args])) || 0;
 
-/** null when Git can be used for this; otherwise the "off" plan. `quiet` = the project does not use Git, so there is nothing to say. */
+/** null when Git can be used for this; otherwise the "off" plan. `quiet` = the project does not use Git: only somebody who asked for it hears why. */
 function unavailable(cfg, operations) {
-  if (!cfg.git.enabled) return { status: 'off', quiet: true };
+  if (!cfg.git.enabled) return { status: 'off', quiet: true, message: !gitOps.isRepo(cfg.repoRoot) ? text.NO_REPO : (cfg.git.configured ? text.SWITCHED_OFF : text.NOT_SET_UP) };
   if (!gitOps.isRepo(cfg.repoRoot)) return { status: 'off', message: text.NO_REPO };
   const blocked = operations.filter(op => cfg.git.blockedOperations.includes(op));
   return blocked.length > 0 ? { status: 'off', message: text.switchedOff(blocked) } : null;
@@ -146,6 +154,21 @@ function planStaysBehind(cfg, where, facts, ref) {
   return has('HEAD') && !has(ref);
 }
 
+/** Only plans, designs, settings and guides are saved on this branch, so whoever starts from it takes along nothing unfinished. */
+function holdsOnlyRecords(where, ref) {
+  const project = where.recordsPrefix.slice(0, -RECORDS_DIR.length);
+  const own     = p => p === WORKFLOWS.github || GUIDE_RE.test(p) || [RECORDS_DIR, ...SETUP_FILES].some(f => p.startsWith(`${project}${f}`));
+  const res     = gitOps.gitSafe(where.top, ['diff', '--name-only', '-z', `${ref}...HEAD`]);
+  return res.ok && res.out.split('\0').filter(Boolean).every(own);
+}
+
+/** Where the work goes back to when the person names the plan's own branch as the start: never into that branch. */
+function returnsTo(cfg, where, remote, type, from) {
+  if (!where.current || from.name !== where.current) return from.name;
+  const usual = startingPoint(cfg, where.top, remote, type, '');
+  return usual.ref && usual.name !== from.name && holdsOnlyRecords(where, usual.ref) ? usual.name : from.name;
+}
+
 /** What happens to unsaved files: { changes } or the question to ask. */
 function decideChanges(cfg, where, request) {
   if (where.entries.length === 0) return { changes: 'none' };
@@ -159,6 +182,8 @@ function decideChanges(cfg, where, request) {
   if (!canSave) return choose('changes', text.cannotSave(where.current));
   const secrets = files.filter(f => SECRET_RE.test(f));
   if (secrets.length > 0) return choose('changes', text.secrets(secrets));
+  const leaks = credentialsIn(where.top, where.entries);
+  if (leaks.length > 0) return choose('credentials', text.credentials(leaks));
   if (hasIdentity(where.top)) return { changes: 'save' };
   return isIdentity(request.identity) ? { changes: 'save', identity: request.identity } : choose('identity', text.NEEDS_IDENTITY);
 }
@@ -201,19 +226,25 @@ function inspectStart(cfg, map, request) {
   const server   = refresh(cfg, where.top);
   if (request.fresh) wanted.branch = unusedName(where.top, server.remote, wanted.branch);
   const existing = findExisting(cfg, where.top, server.remote, wanted, ids);
-  const from     = existing ? null : startingPoint(cfg, where.top, server.remote, wanted.type, request.base);
+  let   from     = existing ? null : startingPoint(cfg, where.top, server.remote, wanted.type, request.base);
   if (from && from.empty) return { status: 'off', message: text.NO_COMMITS };
   if (from && from.error) return stop(from.error);
+  let   into     = from ? returnsTo(cfg, where, server.remote, wanted.type, from) : null;
   if (from && !request.base && !request.withoutPlan && planStaysBehind(cfg, where, wanted.facts, from.ref)) {
-    return choose('base', text.planElsewhere({ storyId: what.storyId, base: from.name, current: where.current }));
+    if (!where.current || where.guarded || !holdsOnlyRecords(where, from.ref)) {
+      return choose('base', text.planElsewhere({ storyId: what.storyId, base: from.name, current: where.current }, cfg.user.role));
+    }
+    into = from.name;
+    from = { name: where.current, ref: where.current };
   }
   const changes = decideChanges(cfg, where, request);
   if (changes.status) return changes;
   return {
     status: 'ready', ...what, type: wanted.type, branch: existing ? existing.branch : wanted.branch, existing: existing ? existing.where : null,
-    base: from ? from.name : null, ref: from ? from.ref : null, server,
+    base: from ? from.name : null, into, ref: from ? from.ref : null, server,
     baseDate: from && !server.reached ? read(where.top, ['log', '-1', '--format=%cs', from.ref, '--']) : '',
-    current: where.current, files: where.entries.map(e => e.path), ...changes, unfinished: unfinished(cfg, where, server.remote),
+    current: where.current, files: where.entries.map(e => e.path), ...changes,
+    unfinished: from && from.name === where.current ? null : unfinished(cfg, where, server.remote),
     // Commits made without a branch are reachable from nowhere else once we leave them.
     loose: where.current ? 0 : count(where.top, ['HEAD', '--not', '--branches', '--remotes', '--tags']),
   };
@@ -221,27 +252,13 @@ function inspectStart(cfg, map, request) {
 
 // ── Starting a task: act ──────────────────────────────────────────────────────
 
-/** Commit these unsaved files (default: all) on the current branch, and only them. When the commit is refused the staging area is put back exactly as it was. */
+/** Commit these unsaved files (default: all) on the current branch, and only them. When the commit is refused nothing has changed. */
 function saveFiles(cfg, top, message, entries = gitOps.statusEntries(top)) {
-  // A trailing slash is another repository inside this one: it is left alone, and stays in the folder.
-  const paths   = [...new Set(entries.flatMap(e => [e.path, e.from]).filter(p => p && !p.endsWith('/')))];
-  if (paths.length === 0) return { sha: null };
   const branch  = gitOps.currentBranch(top);
   const refused = branch ? gitOps.protectedReason(cfg.repoRoot, branch) : text.NO_BRANCH;
   if (refused) return { error: refused };
-  const list    = paths.join('\0');
-  const staged = gitOps.gitSafe(top, ['write-tree']);
-  if (!staged.ok) return { error: staged.err };
-  const steps = [
-    () => gitOps.gitSafe(top, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], list),
-    // --only: something the person had staged themselves is neither taken along nor lost.
-    () => gitOps.gitSafe(top, ['commit', '-m', message, '--only', '--pathspec-from-file=-', '--pathspec-file-nul'], list),
-  ];
-  for (const step of steps) {
-    const res = step();
-    if (!res.ok) { gitOps.gitSafe(top, ['read-tree', staged.out]); return { error: res.err }; }
-  }
-  return { sha: read(top, ['rev-parse', '--short', 'HEAD']) };
+  // A trailing slash is another repository inside this one: it is left alone, and stays in the folder.
+  return gitOps.commitEntries(top, entries.filter(e => !e.path.endsWith('/')), message);
 }
 
 function keepLooseCommits(top) {
@@ -284,7 +301,7 @@ function start(cfg, plan) {
   const made = gitOps.ensureFeatureBranch(top, plan.branch, plan.base, { remote: cfg.git.remote, startRef: plan.ref });
   if (made.error) return { ...result, error: text.switchFailed(made.error, result) };
 
-  if (made.created) gitOps.gitSafe(top, ['config', '--local', `branch.${plan.branch}.evyasysbase`, plan.base]);
+  if (made.created) gitOps.gitSafe(top, ['config', '--local', `branch.${plan.branch}.evyasysbase`, plan.into]);
   const note = plan.existing === 'here' ? catchUp(top, plan.server.remote, plan.branch) : null;
   return { ...result, ok: true, created: made.created, notes: note ? [note] : [] };
 }
@@ -327,13 +344,13 @@ function getLatest(cfg, plan) {
 }
 
 function describe(cfg) {
-  const off = unavailable(cfg, []);
-  if (off) return off;
+  // Where things stand can be said of any repository; the server is only asked when the project uses Git with Evyasys.
+  if (!gitOps.isRepo(cfg.repoRoot)) return { status: 'off', message: text.NO_REPO };
   const where  = context(cfg);
-  const server = refresh(cfg, where.top);
+  const server = cfg.git.enabled ? refresh(cfg, where.top) : { remote: gitOps.remoteUrl(where.top, cfg.git.remote) ? cfg.git.remote : '', reached: false };
   const ref    = where.current ? serverCopy(where.top, server.remote, where.current) : null;
   return {
-    status: 'ready', branch: where.current, protected: where.guarded, unsaved: where.entries.map(e => e.path),
+    status: 'ready', unused: !cfg.git.enabled, branch: where.current, protected: where.guarded, unsaved: where.entries.map(e => e.path),
     onlyHere: server.remote && gitOps.hasCommits(where.top) ? count(where.top, ['HEAD', '--not', '--remotes']) : 0,
     behind: ref ? distance(where.top, ref).behind : 0, server,
   };
@@ -341,5 +358,5 @@ function describe(cfg) {
 
 module.exports = {
   inspectStart, start, inspectLatest, getLatest, describe, baseOf,
-  unavailable, context, refresh, hasIdentity, setIdentity, isIdentity, catchUp, distance, serverCopy, saveFiles, storyFacts, SECRET_RE,
+  unavailable, context, refresh, hasIdentity, setIdentity, isIdentity, catchUp, distance, serverCopy, saveFiles, storyFacts, SETUP_FILES,
 };

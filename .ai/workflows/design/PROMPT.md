@@ -62,12 +62,12 @@ Run `CHECKLIST.md` before every emit.
 
 ## Phase 6 — The story, when there is none yet
 
-A design is worth little if the work then starts from an empty page. When the user says **ready** (or asks for it earlier) and the design was not made for an existing story, offer it once:
+A design is worth little if the work then starts from an empty page. When the user says **ready** (or asks for it earlier) and the design was not made for an existing story, offer it once, **before you run the hook for the ready round**, so the hook has the answer and nobody is asked twice:
 
 > The design is ready. There is no story for it yet. Shall I write it?
 > **Yes, the story now** (recommended for one piece of work) · **No, I will plan it myself** — for something big, `/evyasys:Plan` with this design splits it into several stories with their tasks.
 
-On yes:
+On no: set `"story": "no"` in the manifest; the hook then only names `/evyasys:Plan` as the next step. On yes:
 
 1. Take the next story ID from `node "$EVYA_AI/../scripts/lib/board-snapshot.js"` (reads the board, changes nothing). The same list shows the epics: name the one that fits and ask in the same message whether it belongs there; no clear fit → leave the epic out, Plan places the story.
 2. Fill `<plugin-ai>/workflows/plan/STORY_TEMPLATE.md` from the contract and its decisions: in scope → acceptance criteria (AC1, AC2 … Given / When / Then, with at least one thing that goes wrong), out of scope → Out of Scope, defaults → Assumptions. **Business language only** (the plugin's `no-tech-in-story` rule): what people see and do. No file, table, component, endpoint or code name — the hook refuses the story otherwise. Tick the Impacted Areas.
@@ -90,6 +90,7 @@ Emit, in this order, with no prose between them:
                  { "id": "LIST-EXPORT", "status": "out", "decision": "No export", "reason": "Not needed for the first release" } ],
   "openQuestions": [],
   "matched": [ { "what": "Colours and spacing", "source": "src/theme/tokens.css" }, { "what": "List page with filter bar", "source": "src/pages/Customers.tsx" } ],
+  "story": "",
   "stories": [ { "storyId": "EVYA-1042", "title": "Vendor onboarding", "points": 5, "epicId": "EP-004" } ]
 } -->
 === EVYA_DESIGN: CONTRACT ===

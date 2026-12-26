@@ -120,6 +120,28 @@ test('a run for one part never records an answer to a question nobody was asked'
   assert.deepEqual(await features(root, 'Plan'), ['board']);
 });
 
+test('Setup: a skipped question is not saved as an answer, so it is offered again; a given or saved answer stays', async () => {
+  const root = project(null);
+  const said = await setup(root, { pm_tool: '', notification_tool: '', role: 'design' });
+  assert.match(said, /PM Tool: +not chosen yet[\s\S]*Notification Tool: +not chosen yet/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, '.evyasys', 'project.yaml'), 'utf8'), /pm_tool|notification_tool/);
+  assert.deepEqual(await features(root, 'Plan'), ['board']);
+  await setup(root, { pm_tool: 'local' });
+  assert.deepEqual(await features(root, 'Plan'), ['messages'], 'the board is answered now, messages are not');
+  await setup(root, { notification_tool: 'none' });
+  assert.match(fs.readFileSync(path.join(root, '.evyasys', 'project.yaml'), 'utf8'), /pm_tool: "local"[\s\S]*notification_tool: "none"/);
+  assert.deepEqual(await features(root, 'Plan'), []);
+});
+
+test('session start: a new project hears that nothing is required, and one with only Git set up is not told it is unfinished', async () => {
+  const lines = root => at(root, async () => { const out = []; await require('../hooks/evyasys-load-context')({ statusOnly: true, send: m => out.push(m) }); return out.join('\n'); });
+  const fresh = await lines(fs.mkdtempSync(path.join(os.tmpdir(), 'evya-needs-')));
+  assert.match(fresh, /Nothing has to be set up first/);
+  assert.doesNotMatch(fresh, /Step 1|depend/);
+  assert.match(await lines(project('project:\n  name: "x"\n')), /that is optional/);
+  assert.match(await lines(project('git:\n  enabled: "true"\n')), /^Evyasys ready/);
+});
+
 test('the role survives a "no", unreadable settings never break a command, and the session start does not nag', async () => {
   const root = project(DEVOPS, { docs: false });
   const lines = () => at(root, async () => { const out = []; await require('../hooks/evyasys-load-context')({ statusOnly: true, send: m => out.push(m) }); return out.join('\n'); });

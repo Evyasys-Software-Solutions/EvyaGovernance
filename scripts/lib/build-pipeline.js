@@ -27,6 +27,7 @@ const gitTask      = require('./git-task');
 const messages     = require('./git-messages');
 const naming       = require('./git-naming');
 const { findStoryDir } = require('./board-paths');
+const publish = require('./git-publish');
 const buildPr      = require('./build-pr');
 const report       = require('./build-report');
 const { parseManifest, parseStoryMeta, parseArtefactBlocks } = require('./parse-blocks');
@@ -206,7 +207,14 @@ function recordTraceability({ cfg, story, verdict, files, r }) {
   }
 }
 
-async function finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels, kbPaths }) {
+/** For somebody without a sign-in for pull requests: the commit goes to the server, the request is theirs to open. */
+async function shareCommit({ cfg, r }) {
+  const pushed = await publish.push({ cfg, branch: r.featureBranch });
+  if (!pushed.ok) { r.errors.push = pushed.error; return; }
+  Object.assign(r, { pushed: true, openRequest: true });
+}
+
+async function finaliseStory({ cfg, map, entry, commitEnabled, prMode, shareOnly, labels, kbPaths }) {
   const { story, result: verdict, artefacts } = entry;
   const r     = { storyId: story.storyId, epicId: story.epicId, title: story.title, verdict: verdict.verdict, errors: {} };
   const files = changedFiles(story);
@@ -230,7 +238,10 @@ async function finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels, k
     if (!r.commitSha) Object.assign(r, { workingTreeOnly: true, filesInWorkingTree: files.length });
   } else {
     if (!commitEnabled) Object.assign(r, { workingTreeOnly: true, filesInWorkingTree: files.length });
-    else if (!cfg.dryRun && files.length > 0) commitStory({ cfg, map, story: withBranch, files, r, extraPaths: kbPaths });
+    else if (!cfg.dryRun && files.length > 0) {
+      commitStory({ cfg, map, story: withBranch, files, r, extraPaths: kbPaths });
+      if (shareOnly && !r.errors.branch && !r.errors.commit) await shareCommit({ cfg, r });
+    }
 
     await setReadyState({ cfg, map, story, labels, r });
     if (labels.hasNotify && !r.errors.pm) await notifyFinished({ cfg, story, verdict, files, r });
@@ -248,13 +259,13 @@ function assessAll(cfg, deliver, reviews = {}) {
 }
 
 /** Finalise every delivered story; one story failing never stops the rest. */
-async function finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths = [] }) {
+async function finaliseAll({ cfg, deliver, commitEnabled, prMode, shareOnly = false, labels, kbPaths = [] }) {
   const map     = adoMap.snapshot(cfg.repoRoot);
   const results = [];
   for (const [index, entry] of deliver.entries()) {
     try {
       // The knowledge files ride in the first delivered story's commit only; the others would commit nothing of theirs twice.
-      results.push(await finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels, kbPaths: index === 0 ? kbPaths : [] }));
+      results.push(await finaliseStory({ cfg, map, entry, commitEnabled, prMode, shareOnly, labels, kbPaths: index === 0 ? kbPaths : [] }));
     } catch (err) {
       const { story, result } = entry;
       results.push({ storyId: story.storyId, epicId: story.epicId, title: story.title, verdict: result.verdict, errors: { pipeline: err.message } });

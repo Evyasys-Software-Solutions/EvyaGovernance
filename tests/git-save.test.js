@@ -15,6 +15,7 @@ const adoMap     = require('../scripts/lib/ado-map');
 const gitOps     = require('../scripts/lib/git-ops');
 const gitSave    = require('../scripts/lib/git-save');
 const messages   = require('../scripts/lib/git-messages');
+const userSettings = require('../scripts/lib/user-settings');
 const report     = require('../scripts/lib/git-save-report');
 const evidence   = require('../scripts/lib/check-evidence');
 const lightPath  = require('../scripts/lib/light-path');
@@ -389,6 +390,7 @@ function hook(root, block, answers) {
 test('hook: one question, nothing before the yes, done after it; "no" and a dry run change nothing', () => {
   const { root, bare } = project({ settings: yaml('', 'local') });
   write(root, 'a.txt', '1');
+  userSettings.writeRole(root, 'developer');
   const block = { action: 'save', storyId: 'EVYA-1', message: 'add a' };
   const asked = hook(root, block);
   assert.equal(asked.code, 3, asked.out);

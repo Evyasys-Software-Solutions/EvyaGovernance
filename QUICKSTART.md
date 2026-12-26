@@ -70,7 +70,7 @@ Non-sensitive settings are saved to `.evyasys/project.yaml` (commit this).
 Only one part? `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`).
 Personal secrets are encrypted to `~/.evyasys/credentials` (never committed).
 
-Share the project config so teammates inherit it: say **"save my work"**. It goes through a branch and a pull request, never straight into `main`.
+Share the project config so teammates inherit it: say **"save my work"** (with Git set up; no story number needed). The settings go on a branch of their own, `chore/evyasys-setup`, with a pull request, never straight into `main`.
 
 **Teammates:** just `git pull` to get the project config, then run `/evyasys:Setup` to enter their own credentials.
 

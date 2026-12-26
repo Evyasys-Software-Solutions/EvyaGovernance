@@ -7,7 +7,7 @@
  *   renderRound({ prepared, saved })  → what was saved, what the mock-up matches, coverage and readiness
  *   renderStoryProblems(errors)       → why the story was not saved (the design round was)
  *   renderStoryPrompt({ stories, pmLabel, notifyLabel }) → the question before the story goes to the board
- *   renderNext({ id, ready, stories, justSaved }) → the one next step, depending on whether the design has a story
+ *   renderNext({ id, ready, stories, justSaved, storyDeclined }) → the one next step, depending on whether the design has a story
  */
 const MAX_LISTED = 12;
 
@@ -50,9 +50,10 @@ function renderStoryPrompt({ stories, pmLabel, notifyLabel }) {
     `Nothing else on the board changes.${notifyLabel ? ` The team gets one message (${notifyLabel}).` : ''} The tasks are added later by /evyasys:Plan.`;
 }
 
-function renderNext({ id, ready, stories, justSaved }) {
+function renderNext({ id, ready, stories, justSaved, storyDeclined = false }) {
   const saved = justSaved.length > 0 ? `📋 Story saved in the project folder: ${justSaved.map(s => `${s.storyId} — ${s.title}`).join('; ')}\n` : '';
   if (!ready) return `${saved}${justSaved.length > 0 ? 'It goes to the board once the design is finished.' : ''}`.trim();
+  if (stories.length === 0 && storyDeclined) return `➡️  Next: /evyasys:Plan with design "${id}" — it writes the stories and their tasks.`;
   if (stories.length === 0) return `➡️  Next: there is no story for this design yet. Say "create the story" and I write it from the design, or run /evyasys:Plan with design "${id}" for stories and tasks in one go.`;
   const open = stories.filter(s => !s.hasTasks).map(s => s.storyId);
   return `${saved}➡️  Next: ${open.length > 0 ? `/evyasys:Plan ${open.join(' ')} — it adds the tasks a developer needs. Then /evyasys:Build ${open[0]}.` : `/evyasys:Build ${stories[0].storyId}`}`;

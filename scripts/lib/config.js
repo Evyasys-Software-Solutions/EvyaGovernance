@@ -274,7 +274,8 @@ async function loadConfig({ ctx } = {}) {
   const declined = readDeclined(repoRoot);
   const gaps     = setupGaps({ pmTool, notificationTool, azure, jira, github, teams, slack, whatsapp, email });
   const off      = feature => !!declined[feature] && gaps[feature].length > 0;
-  if (declined['pull-requests']) git.prEnabled = false;
+  // No sign-in for pull requests: the work is still saved and sent, only opening the request is left to the person.
+  if (declined['pull-requests'] && git.prEnabled) Object.assign(git, { prEnabled: false, prDeclined: true });
 
   const wit = project.work_item_types || {};
 

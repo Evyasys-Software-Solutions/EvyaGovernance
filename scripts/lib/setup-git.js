@@ -106,8 +106,10 @@ function summary(git) {
 /** Git was answered "no": say so once, and mention a guard an earlier Setup left behind, because it keeps working. */
 function switchedOff(repoRoot) {
   const left = [gitInstall.GUARD_REL, gitInstall.OLD_GUARD].find(rel => fs.existsSync(path.join(repoRoot, rel)));
+  const shared = gitInstall.sharedDir(repoRoot);
+  const active = shared && fs.existsSync(shared);
   return 'Git is off for this project — everything else works the same, and nobody is asked about it again.' +
-    (left ? ` The protected-branch guard from an earlier Setup is still installed and keeps working; delete ${left} and ${gitInstall.HOOKS_DIR}/ if you want it gone.` : '');
+    (left || active ? ` The protected-branch guard from an earlier Setup is still installed and keeps working. If you want it gone, run "git config --unset core.hooksPath" in your own terminal and delete ${[left, left && `${gitInstall.HOOKS_DIR}/`, active && shared].filter(Boolean).join(', ')}.` : '');
 }
 
 async function serverProtection({ ctx, cfg, config, git, extra }) {
@@ -154,7 +156,7 @@ async function applyGit({ ctx, cfg, config, git, before }) {
     ...(result.removed.length > 0 ? [`   Replaced the older copy: ${result.removed.join(', ')}`] : []),
     ...(result.problems.length > 0 ? ['', ...result.problems.map(p => `⚠️  ${p}`)] : []),
     '',
-    'Commit the new files on a branch and merge them through a pull request (the guard also stops direct commits to main, so Setup\'s own files take the same road):',
+    'These settings are for the whole team. Say "save my work" and I put them on a branch of their own, with a pull request (nothing goes straight into main):',
     `   ${files}`,
   ].join('\n'));
   await serverProtection({ ctx, cfg, config, git, extra });
@@ -171,19 +173,21 @@ async function applyAutomation({ ctx, cfg }) {
   if (reason) { leaveOff(); ctx.send(`ℹ️  The delivery automation stays off: ${reason}. Everything else works without it.`); return; }
 
   const { files, problems } = automation.pending(cfg);
-  if (files.length > 0) {
-    const fresh  = !automation.isInstalled(cfg.repoRoot);
-    const server = cfg.git.automation === 'github' ? 'GitHub Actions' : 'Azure Pipelines';
-    const workflow = automation.WORKFLOWS[cfg.git.automation];
-    if (!(await ctx.confirm(`${fresh ? 'Add' : 'Update'} the delivery automation for ${server}? It writes ${files.length} file(s) into ${automation.HOME}/${files.includes(workflow) ? ` and ${workflow}` : ''}. After a pull request was merged it moves the stories, gives them to the right person, tells the team and writes the release note. It never merges or pushes anything. No secret is stored in these files.`))) {
-      if (fresh) leaveOff();
-      ctx.send(fresh ? 'The delivery automation stays off. Run /evyasys:Setup again whenever you want it.' : 'The delivery automation was left as it is.');
-      return;
-    }
-    automation.install(cfg);
-    ctx.send(`⚙️  Delivery automation for ${server} ${fresh ? 'added' : 'updated'}: ${automation.HOME}/ · ${workflow}`);
-  } else ctx.send('⚙️  Delivery automation: already up to date.');
   problems.forEach(p => ctx.send(`⚠️  ${p}`));
+  if (files.length === 0) {
+    ctx.send('⚙️  Delivery automation: already up to date. Say "show me the server steps" to see again what is set on the server.');
+    return;
+  }
+  const fresh    = !automation.isInstalled(cfg.repoRoot);
+  const server   = cfg.git.automation === 'github' ? 'GitHub Actions' : 'Azure Pipelines';
+  const workflow = automation.WORKFLOWS[cfg.git.automation];
+  if (!(await ctx.confirm(`${fresh ? 'Add' : 'Update'} the delivery automation for ${server}? It writes ${files.length} file(s) into ${automation.HOME}/${files.includes(workflow) ? ` and ${workflow}` : ''}. After a pull request was merged it moves the stories, gives them to the right person, tells the team and writes the release note. It never merges or pushes anything. No secret is stored in these files.`))) {
+    if (fresh) leaveOff();
+    ctx.send(fresh ? 'The delivery automation stays off. Run /evyasys:Setup again whenever you want it.' : 'The delivery automation was left as it is.');
+    return;
+  }
+  automation.install(cfg);
+  ctx.send(`⚙️  Delivery automation for ${server} ${fresh ? 'added' : 'updated'}: ${automation.HOME}/ · ${workflow}`);
   const all = automation.steps(cfg);
   ctx.send(`A few things are left to do on the server, ${all.length} short steps, some optional. First: ${all[0].title.toLowerCase()} — ${all[0].text}`);
 }

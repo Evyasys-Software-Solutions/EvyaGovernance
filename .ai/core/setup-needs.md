@@ -4,7 +4,7 @@ Setup never has to be complete before someone can work. The context pack (and `n
 
 ## Ask once, in plain words
 
-At the start of the command, in the first message that asks something anyway — one question for each entry, never more than two in one message, `board` before the others:
+At the start of the command, in the first message that asks something anyway — one question for each entry, never more than two in one message, `board` before the others. What is left over waits for the next command; do not send a second message for it:
 
 > To <what they want to do> I would also need **<missing>**. Without it, <without>.
 > **Set it up now** (about a minute) · **No, leave it out**
@@ -22,4 +22,5 @@ Say what they get, not what it is called: "the story appears on your team's boar
 - **Nothing waits for Setup.** Whatever is missing is left out; everything else is done. An error in the check itself counts as "nothing missing".
 - Do not ask about a feature the current work does not touch, and do not send the person through the whole of Setup for one part.
 - A "no" is personal. Do not write it into the project, and do not tell the team.
+- `git` is offered when it matters: by Build, and before the first start or save (`check Save`). Design, Plan and Qa do not bring it up.
 - To switch something back on, the person runs `/evyasys:Setup` (everything) or `/evyasys:Setup <feature>` (only that).

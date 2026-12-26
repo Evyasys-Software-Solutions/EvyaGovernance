@@ -2,7 +2,7 @@
 
 Used by `/evyasys:Build` (before any code), and by the router when someone says "start …", "save my work", "get the latest" or "which version am I on". You never run a state-changing git command yourself: the `evyasys-git` hook does it, after the person's yes.
 
-**Git is optional.** If Setup recorded that the project does not use Git, or the folder is no repository, the hook says so in at most one line (or nothing) and finishes normally. Carry on in the folder and do not mention Git again.
+**Git is optional.** If Setup recorded that the project does not use Git, or the folder is no repository, the hook says so in one line, with the way to change it, and finishes normally. Carry on in the folder and do not mention Git again. When a command starts the task by itself (Build), add `"quiet": true`: then a project without Git hears nothing.
 
 **Not set up yet?** Before the first `start` or `save` of a session, `node "$EVYA_AI/../scripts/lib/setup-needs.js" check Save` lists what is missing (the team's Git rules, the sign-in for pull requests). Offer it once as `setup-needs.md` says; a "no" is remembered and the work goes on.
 
@@ -29,7 +29,8 @@ Optional fields for `start` — leave out what the person did not say:
 | `base` | They asked to start from a particular branch. **Never choose one for them** — the project's setting is used |
 | `branch` | They gave an exact branch name |
 | `changes` | Their answer about unsaved files: `"save"` or `"carry"` |
-| `withoutPlan` | They chose to start without a plan that exists only on this branch |
+| `withoutPlan` | They chose to start without a plan that exists only on this branch. (A branch that holds nothing but the plan or design is used as the start without a question; the work still goes into the integration branch) |
+| `quiet` | `true` only when a command starts the task by itself, never when the person asked |
 | `identity` | `{ "name": "…", "email": "…" }` when Git has none; it is set for this project only |
 
 Fields for `save`:
@@ -40,12 +41,16 @@ Fields for `save`:
 
 | Field | When |
 |---|---|
-| `kind` | `story` (default: everything that is open), `plan`, `design` or `qa` (only the files of that kind; no story ever moves) |
+| `kind` | `story` (default: everything that is open), `plan`, `design`, `qa` or `setup` (only the files of that kind; no story ever moves). `setup` is what `/evyasys:Setup` wrote; when only that is open, a plain `save` finds it by itself, on `chore/evyasys-setup` |
 | `storyId` | The story or ticket; leave it out when the folder is already on its branch |
 | `ids` · `title` | For `plan`, `design` and `qa`: the epic, design or story IDs and a short name |
 | `message` | What this save adds, in a few words ("add the login form"), taken from the real change. The hook puts it into the project's own commit style |
 | `details` | Up to 12 short points for the message, only for a larger change |
 | `identity`, `type`, `base`, `withoutPlan` | As for `start` |
+
+## "Start EVYA-1042"
+
+It always means the same: give the story its branch, nothing else. When that is done (or it already had one), offer the next step in one line: *"Ready. Shall I build it now? (/evyasys:Build EVYA-1042)"* — and start Build only after a yes. "Build", "implement" or "develop" goes to Build directly, which starts the branch itself.
 
 ## What a save does
 
@@ -54,7 +59,7 @@ Fields for `save`:
 - **The first save of a story** opens the draft pull request with a description (why, what it must do, saved changes, files), links it to the board item and sets the item to `git.state_after_first_commit` (default *In Progress*). Later saves refresh the description, only between Evyasys's own markers.
 - **It is never "ready" by itself.** Only `/evyasys:Build`, with its full proof, marks the pull request ready and moves the story on. Do not promise otherwise, and never mark one ready by hand.
 - Plan, Design and Qa ask about saving by themselves when they finish; do not run `save` right after them.
-- Files that look like keys and people's `inputs/` folders are left out and named. A real-looking password in a new line stops the save: help the person take it out.
+- Files that look like keys and people's `inputs/` folders are left out and named. A real-looking password in a new line stops the save, and one in an earlier commit that is not on the server yet stops the sending: help the person take it out.
 - When the server, the sign-in, the pull request or the board fails, the work stays saved on this computer; the hook says what is missing, and the next `save` finishes it.
 
 ## Read the result

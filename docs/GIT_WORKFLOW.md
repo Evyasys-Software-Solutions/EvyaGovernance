@@ -7,18 +7,18 @@ How a change travels, who does what, and how to look after the automatic part. P
 | Step | Who | What happens |
 |---|---|---|
 | 0. Story | You say "I have an idea for …" (`/evyasys:Design`), or `/evyasys:Plan` | The idea becomes a story with a number, for example EVYA-1042. No story means nothing to start yet |
-| 1. Start | You say "start EVYA-1042" | A branch (a separate copy to work on) is created for the story, after you agree |
+| 1. Start | You say "start EVYA-1042" | A branch (a separate copy to work on) is created for the story, after you agree. Then you are asked whether to build it now |
 | 2. Save | You say "save my work" | Your files are stored and sent to the server; a draft pull request (a request to take over your work) is opened; the story becomes *In Progress* |
 | 3. Prove | `/evyasys:Build` | Tests, reviews and checks run. Only when they pass is the pull request marked ready; the story becomes *In Review* (with the automation) or *Ready for QA* (without) |
 | 4. Merge for testing | **A person** on GitHub / Azure | The work goes into the integration branch, for example `develop` |
 | 5. Test | The tester, `/evyasys:Qa` | The story is tested and signed off |
 | 6. Merge to live | **A person** on GitHub / Azure | The integration branch goes into the live branch, for example `main` |
 
-The design, the plan and the test results can be saved the same way ("save"), each on a branch of its own. The first time, you are asked how your team uses Git, or to sign in for pull requests, if that is missing. You may say no: the work goes on without it, and you are not asked again until you run `/evyasys:Setup`.
+The design, the plan and the test results can be saved the same way ("save"), each on a branch of its own. Before your first start, save or build you are asked how your team uses Git, or to sign in for pull requests, if that is missing. You may say no: the work goes on without it, and you are not asked again until you run `/evyasys:Setup`.
 
 Evyasys never merges, never approves, and never sends anything straight into a protected branch. A hotfix starts from the live branch, goes back into it, and must then be brought into the integration branch too; the card reminds you.
 
-A project with only one main branch has steps 0 to 4. A merge there counts as "merged for testing".
+A project with only one main branch has steps 0 to 5. A merge there counts as "merged for testing".
 
 ## The automatic part (optional)
 
@@ -35,7 +35,7 @@ A story that is already further stays where it is. A second run repeats nothing:
 
 1. Run `/evyasys:Setup` and say yes to the delivery automation. It asks before it writes any file.
 2. Save the new files and merge them through a pull request, as usual.
-3. Follow the steps Setup shows, one at a time. See them again at any time with `/evyasys:Setup`.
+3. Follow the steps Setup shows, one at a time. To see them again at any time, say "show me the server steps". Setup does not repeat them when nothing changed.
 
 Secrets (the board's token, the address of the team channel) are typed **by you**, on the server or in your own terminal. Never paste them into a chat or a file.
 
@@ -62,7 +62,8 @@ In `.evyasys/project.yaml` under `git:`; change them with `/evyasys:Setup`.
 
 ## Looking after it
 
-- **The protection in your project** is a small file, `.claude/hooks/evyasys-git-guard.cjs`. Projects set up earlier have it as `.js`, which cannot run when the project's `package.json` says `"type": "module"`: every save then fails. Run `/evyasys:Setup` once; it replaces the file. A message at the start of a session tells you when that is needed.
+- **The protection covers every branch**, also older ones that do not have our files: Git runs a copy inside the repository's own `.git/evyasys/` folder. Projects set up earlier get it with one run of `/evyasys:Setup git`; so do projects whose folder was moved or renamed, because Git remembers the full path. A new clone needs Setup once as well.
+- **The shared copy of the protection** is a small file, `.claude/hooks/evyasys-git-guard.cjs`. Projects set up earlier have it as `.js`, which cannot run when the project's `package.json` says `"type": "module"`: every save then fails. Run `/evyasys:Setup` once; it replaces the file. A message at the start of a session tells you when that is needed.
 - **After an Evyasys update** run `/evyasys:Setup`. It renews the copied scripts if they changed. `/evyasys:Diagnose` tells you when that is due.
 - **You renamed a branch, or changed the board or channel?** Run `/evyasys:Setup`, so the workflow knows.
 - **You want to change the workflow file** (for example your own build machine): do so. Evyasys then leaves it alone and says so. To get the original back, delete it and run Setup.

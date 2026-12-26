@@ -8,7 +8,7 @@
 your-project/
 ├── CLAUDE.md                     ← your text + a managed Evyasys block
 ├── .claude/                      ← rules · skills · agents · guard hooks (generated, marked)
-├── .githooks/                    ← git hooks that protect main / release / develop (Setup → Git)
+├── .githooks/                    ← shared copy of the git hooks that protect main / release / develop (Setup → Git; Git runs the copy in .git/evyasys/)
 └── .evyasys/                     ← commit all of this (except .cache and qa/runs, git-ignored automatically)
     ├── project.yaml              ← board + notification + git settings
     ├── automation/               ← delivery automation (optional, written by Setup; do not edit)

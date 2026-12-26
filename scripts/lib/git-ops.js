@@ -8,7 +8,10 @@
  *     whole commit (no partial staging);
  *   · nothing here pushes except pushBranch, which pushes ONE explicitly named, non-protected branch — never a protected
  *     branch (main, release, develop, …), never forced, never with --all / --mirror;
- *   · commitSourceChanges refuses to commit while a protected branch is checked out, whatever the caller asked for.
+ *   · pushBranch first reads every commit the server lacks (git-secrets.js) and refuses when one of them adds a password or key;
+ *   · commitSourceChanges refuses to commit while a protected branch is checked out, whatever the caller asked for;
+ *   · commitEntries commits exactly the named changes through a copy of the staging area: whatever happens, the person's own staging area, with
+ *     its skip-worktree flags and the things they staged themselves, is as it was.
  *
  * Pure of ctx and console — callers report from the returned structures.
  */
@@ -16,6 +19,8 @@ const fs   = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const guard = require('./git-guard');
+const { unpushedCredentials } = require('./git-secrets');
+const { credentials } = require('./git-task-report');
 
 const BRANCH_RE       = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const REMOTE_RE       = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -24,13 +29,13 @@ const NETWORK_TIMEOUT_MS = 120_000;
 
 // --literal-pathspecs: a file such as src/[id].tsx is a name, never a glob.
 // Only the end is trimmed: a status line starts with a space (" M src/a.txt") that belongs to it.
-function git(repoRoot, args, input) {
-  return execFileSync('git', ['--literal-pathspecs', ...args], { cwd: repoRoot, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: MAX_OUTPUT }).trimEnd();
+function git(repoRoot, args, input, env) {
+  return execFileSync('git', ['--literal-pathspecs', ...args], { cwd: repoRoot, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: MAX_OUTPUT, env: { ...process.env, ...env } }).trimEnd();
 }
 
-function gitSafe(repoRoot, args, input) {
+function gitSafe(repoRoot, args, input, env) {
   try {
-    return { ok: true, out: git(repoRoot, args, input) };
+    return { ok: true, out: git(repoRoot, args, input, env) };
   } catch (err) {
     return { ok: false, err: err.stderr ? err.stderr.toString() : err.message };
   }
@@ -50,7 +55,8 @@ function isRepo(repoRoot) {
 
 /** Uncommitted changes under repoRoot as [{ code, path, from? }]; paths are relative to repoRoot, also when the repository starts higher up. */
 function statusEntries(repoRoot) {
-  const res = gitSafe(repoRoot, ['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']);
+  // Edits inside a submodule belong to that other repository and cannot be saved from here; a submodule moved to another commit can.
+  const res = gitSafe(repoRoot, ['-c', 'diff.ignoreSubmodules=dirty', 'status', '--porcelain', '-z', '--untracked-files=all', '--', '.']);
   if (!res.ok || !res.out) return [];
   const prefix = gitSafe(repoRoot, ['rev-parse', '--show-prefix']).out || '';
   const local  = p => (p.startsWith(prefix) ? p.slice(prefix.length) : p);
@@ -65,9 +71,12 @@ function statusEntries(repoRoot) {
   return out;
 }
 
-/** Paths with uncommitted changes (tracked or untracked), or [] when clean / not a repo. */
+/** Every path an entry changes: a rename also takes the old name away, a copy leaves its source alone. */
+const pathsOf = entry => (entry.from && /R/.test(entry.code) ? [entry.path, entry.from] : [entry.path]);
+
+/** Paths with uncommitted changes (tracked or untracked, both names of a rename), or [] when clean / not a repo. */
 function dirtyFiles(repoRoot) {
-  return statusEntries(repoRoot).map(e => e.path);
+  return [...new Set(statusEntries(repoRoot).flatMap(pathsOf))];
 }
 
 function refExists(repoRoot, ref) {
@@ -144,18 +153,18 @@ function validateStagingPath(p) {
 
 /**
  * Check out `branchName` with whatever is in the folder. Continues the branch when it exists here or on the server, otherwise creates it
- * from `base` (the server's copy first). The base never becomes the upstream. Git itself refuses when a file would be overwritten, ignored
+ * from `startRef` when given, else from `base` (the server's copy first). The base never becomes the upstream. Git itself refuses when a file would be overwritten, ignored
  * files included (--no-overwrite-ignore) — then nothing has changed.
  * Returns { branch, created, base, ref, error? }.
  */
-function ensureFeatureBranch(repoRoot, branchName, base = null, { remote = 'origin' } = {}) {
+function ensureFeatureBranch(repoRoot, branchName, base = null, { remote = 'origin', startRef = null } = {}) {
   const invalid = validateBranchName(branchName);
   if (invalid) return { branch: branchName, created: false, error: invalid };
   if (currentBranch(repoRoot) === branchName) return { branch: branchName, created: false, base };
 
   const here   = refExists(repoRoot, localRef(branchName));
   const server = !here && refExists(repoRoot, remoteRef(remote, branchName));
-  const start  = here || server ? null : resolveBase(repoRoot, base, remote);
+  const start  = here || server ? null : (startRef && refExists(repoRoot, startRef) ? { name: base, ref: startRef } : resolveBase(repoRoot, base, remote));
   if (!here && !server && !start) {
     return { branch: branchName, created: false, error: base ? `The branch "${base}" was not found` : 'Cannot determine default branch (checked the remote HEAD, main, master). Set base explicitly.' };
   }
@@ -217,13 +226,63 @@ function pushBranch(repoRoot, { remote, branch }) {
   const refused = protectedReason(repoRoot, branch);
   if (refused) return { pushed: false, error: `Refusing to push: ${refused}` };
 
+  const leaks = unpushedCredentials(repoRoot, localRef(branch), remote);
+  if (leaks.length > 0) return { pushed: false, error: credentials([...new Set(leaks.map(l => l.path))], [...new Set(leaks.map(l => l.commit))]) };
+
   const res = network(repoRoot, ['push', '--set-upstream', remote, `${localRef(branch)}:${localRef(branch)}`]);
   return res.ok ? { pushed: true } : { pushed: false, error: res.error };
 }
 
 /**
- * Stage the listed paths and create a local commit. Returns { sha, error?, empty? }.
- * Deleted files are staged as deletions. Never pushes, and never commits on a protected branch.
+ * Commit exactly these changes (entries of statusEntries, paths relative to repoRoot) on the current branch, as they are in the folder.
+ *
+ * The commit is built in a copy of the staging area. What the person staged besides stays staged and is not taken along, and a refused commit
+ * leaves nothing to undo. Restoring a tree instead would drop the skip-worktree flags, and local-only edits would be shared with the next save.
+ * Returns { sha } | { sha: null, empty: true } | { sha: null, error }.
+ */
+function commitEntries(repoRoot, entries, message) {
+  const index = path.resolve(repoRoot, gitSafe(repoRoot, ['rev-parse', '--git-path', 'index']).out || '');
+  const copy  = `${index}.evyasys-${process.pid}`;
+  const env   = { GIT_INDEX_FILE: copy };
+  const run   = (args, input) => gitSafe(repoRoot, args, input, env);
+  const mine  = new Set(entries.flatMap(pathsOf));
+  // Staged by the person, but not part of this commit; also outside the project's folder when that lies below the top of the repository.
+  const prefix = gitSafe(repoRoot, ['rev-parse', '--show-prefix']).out || '';
+  const top    = gitSafe(repoRoot, ['rev-parse', '--show-toplevel']).out || repoRoot;
+  const staged = gitSafe(top, ['diff', '--cached', '--name-only', '--no-renames', '-z']).out || '';
+  const others = staged.split('\0').filter(p => p && !(p.startsWith(prefix) && mine.has(p.slice(prefix.length))));
+  // "D" in the first column: already gone from the staging area. A file of that name still in the folder was taken out of Git on purpose.
+  const removed = new Set(entries.filter(e => e.code[0] === 'D').map(e => e.path));
+  const gone    = p => !fs.existsSync(path.join(repoRoot, p));
+  const update  = [...new Set(entries.flatMap(e => (e.code[1] === 'R' ? pathsOf(e) : [e.path])))].filter(p => !removed.has(p));
+  // A commit now would finish the merge, with whatever is still unresolved in it.
+  const busy = ['MERGE_HEAD', 'CHERRY_PICK_HEAD'].find(name => refExists(repoRoot, name));
+  if (busy) return { sha: null, error: 'an earlier merge or cherry-pick in this folder was never finished' };
+  try {
+    if (fs.existsSync(index)) fs.copyFileSync(index, copy);
+    const steps = [
+      ...(others.length > 0 ? [() => gitSafe(top, ['reset', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], others.join('\0'), env)] : []),
+      // Deletions first, so a folder that became a file (or the other way round) finds its place free.
+      ...(update.length > 0 ? [() => run(['update-index', '--add', '--remove', '-z', '--stdin'], [...update.filter(gone), ...update.filter(p => !gone(p))].map(p => `${p}\0`).join(''))] : []),
+    ];
+    for (const step of steps) { const res = step(); if (!res.ok) return { sha: null, error: res.err }; }
+    if (run(['write-tree']).out === gitSafe(repoRoot, ['rev-parse', '-q', '--verify', 'HEAD^{tree}']).out) return { sha: null, empty: true };
+
+    const commit = run(['commit', '-F', '-'], message);
+    if (!commit.ok) return { sha: null, error: commit.err };
+    // Only now the person's own staging area learns that these paths are saved; everything else in it stays untouched.
+    gitSafe(repoRoot, ['reset', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], [...mine].join('\0'));
+    return { sha: gitSafe(repoRoot, ['rev-parse', '--short', 'HEAD']).out || null };
+  } catch (err) {
+    return { sha: null, error: err.message };
+  } finally {
+    [copy, `${copy}.lock`].forEach(file => fs.rmSync(file, { force: true }));
+  }
+}
+
+/**
+ * Commit the listed paths. Returns { sha, error?, empty? }. Deleted files are committed as deletions, a renamed file with its old name. Paths
+ * without a change are passed over. Never pushes, and never commits on a protected branch.
  */
 function commitSourceChanges(repoRoot, filePaths, commitMessage) {
   if (filePaths.length === 0) return { sha: null, empty: true };
@@ -237,24 +296,20 @@ function commitSourceChanges(repoRoot, filePaths, commitMessage) {
     if (err) return { sha: null, error: `Rejected unsafe file path: ${err}` };
   }
 
-  for (const p of filePaths) {
-    const args = fs.existsSync(path.join(repoRoot, p)) ? ['add', '--', p] : ['add', '-A', '--', p];
-    const res  = gitSafe(repoRoot, args);
-    if (!res.ok) return { sha: null, error: `Staging ${p}: ${res.err}` };
-  }
-
-  const staged = gitSafe(repoRoot, ['diff', '--cached', '--name-only']);
-  if (staged.ok && staged.out.trim() === '') return { sha: null, empty: true };
-
-  // --only: commit exactly the listed paths even if the user had other changes staged.
-  const commit = gitSafe(repoRoot, ['commit', '-F', '-', '--only', '--', ...filePaths], commitMessage);
-  if (!commit.ok) return { sha: null, error: commit.err };
-  const sha = gitSafe(repoRoot, ['rev-parse', '--short', 'HEAD']);
-  return { sha: sha.ok ? sha.out : null };
+  const wanted  = new Set(filePaths.map(p => p.replace(/^\.\//, '').replace(/\/+$/, '')));
+  const covers  = p => wanted.has(p) || p.split('/').some((_, i, parts) => i > 0 && wanted.has(parts.slice(0, i).join('/')));
+  const entries = statusEntries(repoRoot).filter(e => !e.path.endsWith('/') && pathsOf(e).some(covers));
+  const listed  = new Set(entries.flatMap(pathsOf));
+  const silent  = [...wanted].filter(p => !listed.has(p) && fs.existsSync(path.join(repoRoot, p)));
+  // A new file the project ignores would be missing from the pull request without anyone noticing.
+  const allowed = new Set(dropIgnored(repoRoot, silent));
+  const ignored = silent.filter(p => !allowed.has(p));
+  if (ignored.length > 0) return { sha: null, error: `Staging ${ignored[0]}: this file is ignored by .gitignore` };
+  return entries.length === 0 ? { sha: null, empty: true } : commitEntries(repoRoot, entries, commitMessage);
 }
 
 module.exports = {
   gitSafe, dropIgnored, localRef, remoteRef, refExists, hasCommits, statusEntries, fetchRemote, resolveBase,
   isRepo, dirtyFiles, detectDefaultBranch, validateStagingPath, validateBranchName,
-  ensureFeatureBranch, commitSourceChanges, currentBranch, protectedReason, workBase, workFiles, remoteUrl, pushBranch,
+  ensureFeatureBranch, commitEntries, commitSourceChanges, currentBranch, protectedReason, workBase, workFiles, remoteUrl, pushBranch,
 };

@@ -23,7 +23,7 @@ Nothing has to be set up first. If something would help (your team's board, for 
 | Step | You say or type | What happens |
 |---|---|---|
 | **1. Story** | "I have an idea for …" → `/evyasys:Design`, or `/evyasys:Plan` | Your idea becomes a short description of what people need, called a *story*, with a number such as EVYA-1042 |
-| **2. Branch** | "start EVYA-1042" | A separate copy to work on, so nobody else is disturbed |
+| **2. Branch** | "start EVYA-1042" | A separate copy to work on, so nobody else is disturbed. Then you are asked whether to build it now |
 | **3. Command** | `/evyasys:Build EVYA-1042` | Assistants write the change, check each other's work and run your tests |
 | **4. Save** | "save my work" | Your work is stored and sent to the team. Say it as often as you like |
 | **5. Pull request** | *(opens with the first save)* | A page where the team sees the change and can comment. It is marked ready only when the checks have passed |

@@ -3,11 +3,12 @@
  *
  * The agent emits one block; everything about HOW lives in scripts/lib/git-task.js and git-save.js, every sentence in their *-report.js:
  *   <!-- EVYAGIT { "action": "start", "storyId": "EVYA-1042", "type": "", "base": "", "changes": "save|carry" } -->
+ *        "quiet": true when another command (Build) starts the task itself: a project without Git then hears nothing about it
  *   <!-- EVYAGIT { "action": "save", "kind": "story", "storyId": "EVYA-1042", "message": "add the login form", "details": ["…"] } -->
  *
  * Asks before anything changes (§4). Only `save` reaches outside this computer — one question covers the commit, the push of that one branch, its
- * draft pull request and the link on the board — and it sends no notification. A project without Git answers
- * quietly and finishes normally, so no command is ever held up by it. When a choice is missing, or Git refuses, nothing has changed and the
+ * draft pull request and the link on the board — and it sends no notification. A project without Git gets
+ * one plain line with the way out and finishes normally, so no command is ever held up by it. When a choice is missing, or Git refuses, nothing has changed and the
  * run ends as "rejected" (exit 4) with what to ask the person.
  */
 const { loadConfig } = require('../../scripts/lib/config');
@@ -28,8 +29,8 @@ function parseRequest(output) {
 }
 
 /** The outcomes that need no confirmation because nothing will change. Returns true when the action is finished. */
-function settled(ctx, plan, role) {
-  if (plan.status === 'off')     { if (!plan.quiet) ctx.send(plan.message); return true; }
+function settled(ctx, plan, role, request) {
+  if (plan.status === 'off')     { if (!(plan.quiet && request.quiet === true)) ctx.send(plan.message); return true; }
   if (plan.status === 'current') { ctx.send(plan.message || report.current(plan, role)); return true; }
   if (plan.status !== 'ready')   { reject(ctx, plan.message); return true; }
   return false;
@@ -38,7 +39,7 @@ function settled(ctx, plan, role) {
 async function startTask(ctx, cfg, request) {
   const { role } = cfg.user;
   const plan = gitTask.inspectStart(cfg, adoMap.snapshot(cfg.repoRoot), request);
-  if (settled(ctx, plan, role)) return;
+  if (settled(ctx, plan, role, request)) return;
   if (cfg.dryRun) { ctx.send(`[evyasys:dry-run] ${report.confirmStart(plan, role)}`); return; }
   if (plan.identity && !(await ctx.confirm(report.confirmIdentity(plan.identity)))) { ctx.send('Cancelled — nothing was changed.'); return; }
   if (!(await ctx.confirm(report.confirmStart(plan, role)))) { ctx.send('Cancelled — nothing was changed.'); return; }
@@ -47,10 +48,10 @@ async function startTask(ctx, cfg, request) {
   if (result.ok) ctx.send(report.started(plan, result, role)); else reject(ctx, result.error);
 }
 
-async function latest(ctx, cfg) {
+async function latest(ctx, cfg, request) {
   const { role } = cfg.user;
   const plan = gitTask.inspectLatest(cfg);
-  if (settled(ctx, plan, role)) return;
+  if (settled(ctx, plan, role, request)) return;
   if (cfg.dryRun) { ctx.send(`[evyasys:dry-run] ${report.confirmLatest(plan, role)}`); return; }
   if (!(await ctx.confirm(report.confirmLatest(plan, role)))) { ctx.send('Cancelled — nothing was changed.'); return; }
 
@@ -64,7 +65,7 @@ async function save(ctx, cfg, request) {
 
 async function status(ctx, cfg) {
   const info = gitTask.describe(cfg);
-  ctx.send(info.status === 'off' ? info.message || 'This project does not use Git.' : report.described(info));
+  ctx.send(info.status === 'off' ? info.message : report.described(info, cfg.user.role));
 }
 
 const ACTIONS = { start: startTask, save, latest, status };

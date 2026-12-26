@@ -83,7 +83,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\plugins\marke
 powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\plugins\marketplaces\EvyaGovernance\scripts\setup.ps1" -Pat "xxx" -Org "contoso" -Project "MyApp" -TeamsWebhook "https://..."
 ```
 
-Then run `/evyasys:Docs` and **commit what was created** so the team shares it. With the Git step, `main` is protected, so even this goes through a branch and a pull request:
+Then run `/evyasys:Docs` and **commit what was created** so the team shares it. With the Git step, `main` is protected, so even this goes through a branch and a pull request. Right after Setup, "save my work" does it for the settings; with the documents, or by hand:
 
 ```bash
 git switch -c chore/evyasys-setup      # if Claude asks about the unusual name, say yes

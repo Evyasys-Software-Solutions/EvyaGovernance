@@ -4,12 +4,12 @@
  *
  * Trailers say what a commit belongs to. Only `Evyasys-Story` stands for delivered work; a plan, a design or test results carry their own,
  * so merging them never moves a story:
- *   Evyasys-Story: EVYA-1042 · Evyasys-Plan: EP-004 · Evyasys-Design: vendor-onboarding · Evyasys-QA: EVYA-1042
+ *   Evyasys-Story: EVYA-1042 · Evyasys-Plan: EP-004 · Evyasys-Design: vendor-onboarding · Evyasys-QA: EVYA-1042 (settings carry none)
  *
  * A description is shared with people, so only the text between our own markers is ever written. There are two blocks: WORK (what is saved so
  * far, written by a save) and REPORT (the proof, written by /evyasys:Build) — a later save can therefore never replace the report.
  *
- * API (`work` = { kind: 'story'|'plan'|'design'|'qa', ids[], boardId?, title?, type?, message?, details?[] }):
+ * API (`work` = { kind: 'story'|'plan'|'design'|'qa'|'setup', ids[], boardId?, title?, type?, message?, details?[] }):
  *   commitMessage(style, work)                      → subject, details, trailers
  *   withTrailer(message, name, ids)                 → the message with exactly our trailer (older or invented ones removed)
  *   pullRequestTitle(work)
@@ -32,7 +32,7 @@ const MAX_SECTION  = 1200;
 const MAX_LISTED   = 20;
 const MIN_ROOM     = 120;
 const SHORTENED    = '\n\n… (shortened: this server limits the length)';
-const NO_TITLE     = { story: 'save work in progress', plan: 'plan', design: 'design', qa: 'test results' };
+const NO_TITLE     = { story: 'save work in progress', plan: 'plan', design: 'design', qa: 'test results', setup: 'Evyasys settings' };
 
 const oneLine = text => String(text || '').replace(/\s+/g, ' ').trim();
 const cut     = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
@@ -41,7 +41,7 @@ const cut     = (text, max) => (text.length > max ? `${text.slice(0, max - 1).tr
 
 function withTrailer(message, name, ids) {
   const body = String(message || '').replace(TRAILER_RE, '').replace(/\n{3,}/g, '\n\n').trimEnd();
-  const own  = ids.filter(Boolean).map(id => `${name}: ${oneLine(id)}`);
+  const own  = (name ? ids : []).filter(Boolean).map(id => `${name}: ${oneLine(id)}`);
   return own.length > 0 ? `${body}\n\n${own.join('\n')}` : body;
 }
 
@@ -52,6 +52,7 @@ function subject(style, { kind, ids, boardId, title, type, message }) {
     if (!id) return style === 'ticket' ? text : `feat: ${text}`;
     return naming.commitSubject({ style, type, storyId: id, boardId, title: text });
   }
+  if (kind === 'setup') return style === 'ticket' ? `[Setup] ${text}` : `chore(setup): ${text}`;
   const label = { plan: 'Plan', design: 'Design', qa: 'Test results' }[kind];
   if (style === 'ticket') return `[${boardId || id || kind}] ${label}: ${text}`;
   return kind === 'qa' ? `test(${id || 'qa'}): ${text}` : `docs(${kind}): ${[kind === 'plan' && id, text].filter(Boolean).join(' ')}`;
@@ -68,8 +69,8 @@ function commitMessage(style, work) {
 function pullRequestTitle({ kind, ids, title }) {
   const id    = ids[0] || '';
   const text  = oneLine(title);
-  const label = { story: '', plan: 'Plan: ', design: 'Design: ', qa: 'Test results: ' }[kind];
-  if (kind === 'design') return cut(`${label}${text || id}`, MAX_SUBJECT);
+  const label = { story: '', plan: 'Plan: ', design: 'Design: ', qa: 'Test results: ', setup: 'Setup: ' }[kind];
+  if (kind === 'design' || kind === 'setup') return cut(`${label}${text || id}`, MAX_SUBJECT);
   return cut(`${label}${[id, text].filter(Boolean).join(kind === 'story' ? ': ' : ' ') || 'work in progress'}`, MAX_SUBJECT);
 }
 
@@ -90,6 +91,7 @@ const INTRO = {
   plan:   'Planning documents for review. No story changes state when this is merged.',
   design: 'Design documents for review. No story changes state when this is merged.',
   qa:     'Test results for review. No story changes state when this is merged.',
+  setup:  'The Evyasys settings of this project, for the whole team. No story changes state when this is merged.',
 };
 
 function draftBody({ work, facts = {}, commits = [], files = [], reference = '' }) {

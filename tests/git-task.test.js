@@ -284,12 +284,15 @@ test('a failing post-checkout hook does not turn a finished switch into an error
   assert.deepEqual([result.ok, result.created], [true, true]);
 });
 
-test('a plan saved only on this branch: the person decides where to start, so it never vanishes unnoticed', async () => {
+test('a plan saved together with unfinished work: the person decides where to start, so it never vanishes unnoticed', async () => {
   const { root } = project();
   git(root, 'switch', '-q', '-c', 'planning');
-  write(root, '.evyasys/board/stories/EVYA-7/EVYA-7_UserStory.md', '# EVYA-7 — Planned here\n'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'plan');
+  write(root, '.evyasys/board/stories/EVYA-7/EVYA-7_UserStory.md', '# EVYA-7 — Planned here\n'); write(root, 'half.txt', 'unfinished'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'plan');
   const { plan } = await inspect(root, { storyId: 'EVYA-7' });
   assert.deepEqual([plan.status, plan.need], ['choose', 'base']);
+  assert.doesNotMatch(plan.message, /branch|merge|commit|`/i, 'nobody said they develop, so the words are plain');
+  userSettings.writeRole(root, 'developer');
+  assert.match((await inspect(root, { storyId: 'EVYA-7' })).plan.message, /saved on `planning` but is not in `develop`/);
   const { result } = await begin(root, { storyId: 'EVYA-7', base: 'planning' });
   assert.ok(result.ok && fs.existsSync(path.join(root, '.evyasys/board/stories/EVYA-7/EVYA-7_UserStory.md')));
 });
@@ -314,8 +317,12 @@ test('offline: the start still works from the copy on this computer and says how
 
 test('no Git: switched off, undecided, no repository, no commit yet, or switching blocked — the work simply goes on in the folder', async () => {
   const status = async root => (await inspect(root, { storyId: 'EVYA-1' })).plan;
-  assert.deepEqual(await status(project({ yaml: 'pm_tool: "local"\ngit:\n  enabled: "false"\n' }).root), { status: 'off', quiet: true });
-  assert.deepEqual(await status(project({ yaml: 'pm_tool: "local"\n' }).root), { status: 'off', quiet: true });
+  for (const [yaml, why] of [['pm_tool: "local"\ngit:\n  enabled: "false"\n', /set to work without Git/], ['pm_tool: "local"\n', /not set up here yet/]]) {
+    const off = await status(project({ yaml }).root);
+    assert.deepEqual([off.status, off.quiet], ['off', true]);
+    assert.match(off.message, why);
+    assert.match(off.message, /\/evyasys:Setup git/);
+  }
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-plain-')); write(plain, '.evyasys/project.yaml', YAML);
   assert.match((await status(plain)).message, /not connected to Git/);
   git(plain, 'init', '-q', '-b', 'main');
@@ -357,7 +364,7 @@ test('git-ops: the first changed path is whole, renames are read correctly, and 
   assert.deepEqual(gitOps.dirtyFiles(root), ['app.txt']);
   git(root, 'mv', '.gitignore', 'Renamed.txt');
   write(root, 'web/page.txt', 'p');
-  assert.deepEqual(gitOps.dirtyFiles(root).sort(), ['Renamed.txt', 'app.txt', 'web/page.txt']);
+  assert.deepEqual(gitOps.dirtyFiles(root).sort(), ['.gitignore', 'Renamed.txt', 'app.txt', 'web/page.txt']);
   assert.deepEqual(gitOps.dirtyFiles(path.join(root, 'web')), ['page.txt']);
 });
 
@@ -372,6 +379,8 @@ const tagOf = out => (out.match(/yes@([0-9a-z]+)/i) || [])[0];
 
 test('hook: asks in words that fit the role, changes nothing before the answer, and finishes after it', () => {
   const { root } = project();
+  assert.doesNotMatch(hook(root, { action: 'start', storyId: 'EVYA-1' }).out, /branch|develop/, 'somebody who was never asked reads plain words');
+  userSettings.writeRole(root, 'developer');
   const asked = hook(root, { action: 'start', storyId: 'EVYA-1' });
   assert.equal(asked.code, 3, asked.out);
   assert.match(asked.out, /Start EVYA-1 "Login page"\? I'll create `feature-cp-evya-1` from the latest `develop`/);
@@ -387,8 +396,9 @@ test('hook: asks in words that fit the role, changes nothing before the answer, 
   assert.equal(git(root, 'branch', '--show-current'), 'feature-cp-evya-1');
 });
 
-test('hook: a missing choice is rejected with the options; no Git finishes quietly; dry-run and "no" change nothing; status answers', () => {
+test('hook: a missing choice is rejected with the options; no Git finishes quietly inside another command; dry-run and "no" change nothing; status answers', () => {
   const { root } = project();
+  userSettings.writeRole(root, 'developer');
   const declined = hook(root, { action: 'start', storyId: 'EVYA-1' }, 'no');
   assert.equal(git(root, 'branch', '--show-current'), 'develop', declined.out);
   const dry = hook(root, { action: 'start', storyId: 'EVYA-1' }, null, { EVYASYS_DRY_RUN: '1' });
@@ -402,7 +412,7 @@ test('hook: a missing choice is rejected with the options; no Git finishes quiet
   assert.equal(hook(root, { action: 'explode' }).code, 4);
 
   const off = project({ yaml: 'pm_tool: "local"\ngit:\n  enabled: "false"\n' });
-  const quiet = hook(off.root, { action: 'start', storyId: 'EVYA-1' });
+  const quiet = hook(off.root, { action: 'start', storyId: 'EVYA-1', quiet: true });
   assert.equal(quiet.code, 0);
   assert.doesNotMatch(quiet.out, /git/i);
 });

@@ -6,8 +6,7 @@
  *   2. Project overlay  (.evyasys/{project.yaml, rules, memory, workflows, inputs})
  *   3. User credentials (~/.evyasys/credentials)
  *
- * Also runs onboarding checks and guides the user through setup if anything is
- * missing — so every command can safely assume the context is ready.
+ * Also says where the project stands. Setup is optional: a project without it hears once per session what it could have, never that it must.
  */
 const fs   = require('fs');
 const path = require('path');
@@ -46,31 +45,27 @@ module.exports = async function (ctx) {
   // ── Onboarding check ─────────────────────────────────────────────────────────
   // Run before context injection so the user sees guidance even if nothing is set up.
   // Someone who answered "no" to an offer (setup-needs.js) is not reminded of it in every session.
-  if (typeof ctx.send === 'function' && (cfg.isConfigured || !cfg.declined.board)) {
+  // Choosing only the Git part is a finished setup too: what else a command could use, it offers itself.
+  const isSetUp = cfg.isConfigured || cfg.git.configured;
+  if (typeof ctx.send === 'function' && (isSetUp || !cfg.declined.board)) {
     if (!cfg.hasEvyasysDir) {
       // Brand-new project — nothing exists yet.
       ctx.send(
-        `Welcome to Evyasys!\n\n` +
-        `This project has no Evyasys setup yet. To get started:\n\n` +
-        `  **Step 1:** \`/evyasys:Setup\`\n` +
-        `    Choose your Project Management tool (Local / Azure DevOps / JIRA / GitHub)\n` +
-        `    and notification channel (Not needed / Teams / Slack / WhatsApp).\n\n` +
-        `  **Step 2:** \`/evyasys:Docs\`\n` +
-        `    Scan your codebase and generate 37 quality-gate documents.\n` +
-        `    All delivery commands (Plan → Build → Qa) depend on these.\n\n` +
-        `Both steps together take under 5 minutes.`
+        `Welcome to Evyasys! Nothing has to be set up first — say what you want to do, for example "I have an idea for …" or "plan this requirement".\n\n` +
+        `Two things make it better, whenever you like:\n` +
+        `  • \`/evyasys:Setup\` connects your team's board, messages and Git.\n` +
+        `  • \`/evyasys:Docs\` learns this project, so the work follows its rules.\n\n` +
+        `If something is missing when it would help, you are asked once.`
       );
     } else if (!cfg.hasProjectYaml) {
       // .evyasys/ folder exists (e.g. committed by teammate) but user hasn't configured locally.
       ctx.send(
-        `Evyasys folder found but \`project.yaml\` is missing.\n` +
-        `Run \`/evyasys:Setup\` to configure your PM tool and notification channel for this project.`
+        `Evyasys works in this project folder. No board or team channel is connected yet; that is optional, and \`/evyasys:Setup\` adds them.`
       );
-    } else if (!cfg.isConfigured) {
+    } else if (!isSetUp) {
       // project.yaml exists but has only default/empty values — Setup was never completed.
       ctx.send(
-        `Evyasys project file found but not configured.\n` +
-        `Run \`/evyasys:Setup\` to choose your PM tool and notification channel.`
+        `Evyasys works in this project folder. No board or team channel is chosen yet; that is optional, and \`/evyasys:Setup\` adds them.`
       );
     } else {
       // Configured — check for credential gaps and missing docs.
@@ -89,8 +84,7 @@ module.exports = async function (ctx) {
       } else if (!cfg.hasDocs && !cfg.declined.docs) {
         ctx.send(
           `Evyasys — **${projName}** | PM: ${pmLabel} | Notifications: ${notifLabel}\n\n` +
-          `📚 Quality-gate documents not generated yet.\n` +
-          `Run \`/evyasys:Docs\` to scan your codebase and generate the documentation that all delivery commands depend on.`
+          `📚 This project is not described yet. \`/evyasys:Docs\` learns it once, so the work follows its rules; until then they are read from the code each time.`
         );
       } else {
         // Everything is ready — normal status line.

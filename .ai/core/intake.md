@@ -34,10 +34,8 @@ Run the chosen command exactly as typed (`.ai/core/agent-roster.md`; `skills/evy
 
 ## 4. From discovery to the board — offer the split
 
-When Design reports **ready** (computed, never declared): offer, in one message,
-`The design <id> is ready. (1) One piece of work: I write the story now, you add tasks with /evyasys:Plan. (2) Something bigger: /evyasys:Plan <id> splits it into epics, stories and tasks. (3) Not yet: it stays in the project folder.`
-Recommend 1 or 2 from the size of the design. Design writes the story itself (its Phase 6); if it already did, the only offer is `/evyasys:Plan <StoryID>` for the tasks.
-Plan then divides it into epics, stories and tasks, and **asks before anything reaches the board** (its own confirmation, through the hook) — the board is never updated from an unconfirmed design. The same offer follows any requirement Plan finishes locally.
+Design asks about the story itself, once, before it finishes (its Phase 6), and its hook names the next step. **Do not ask again**: repeat that one step in the person's words — `/evyasys:Plan <StoryID>` for the tasks when a story was written, `/evyasys:Plan` with the design when not (it splits bigger work into epics, stories and tasks). "Not yet" is fine: it stays in the project folder.
+Plan then divides it into epics, stories and tasks, and **asks before anything reaches the board** (its own confirmation, through the hook) — the board is never updated from an unconfirmed design.
 
 ## 5. Close the loop
 

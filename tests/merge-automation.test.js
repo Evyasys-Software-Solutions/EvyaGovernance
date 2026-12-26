@@ -235,6 +235,14 @@ test('a board or webhook that fails never ends the run badly; the comment rememb
   assert.match(await merge(project(), dead), /stopped: offline/);
 });
 
+test('the log never shows the Twilio credentials or the Jira address', async () => {
+  const env  = { TWILIO_ACCOUNT_SID: 'AC-sid-value', TWILIO_AUTH_TOKEN: 'twilio-token-value', JIRA_EMAIL: 'jira@example.com' };
+  const dead = world({ pulls: {}, overrides: () => { throw new Error(`refused ${Object.values(env).join(' ')}`); } });
+  const out  = await merge(project(), dead, { env });
+  assert.match(out, /stopped: refused/);
+  Object.values(env).forEach(value => assert.ok(!out.includes(value), value));
+});
+
 test('a marker pasted by somebody else is not believed; email and local boards need no secret', async () => {
   const fake   = { id: 1, body: '<!-- EVYASYS:DELIVERY {"done":["card","state:EVYA-1"]} -->', user: { login: 'someone' } };
   const server = world({ pulls: { [SHA]: [pull(7, 'develop')] }, commits: { 7: [STORY('EVYA-1')] }, comments: [fake] });
@@ -392,7 +400,8 @@ test('Setup asks before it writes; no keeps it off, and a server that does not f
   assert.match(yes.out, /CONFIRM: Add the delivery automation for GitHub Actions/);
   assert.deepEqual([yes.cfg.git.automation, yes.cfg.git.stateAfterPr, automation.isInstalled(root)], ['github', 'In Review', true]);
   const again = await setup(root, true);
-  assert.doesNotMatch(again.out, /CONFIRM/);
+  assert.doesNotMatch(again.out, /CONFIRM|left to do on the server/);
+  assert.match(again.out, /already up to date\. Say "show me the server steps"/);
   const off = await setup(root, true, { git_automation: 'off' });
   assert.match(off.out, /automation is off\. Its files are still there but do nothing/);
   const other = await setup(repo('https://gitlab.com/o/r.git'), true);

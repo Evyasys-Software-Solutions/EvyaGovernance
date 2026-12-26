@@ -506,3 +506,22 @@ test('build → the pull-request flow takes one story per run, and a switched-of
   assert.match(log.out.join('\n'), /No pull request will be raised: git push is switched off/);
   assert.equal(log.prs.length, 0);
 });
+
+test('build → no sign-in for pull requests wanted: the work is still committed and sent, and the prompt gets the same answer as the hook', async () => {
+  const { root, bare } = project();
+  const home  = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-pr-home-'));
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  const pack  = (...args) => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'lib', 'context-pack.js'), '--command', 'Build', '--story', 'S-1', ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, EVYASYS_REPO_ROOT: root } }).stdout).delivery;
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  try {
+    assert.deepEqual(pack(), { prFlow: true, shareOnly: false, review: true });
+    assert.deepEqual(pack('--no-pr'), { prFlow: false, shareOnly: false, review: false });
+    require('../scripts/lib/user-settings').writeDeclined(root, ['pull-requests'], true);
+    assert.deepEqual(pack(), { prFlow: false, shareOnly: true, review: false });
+    const log = await runBuild(root, agentOutput({ prReport: undefined }, null));
+    assert.match(log.confirms[0], /sent to the server; you open the pull request yourself/);
+    assert.deepEqual([log.prs, log.states], [[], [[7, 'Ready for QA']]]);
+    assert.equal(git(bare, 'rev-parse', 'feature/S-1'), git(root, 'rev-parse', 'feature/S-1'), 'the records are sent as well');
+    assert.match(log.out.join('\n'), /\(pushed\)[\s\S]*open the pull request on the server/);
+  } finally { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+});

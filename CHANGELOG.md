@@ -28,6 +28,11 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 - **Fixed:** GitHub items were remembered by an internal number, so later state changes could not find them; a Jira state change could pick a wrong step that shared one word ("in") and reported an error although it had worked.
 - **Fixed:** new Jira items are remembered by their key (`ABC-7`) instead of Jira's internal number, so links work; numbers from older projects still work. Files ignored by Git were not recognised, which could stop a commit.
 - **Fixed:** the first changed file in a list lost its first letter; new branches started from a possibly old local copy and could track the base branch; Build left its own board files uncommitted; saving a setting could change a same-named one in another section, and settings could not be cleared.
+- **Protection on every branch.** The guard also lives in the repository's own `.git/evyasys/` folder, so a branch or worktree without our files is covered, and the plugin guards Claude itself once Setup installed it. It follows `cd` and `git -C` into other folders, and shortened options, `heads/main`, `GIT_CONFIG_*` variables and commands inside `if` / `for` no longer slip through. Run `/evyasys:Setup git` once to get it; hooks folders of your own are never replaced.
+- **Passwords and keys:** checked before every save, also when switching tasks, and once more in every commit before it is pushed; UTF-16 and large files are read too.
+- **Fixed:** a staged deletion or rename stopped every save and lost the old name in Build's commit; a refused save could make files public that you had hidden with `skip-worktree`.
+- **"Save my work" right after Setup** needs no story: the settings go on `chore/evyasys-setup`. A story started from a saved plan or design now goes into the integration branch, not into the plan's branch.
+- **Clearer answers:** asked directly, start and save always answer, also without Git; skipped Setup questions are offered again instead of being saved as "none"; without a sign-in for pull requests Build still commits and pushes.
 - **Security:** Teams and Slack webhooks are stored encrypted per project instead of in the committed `project.yaml`; Setup and Diagnose point out older ones.
 
 ---

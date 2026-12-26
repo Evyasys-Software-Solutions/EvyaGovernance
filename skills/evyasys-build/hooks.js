@@ -55,7 +55,7 @@ module.exports = async function (ctx) {
   const labels    = { usesGit, pmLabel: pm.toolLabel(cfg), notifyLabel: notify.toolLabel(cfg), hasNotify, readyState: READY_STATE, prState: cfg.git.stateAfterPr };
 
   const wantsPr   = inRepo && buildPr.isPrMode(cfg, flags);
-  const prMode    = wantsPr && !!gitOps.remoteUrl(cfg.repoRoot, cfg.git.remote);
+  const { prFlow: prMode, shareOnly } = buildPr.deliveryOf(cfg, flags);
   if (wantsPr && !prMode) ctx.send('ℹ️  No server is connected to this project, so the work is saved on a branch on this computer and no pull request is opened.');
   if (prMode) {
     const missing = gitInstall.verify(cfg.repoRoot);
@@ -97,7 +97,7 @@ module.exports = async function (ctx) {
   }
 
   // 3. Human confirmation gate — MUST come before any PM or notification action
-  const wantsCommit   = wantsPr || (flags.known ? flags.commit : !!parsed.batch.commitEnabled);
+  const wantsCommit   = wantsPr || shareOnly || (flags.known ? flags.commit : !!parsed.batch.commitEnabled);
   const commitEnabled = wantsCommit && inRepo && buildPr.blockedFor(cfg, ['switch', 'commit']).length === 0;
   if (wantsCommit && !inRepo) ctx.send('ℹ️  This folder is not connected to Git, so nothing will be committed. Your files stay where they are.');
   else if (wantsCommit && !commitEnabled) ctx.send('ℹ️  No commit will be made: git commit / switch is switched off for this project (/evyasys:Setup → Git).');
@@ -107,7 +107,7 @@ module.exports = async function (ctx) {
   });
   if (prMode) assessAll(cfg, deliver, parsed.reviews);
   const kb = kbUpdate.prepare({ cfg, collected: kbUpdate.scopeToDelivered(cfg.repoRoot, parsed.kb, deliver, blocked) });
-  if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, labels, kb })))) {
+  if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, shareOnly, labels, kb })))) {
     ctx.send('Cancelled — nothing was delivered or notified. Your working-tree changes are intact.');
     return;
   }
@@ -121,7 +121,7 @@ module.exports = async function (ctx) {
   // Architecture documents follow the code by themselves: registry, rules and the decision log are regenerated here, after the confirmation, and ride in the same commit.
   const archDocs = archRegistry.sync({ repoRoot: cfg.repoRoot, today: new Date().toISOString().slice(0, 10), entries: deliver.map(d => ({ storyId: d.story.storyId, review: d.architectureReview })) });
   const secDocs = secRegistry.sync({ repoRoot: cfg.repoRoot, today: new Date().toISOString().slice(0, 10), entries: deliver.map(d => ({ storyId: d.story.storyId, review: d.securityReview ? { created: d.securityReview.created, decisions: d.securityReview.decisions } : null })) });
-  const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths: [...kbPaths, ...archDocs.paths, ...secDocs.paths] });
+  const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, shareOnly, labels, kbPaths: [...kbPaths, ...archDocs.paths, ...secDocs.paths] });
 
   // 5. Context + status report
   const refreshed = contextDoc.regenerate(cfg.repoRoot);

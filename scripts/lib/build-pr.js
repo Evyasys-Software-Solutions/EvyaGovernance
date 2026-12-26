@@ -16,6 +16,9 @@
  *
  * API:
  *   isPrMode(cfg, flags)                                → boolean
+ *   deliveryOf(cfg, flags)                              → { prFlow, shareOnly, review } — what Build does with the finished work; the hook and the
+ *                                                         prompt (through the context pack) both use this one answer. shareOnly: this person said no to
+ *                                                         signing in for pull requests, so the work is committed and pushed and they open the request
  *   assess(cfg, entry)                                  → readiness
  *   raise({ cfg, map, entry, files, labels, r, commit }) → mutates r with { pr, errors, … }
  */
@@ -43,6 +46,13 @@ function blockedFor(cfg, operations) {
 
 function isPrMode(cfg, flags) {
   return !!(cfg.git && cfg.git.prEnabled) && blockedFor(cfg, PR_OPERATIONS).length === 0 && !(flags && flags.noPr);
+}
+
+function deliveryOf(cfg, flags) {
+  const online    = gitOps.isRepo(cfg.repoRoot) && !!gitOps.remoteUrl(cfg.repoRoot, cfg.git.remote);
+  const allowed   = blockedFor(cfg, PR_OPERATIONS).length === 0 && !(flags && flags.noPr);
+  const prFlow    = online && isPrMode(cfg, flags);
+  return { prFlow, shareOnly: online && allowed && !!cfg.git.prDeclined, review: prFlow && !!cfg.git.reviewEnabled };
 }
 
 function readBaseline(repoRoot) {
@@ -207,4 +217,4 @@ async function raise({ cfg, map, entry, files, labels, r, commit, setState }) {
   writeBaseline(cfg.repoRoot, readiness.tests.summary, story.storyId);
 }
 
-module.exports = { isPrMode, blockedFor, assess, raise };
+module.exports = { isPrMode, deliveryOf, blockedFor, assess, raise };

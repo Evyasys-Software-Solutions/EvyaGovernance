@@ -83,14 +83,16 @@ module.exports = async function (ctx) {
 
   const savedTools       = cfg.project.raw;
   const only             = userSettings.FEATURES.includes(config.only) ? config.only : null;
-  const pmTool           = String(config.pm_tool || savedTools.pm_tool || (savedTools.azure_devops ? 'devops' : 'local')).toLowerCase();
-  const notificationTool = String(config.notification_tool || savedTools.notification_tool || (cfg.teams.webhook ? 'teams' : 'none')).toLowerCase();
+  const savedPm          = savedTools.pm_tool || (savedTools.azure_devops ? 'devops' : '');
+  const savedChannel     = savedTools.notification_tool || (cfg.teams.webhook ? 'teams' : '');
+  const pmTool           = String(config.pm_tool || savedPm || 'local').toLowerCase();
+  const notificationTool = String(config.notification_tool || savedChannel || 'none').toLowerCase();
 
   // ── Write project.yaml (non-sensitive — safe to commit) ──────────────────────
-  // A run for one part must not record a default for a question nobody was asked.
+  // A question that was skipped or never asked is not recorded: a default in the project would stop it from ever being offered again, to anyone.
   const yamlUpdates = { _top: {} };
-  if (!only || config.pm_tool)           yamlUpdates._top.pm_tool           = pmTool;
-  if (!only || config.notification_tool) yamlUpdates._top.notification_tool = notificationTool;
+  if (config.pm_tool || (savedPm && !only))                yamlUpdates._top.pm_tool           = pmTool;
+  if (config.notification_tool || (savedChannel && !only)) yamlUpdates._top.notification_tool = notificationTool;
 
   if (pmTool === 'devops') {
     yamlUpdates.azure_devops = {};
@@ -194,11 +196,12 @@ module.exports = async function (ctx) {
     email: 'Email',
   };
 
+  const LATER = 'not chosen yet (offered when a command could use it)';
   const releaseConfigured = !!(config.release_company_name || config.release_brand_color);
   ctx.send(
     `${only ? `Saved (${only})` : 'Setup complete'} for **${cfg.project.name || path.basename(cfg.repoRoot)}**.\n\n` +
-    `  PM Tool:           ${PM_LABELS[pmTool]           || pmTool}\n` +
-    `  Notification Tool: ${N_LABELS[notificationTool]  || notificationTool}\n` +
+    `  PM Tool:           ${config.pm_tool || savedPm ? PM_LABELS[pmTool] || pmTool : LATER}\n` +
+    `  Notification Tool: ${config.notification_tool || savedChannel ? N_LABELS[notificationTool] || notificationTool : LATER}\n` +
     (releaseConfigured ? `  PDF Branding:      ${config.release_company_name || '(configured)'}\n` : '') +
     (role ? `  Your role:         ${role} (saved on this computer only)\n` : '') +
     (gitSettings ? `  Git:               ${git.enabled ? setupGit.summary(git) : 'not used'}\n` : '') +

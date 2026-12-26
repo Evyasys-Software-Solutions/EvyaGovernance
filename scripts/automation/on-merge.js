@@ -323,7 +323,8 @@ async function run({ host, step = 'all', env = process.env, write = line => proc
     dropUnset(env);
     env.EVYASYS_REPO_ROOT = projectRoot(env);
     const cfg = await loadConfig();
-    hidden = [cfg.git.qaAssignee, cfg.git.owner, cfg.teams.webhook, cfg.slack.webhook, cfg.azure.pat, cfg.azure.accessToken, cfg.jira.apiToken, cfg.github.token].filter(Boolean);
+    hidden = [cfg.git.qaAssignee, cfg.git.owner, cfg.teams.webhook, cfg.slack.webhook, cfg.azure.pat, cfg.azure.accessToken, cfg.jira.apiToken, cfg.jira.email, cfg.github.token,
+      cfg.whatsapp.accountSid, cfg.whatsapp.authToken].filter(Boolean);
     await handle({ host, step, env, log, pause, cfg });
   } catch (err) {
     // Nothing here is worth a red build: the merge itself is fine, and the line says what to look at.

@@ -12,12 +12,12 @@ When a command found something missing, the person may set up just that (`<plugi
 |---|---|---|
 | `board` | Steps 1 and 1a. The tool is already chosen in `project.yaml` → only what is missing on this computer, usually the token | `pm_tool` and that tool's fields |
 | `messages` | Steps 2 and 2a | `notification_tool` and that channel's fields |
-| `git` | Step 3b, questions 2 to 4 | `git_enabled`, `git_*` |
+| `git` | Step 3b: question 1 when no role is saved yet, then 2 to 4b. Ask even when `git.enabled` is `"false"`: they came to change it | `role`, `git_enabled`, `git_*` |
 | `pull-requests` | GitHub: suggest `gh auth login` in their own terminal (nothing to paste here), or a token with the `repo` scope. Azure Repos: a token with "Code: Read & write" (plus "Work Items: Read & write" when the board is there too) | none after `gh auth login`, else `github_token` / `azure_pat` |
 
 Without a part, run everything below. A full run also switches back on whatever the person had said no to earlier; say so in one line if `node "<plugin>/scripts/lib/setup-needs.js" declined` lists anything.
 
-**Nothing here is compulsory.** Every question may be answered "skip" or "later": record what is known, leave the rest empty, finish. The command that needs it offers it again.
+**Nothing here is compulsory.** Every question may be answered "skip" or "later": record what is known, leave the rest empty, finish. The command that needs it offers it again — so never fill in a default for a question that was skipped: `"local"` and `"none"` are answers ("only this folder", "no messages"), `""` is "not chosen".
 
 ---
 
@@ -240,7 +240,7 @@ Ask the user exactly once:
 
 → `role` = `design` / `planner` / `developer` / `qa` / `all`. It is saved on this computer only and just decides how things are worded and which questions you get. Anyone can run any command.
 
-**2. Git** — if `project.yaml` has `git.enabled: "false"`, do not ask (mention it in the "what I already know" summary). Otherwise:
+**2. Git** — in a full run, if `project.yaml` has `git.enabled: "false"`, do not ask (mention it in the "what I already know" summary). Otherwise:
 
 > **Does this project use Git (GitHub, Azure Repos, …)?** Yes · No · Not sure
 
@@ -287,7 +287,7 @@ Say with the last two: *"These names are saved in the project and committed with
 | Protection on the server | `git_server_protection` | `skip`. "The local guard stops mistakes; only the server can stop a determined push." `apply` (GitHub, needs admin rights and the GitHub CLI) · `manual` (show the steps) |
 | Approvals a pull request needs | `git_required_reviews` | 1 (0 when working alone) |
 
-**4b. Delivery automation** — ask everyone once when the code is on GitHub or Azure Repos (skip it for other servers, and when `git.automation` is already saved):
+**4b. Delivery automation** — ask everyone once when the code is on GitHub or Azure Repos (skip it for other servers, and when `git.automation` is already `github` or `azure`; a saved `off` is asked again):
 
 > **After somebody merges a pull request, shall the server do the follow-up by itself?** Merged for testing: the story moves on, the tester gets it, the team is told. Live: the story is done, its owner gets it, the team is told and a release note is written. It never merges, approves or pushes anything. Yes · No (you can switch it on later)
 
@@ -335,7 +335,7 @@ Output **exactly one** block in this format. All fields are required even if emp
 <!-- EVYACONFIG
 {
   "only": "",
-  "pm_tool": "local",
+  "pm_tool": "",
   "azure_org": "",
   "azure_project": "",
   "azure_pat": "",
@@ -347,7 +347,7 @@ Output **exactly one** block in this format. All fields are required even if emp
   "github_repo": "",
   "github_project_number": "",
   "github_token": "",
-  "notification_tool": "none",
+  "notification_tool": "",
   "teams_webhook": "",
   "slack_webhook": "",
   "twilio_account_sid": "",
@@ -395,7 +395,7 @@ Output **exactly one** block in this format. All fields are required even if emp
 -->
 ```
 
-Fill in **only** the fields relevant to the chosen tools. Leave all others as empty strings.
+Fill in **only** the fields relevant to the chosen tools. Leave all others as empty strings: skipped questions stay `""` (see the top of this page).
 
 After outputting the block, tell the user:
 
@@ -411,9 +411,9 @@ After outputting the block, tell the user:
 
 ---
 
-## Step 6 — What is left on the server (only when the hook added or updated the delivery automation)
+## Step 6 — What is left on the server (when the hook added or updated the delivery automation, or the user asks for the steps)
 
-Lead through it **one step at a time**. Show one step, wait for "done" or "skip", then the next:
+Nothing changed and nobody asked → skip this step without a word. "Show me the server steps" works at any time, without running Setup again. Lead through it **one step at a time**. Show one step, wait for "done" or "skip", then the next:
 
 ```
 node "<plugin>/scripts/lib/automation-install.js" steps <N>
@@ -423,5 +423,4 @@ node "<plugin>/scripts/lib/automation-install.js" steps <N>
 - **Secrets are typed by the user, on the server or in their own terminal.** Never ask for a secret here, never run `gh secret set` yourself or suggest running it with `!`, never write one to a file. If one is pasted into the chat, do not use it: say it should be replaced with a new one.
 - To see what is set: `gh secret list --env evyasys-delivery` (names only) — offer it, do not insist.
 - The Aikido step is optional advice. Write no workflow for it, and never make its check required.
-- Saving the new files goes the normal way: "save my work", on a branch, through a pull request.
->
+- Saving the new files: "save my work" right after Setup is enough. No story is needed; the settings go on a branch of their own (`chore/evyasys-setup`) with a pull request.

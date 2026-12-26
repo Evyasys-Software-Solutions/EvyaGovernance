@@ -7,19 +7,20 @@
  * What it guarantees:
  *   · never a commit or a push on a protected branch: work found there moves to a branch of its own first (git-task.start, nothing overwritten);
  *   · an ordinary branch is always saved in place, also for a plan, a design or test results, so nobody is moved away from what they look at;
- *   · files that look like keys, and people's `inputs/` folders, are left out; a file with a real-looking password in a new line stops the save;
+ *   · settings written by /evyasys:Setup need no story: when nothing else is open they go onto `chore/evyasys-setup`;
+ *   · files that look like keys, and people's `inputs/` folders, are left out; a file with a real-looking password in a new line stops the save
+ *     (git-secrets.js, which also reads every commit once more before it is pushed);
  *   · each step after the commit may fail on its own: what is done stays done, one plain line says what is missing, the next save finishes it;
  *   · a pull request stays a draft here — only /evyasys:Build, with its proof, marks it ready and moves the story on.
  *
  * API (cfg from loadConfig, map from adoMap.snapshot):
- *   inspectSave(cfg, map, request) → plan     request = { kind?: 'story'|'plan'|'design'|'qa', storyId?, ids?, title?, message?, details?, type?, base?,
+ *   inspectSave(cfg, map, request) → plan     request = { kind?: 'story'|'plan'|'design'|'qa'|'setup', storyId?, ids?, title?, message?, details?, type?, base?,
  *                                                         withoutPlan?, identity?, stories? }     ids = epic, story or design ids for the other kinds;
  *                                                         stories = the stories written from a design, saved with it
  *        plan.status: off | current | stop | choose | ready     (stop and choose carry `message`; nothing has changed)
  *   save(cfg, plan)                → { ok, error?, sha, pushed, pr?, state?, kept?, notes[] }   (async)
  */
 const fs       = require('fs');
-const path     = require('path');
 const gitOps   = require('./git-ops');
 const gitTask  = require('./git-task');
 const naming   = require('./git-naming');
@@ -30,23 +31,26 @@ const taskText = require('./git-task-report');
 const text     = require('./git-save-report');
 const { findStoryDir } = require('./board-paths');
 const { splitSections, findSection } = require('./md-sections');
-const { SECRET_PATTERNS, SOFT_SECRET, SAMPLE_FILE } = require('./docs-guard');
+const { SECRET_RE, credentialsIn } = require('./git-secrets');
+const { WORKFLOWS } = require('./automation-install');
 
 // What belongs to each kind of work, below the project folder; a story takes everything that is open.
 const BELONGS = {
   plan:   ['.evyasys/board/', '.evyasys/.ado-map.json', '.evyasys/knowledge/', '.evyasys/qa/workbooks/', '.evyasys/qa/scenarios/', '.evyasys/architecture/', '.evyasys/security/', '.evyasys/memory/', '.evyasys/CONTEXT.md'],
   design: ['.evyasys/knowledge/design/', '.evyasys/memory/'],
   qa:     ['.evyasys/qa/', '.evyasys/knowledge/qa/', '.evyasys/knowledge/index.md', '.evyasys/board/', '.evyasys/memory/', '.evyasys/CONTEXT.md', 'tests/e2e/qa/'],
+  setup:  gitTask.SETUP_FILES,
 };
+// This person's own Claude settings are not the project's.
+const PERSONAL       = '.claude/settings.local.json';
+const SETUP_BRANCH   = 'chore/evyasys-setup';
 const WITH_STORY     = ['.evyasys/.ado-map.json', '.evyasys/CONTEXT.md'];
 const KINDS          = ['story', ...Object.keys(BELONGS)];
 const INPUTS_RE      = /(?:^|\/)\.evyasys\/(?:[^/]+\/)*inputs\//;
-const ALLOWED_RE     = /EXAMPLE|evyasys:allow-secret/;
 const STORY_ID_RE    = /^[A-Za-z0-9][\w-]*$/;
 const TASK_KEY_RE    = /-T\d+$/;
 const QA_BRANCH_RE   = /-qa(?:-\d+)?$/i;
 const BRANCH_ID_RE   = /[A-Za-z][A-Za-z0-9]*-\d+/g;
-const MAX_SCAN_BYTES = 1024 * 1024;
 const MAX_COMMITS    = 100;
 const MAX_NAME       = 40;
 const PENDING        = { first: 'first', later: 'later' };
@@ -58,33 +62,28 @@ const lines  = out => out.split(/\r?\n/).filter(Boolean);
 
 // ── Which files ───────────────────────────────────────────────────────────────
 
-/** Is there a real-looking credential in a line this change adds? What was already in the file is not this save's doing. */
-function addsCredential(top, file) {
-  if (SAMPLE_FILE.test(file)) return false;
-  const abs = path.join(top, file);
-  let body  = '';
-  try { if (fs.statSync(abs).size <= MAX_SCAN_BYTES) body = fs.readFileSync(abs, 'utf8'); } catch { return false; }
-  const real  = line => !ALLOWED_RE.test(line) && SECRET_PATTERNS.some(p => p.test(line)) && !SOFT_SECRET.some(p => p.test(line));
-  const found = body.split(/\r?\n/).filter(real);
-  if (found.length === 0) return false;
-  const before = new Set(gitOps.gitSafe(top, ['show', `HEAD:${file}`]).out?.split(/\r?\n/) || []);
-  return found.some(line => !before.has(line));
-}
-
 /** A story written from a design travels with it; whatever else is open on the board is somebody's other work. */
 function belongs(rel, kind, stories) {
+  if (kind === 'setup' && rel === PERSONAL) return false;
   if (BELONGS[kind].some(b => rel.startsWith(b))) return true;
   return stories.length > 0 && (WITH_STORY.includes(rel) || stories.some(id => rel.startsWith('.evyasys/board/') && rel.includes(`/stories/${id}/`)));
 }
 
-function pickFiles(where, { kind, stories = [] }) {
+/** Does this path (from the top of the repository) belong to that kind of work? */
+function ownerOf(where, { kind, stories = [] }) {
+  if (kind === 'story') return () => true;
   const project = where.recordsPrefix.slice(0, -'.evyasys/'.length);
-  const mine    = kind === 'story' ? () => true : p => p.startsWith(project) && belongs(p.slice(project.length), kind, stories);
+  // The workflow of GitHub lives at the top of the repository, also when the project is a folder below it.
+  return p => (kind === 'setup' && p === WORKFLOWS.github) || (p.startsWith(project) && belongs(p.slice(project.length), kind, stories));
+}
+
+function pickFiles(where, work) {
+  const mine    = ownerOf(where, work);
   // A trailing slash is another repository inside this one; it is not ours to save.
   const wanted  = where.entries.filter(e => mine(e.path) && !INPUTS_RE.test(e.path) && !e.path.endsWith('/'));
-  const secrets = wanted.filter(e => gitTask.SECRET_RE.test(e.path)).map(e => e.path);
+  const secrets = wanted.filter(e => SECRET_RE.test(e.path)).map(e => e.path);
   const entries = wanted.filter(e => !secrets.includes(e.path));
-  return { entries, secrets, others: where.entries.length - wanted.length, credentials: entries.map(e => e.path).filter(p => addsCredential(where.top, p)) };
+  return { entries, secrets, others: where.entries.length - wanted.length, credentials: credentialsIn(where.top, entries) };
 }
 
 // ── What it is and where it goes ──────────────────────────────────────────────
@@ -112,6 +111,12 @@ function describeWork(cfg, map, request, current) {
   };
 }
 
+/** Somebody who says "save" right after Setup has no story to name; the settings are a piece of work of their own. */
+function onlySettings(where, work, request) {
+  const asked = work.ids.length > 0 || work.owner || !['story', 'plan'].includes(work.kind);
+  return !asked && !request.storyId && where.entries.length > 0 && where.entries.every(e => ownerOf(where, { kind: 'setup' })(e.path));
+}
+
 /** What the pull request is about: a plan or test results saved on a story's own branch are part of that story's request. */
 function subjectOf(cfg, map, work) {
   if (work.kind === 'story' || !work.owner) return work;
@@ -125,6 +130,7 @@ const slug = value => String(value || '').replace(/[^A-Za-z0-9]+/g, '-').replace
 function branchRequest(cfg, work, request) {
   const common = { changes: 'carry', base: request.base, withoutPlan: request.withoutPlan, title: work.title };
   if (work.kind === 'story') return { ...common, storyId: work.ids[0], type: request.type };
+  if (work.kind === 'setup') return { ...common, branch: SETUP_BRANCH, fresh: true };
   const name = work.kind === 'qa' && work.storyFile
     ? `${naming.branchName(cfg.git, { type: work.type, storyId: work.ids[0], boardId: work.boardId })}-qa`
     : naming.branchName(cfg.git, { storyId: `${work.kind}-${slug(work.ids[0] || work.title) || 'work'}` });
@@ -164,7 +170,8 @@ function inspectSave(cfg, map, request) {
   if (where.busy) return stop(taskText.BUSY);
 
   const inPlace = !!where.current && !where.guarded;
-  const work    = describeWork(cfg, map, request, where.current);
+  const asked   = describeWork(cfg, map, request, where.current);
+  const work    = onlySettings(where, asked, request) ? describeWork(cfg, map, { ...request, kind: 'setup' }, where.current) : asked;
   const [id]    = work.ids;
   if (inPlace && work.kind === 'story' && work.owner && work.owner !== id) return choose('branch', text.otherStory({ branch: where.current, story: work.owner, asked: id }));
 
@@ -172,7 +179,8 @@ function inspectSave(cfg, map, request) {
   if (picked.credentials.length > 0) return choose('credentials', text.credentials(picked.credentials));
   const server = inPlace ? gitTask.refresh(cfg, where.top) : null;
   if (picked.entries.length === 0 && !(inPlace && unshared(cfg, where.top, where.current))) {
-    return { status: 'current', message: picked.secrets.length > 0 ? taskText.secrets(picked.secrets) : text.NOTHING_NEW };
+    const nothing = picked.others > 0 && work.kind !== 'story' ? text.nothingOfKind(work.kind, picked.others) : text.NOTHING_NEW;
+    return { status: 'current', message: picked.secrets.length > 0 ? taskText.secrets(picked.secrets) : nothing };
   }
   if (!inPlace && work.kind === 'story' && !id) return stop(taskText.NEEDS_STORY);
   if (picked.entries.length > 0 && !gitTask.hasIdentity(where.top) && !gitTask.isIdentity(request.identity)) return choose('identity', taskText.NEEDS_IDENTITY);
@@ -180,7 +188,7 @@ function inspectSave(cfg, map, request) {
   const start = inPlace ? null : gitTask.inspectStart(cfg, map, branchRequest(cfg, work, request));
   if (start && start.status !== 'ready') return start;
   const branch = start ? start.branch : where.current;
-  const base   = (start && start.base) || gitTask.baseOf(cfg, branch);
+  const base   = (start && start.into) || gitTask.baseOf(cfg, branch);
   const first  = work.kind === 'story' && !!id && isFirstSave(cfg, where.top, { branch, base, start, id });
   const theirs = inPlace ? gitTask.serverCopy(where.top, server.remote, branch) : null;
   return {

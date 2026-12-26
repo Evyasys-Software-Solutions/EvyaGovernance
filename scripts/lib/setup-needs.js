@@ -44,7 +44,12 @@ const CHECKS = {
     missing: !cfg.isConfigured ? 'where your team keeps its stories (Azure DevOps, Jira, GitHub, or only this folder)' : cfg.gaps.board.length > 0 ? listed(cfg.gaps.board) : null,
     without: 'stories stay in this project folder and nothing on a board changes',
   }),
-  messages: cfg => ({ missing: cfg.gaps.messages.length > 0 ? listed(cfg.gaps.messages) : null, without: 'the team gets no message' }),
+  messages: cfg => ({
+    // Offered only once a board was chosen, so somebody who has just started is not asked two things at once.
+    missing: cfg.gaps.messages.length > 0 ? listed(cfg.gaps.messages)
+      : cfg.isConfigured && !cfg.project.raw.notification_tool && cfg.notificationTool === 'none' ? 'where your team wants to get messages (Teams, Slack, WhatsApp, email, or not at all)' : null,
+    without: 'the team gets no message',
+  }),
   git: cfg => ({
     missing: !cfg.git.configured && gitOps.isRepo(cfg.repoRoot) ? 'how your team uses Git here (which branch work starts from and comes back to)' : null,
     without: 'the work stays in this folder, and saving and sharing it is up to you',

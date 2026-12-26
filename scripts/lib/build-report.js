@@ -120,7 +120,7 @@ function kbLines(kb) {
   ];
 }
 
-function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels, kb }) {
+function renderConfirm({ deliver, flagMode, commitEnabled, prMode, shareOnly, labels, kb }) {
   const downgrades  = deliver.filter(v => v.result.downgraded).length;
   const open        = deliver.map(v => issueLines(v.story, v.result)).filter(Boolean);
   const claims      = deliver.map(v => claimLines(v.story, v.result)).filter(Boolean);
@@ -141,7 +141,7 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels, kb })
     ...kbLines(kb),
     testsModeLine(deliver, flagMode),
     `Docs flagged for retrain: ${docs.length > 0 ? docs.join(', ') : 'none'}`,
-    `Git behaviour: ${prMode ? '🔀 pull requests — a READY story is committed on its feature branch, pushed and opened as a PR; main / release / develop are never touched' : (commitEnabled ? '🔧 --commit (branch + local commit of the listed files, never pushed)' : (labels.usesGit === false ? '📁 none — the work stays in this folder' : '📝 default (no git operations — you commit manually)'))}`,
+    `Git behaviour: ${prMode ? '🔀 pull requests — a READY story is committed on its feature branch, pushed and opened as a PR; main / release / develop are never touched' : (shareOnly ? '🔧 the work is saved on the story\'s branch and sent to the server; you open the pull request yourself (you chose not to sign in for it here)' : commitEnabled ? '🔧 --commit (branch + local commit of the listed files, never pushed)' : (labels.usesGit === false ? '📁 none — the work stays in this folder' : '📝 default (no git operations — you commit manually)'))}`,
     ...(prMode ? ['Pull-request readiness (tests, report, regression, skipped / not-done):', ...prLines(deliver)] : []),
     '',
     'For each story I will:',
@@ -154,7 +154,7 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, labels, kb })
         ...(labels.hasNotify ? [`  · Send a pr-raised / pr-blocked notification to ${labels.notifyLabel}`] : []),
       ]
       : [
-        ...(commitEnabled ? ['  · Ensure the feature branch exists and create a local commit of the listed files and the story\'s own records'] : []),
+        ...(commitEnabled ? [`  · Ensure the feature branch exists and create a ${shareOnly ? 'commit' : 'local commit'} of the listed files and the story's own records${shareOnly ? ', then push that branch' : ''}`] : []),
         `  · Set state to ${labels.readyState} in ${labels.pmLabel}`,
         ...(labels.hasNotify ? [`  · Send a dev-finished notification to ${labels.notifyLabel}`] : []),
       ]),
@@ -202,7 +202,7 @@ function renderFinal({ results, blockedCount, commitEnabled, pmLabel, usesGit = 
     (ids.length > 0 ? `${ids.join('\n')}\n` : '') +
     (results.some(r => r.pr && r.pr.status === 'raised') ? 'Next: the pull request(s) above — with the reviewer\'s findings already on them and on the stories — are merged by a person, then `/evyasys:Qa`. Fix any blocking review issues first.\n' : '') +
     (results.some(r => r.pr && r.pr.status === 'blocked') ? 'Next: fix the numbered points above and run `/evyasys:Build <StoryID>` again — nothing was raised, the board is unchanged.\n' : '') +
-    (clean > 0 && !results.some(r => r.pr) ? `Next: ${usesGit ? `review with \`git status\` / \`git diff\`${commitEnabled ? ' / `git show HEAD`' : ''}, push when ready` : 'look at the result'}, then \`/evyasys:Qa signoff <StoryID>\`.` : '');
+    (clean > 0 && !results.some(r => r.pr) ? `Next: ${usesGit ? `review with \`git status\` / \`git diff\`${commitEnabled ? ' / `git show HEAD`' : ''}, ${results.some(r => r.openRequest) ? 'open the pull request on the server' : 'push when ready'}` : 'look at the result'}, then \`/evyasys:Qa signoff <StoryID>\`.` : '');
 }
 
 module.exports = { renderVerification, renderBlocked, renderConfirm, renderStatus, renderFinal };
