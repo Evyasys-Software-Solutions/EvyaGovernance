@@ -10,7 +10,7 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
-## [Unreleased]
+## [4.5.0] - 2026-12-27
 
 > **Nothing is required.** Projects set up earlier keep their branch names and settings. Run `/evyasys:Setup` again to record your role and the new Git settings and to refresh the guard.
 
