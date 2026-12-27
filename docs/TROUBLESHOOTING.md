@@ -8,7 +8,7 @@
 ```
 /evyasys:Update
 ```
-Follow the three commands it shows — `/plugin marketplace update EvyaGovernance`, `/plugin update evyasys@EvyaGovernance`, `/reload-plugins` — then **quit and reopen Claude Code**. Your project files, config and credentials are never touched.
+It guides you one step at a time: run the step, reply **done**, and the next one appears. The last step is to quit and reopen Claude Code. Your project files, config and credentials are never touched.
 
 **Repair** (commands missing or broken): `/evyasys:Repair`, then `/reload-plugins`, `/plugin marketplace add https://github.com/Evyasys-Software-Solutions/EvyaGovernance.git`, `/plugin install evyasys@EvyaGovernance`, and reopen Claude Code. Only plugin code is removed; `.evyasys/`, config and credentials stay. `/evyasys:Diagnose` shows what is wrong.
 
@@ -71,13 +71,13 @@ Confirm when prompted. The update command checks your installed version against 
 
 Your `.evyasys/` docs, board artefacts, `project.yaml`, and credentials are **never touched**.
 
-**Steps 2–4 — Run these commands in order, inside Claude Code:**
+**Steps 2–4 — Run these in order (the second in a terminal, the others inside Claude Code):**
 
 ```
 /plugin marketplace update EvyaGovernance
 ```
 ```
-/plugin update evyasys@EvyaGovernance
+claude plugin update evyasys@EvyaGovernance
 ```
 ```
 /reload-plugins

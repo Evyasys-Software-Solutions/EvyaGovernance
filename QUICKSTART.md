@@ -259,37 +259,21 @@ $env:EVYASYS_DRY_RUN = "1"
 
 ## Update or fix the plugin
 
-`/evyasys:Update` handles the full cleanup **and** clones the latest source from GitHub automatically. After it finishes, only 2 commands are needed to complete the reinstall.
-
-**Step 1 — Run the cleanup (inside Claude Code):**
+Run `/evyasys:Update`. It shows what is new, then guides you one step at a time. The steps, in order (the second is typed in a terminal):
 
 ```
-/evyasys:Update
+/plugin marketplace update EvyaGovernance
 ```
-
-Confirm when prompted. This automatically:
-- Clears the plugin cache
-- Removes the plugin entry from all Claude Code settings files
-- Clones the latest plugin source from GitHub (replaces `/plugin marketplace add`)
-
-Your `.evyasys/project.yaml` and credentials are never touched.
-
-**Step 2 — Reinstall (two commands, in order, inside Claude Code):**
-
+```
+claude plugin update evyasys@EvyaGovernance
+```
 ```
 /reload-plugins
 ```
-```
-/plugin install evyasys@EvyaGovernance
-```
 
-When prompted, choose **Install for you (user scope)**.
+Then **fully quit Claude Code and reopen it**. Commands always run from the version Claude Code loaded, so an older version folder left in the cache is never read. Run `/evyasys:Update` once more to confirm the version; it then offers to delete the old folders.
 
-**Step 3 — Fully quit Claude Code and reopen it.**
-
-All 11 commands will appear. Your project config and credentials are unchanged.
-
-> **If the auto-clone failed** (git not installed or no network), the Update command will tell you and show a 3-command fallback that includes `/plugin marketplace add`.
+**Commands missing or broken?** Run `/evyasys:Repair`. Your `.evyasys/` files and credentials are never touched by either command.
 
 ---
 

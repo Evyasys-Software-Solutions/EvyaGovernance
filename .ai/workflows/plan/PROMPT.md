@@ -26,7 +26,6 @@ Run these together in a single message. **Nothing here is repeated later.**
 1. **`.evyasys/CONTEXT.md`** — always-loaded project summary. Treat as primary ground truth.
 2. **Board snapshot — run exactly once:**
    - macOS/Linux: `node "$EVYA_AI/../scripts/lib/board-snapshot.js"`
-   - Windows: `node "$EVYA_AI\..\scripts\lib\board-snapshot.js"`
 
    It prints every epic and story (PM tool + local, merged), their states, and the **next free epic and story
    IDs**. It is cached; never run it with `--refresh` unless the user says the board just changed.

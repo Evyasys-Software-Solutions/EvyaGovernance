@@ -7,9 +7,9 @@ you run it. A command that ends without this step has persisted nothing.
 ## Steps
 
 1. **Write your complete output to a file** — every manifest and block the command's output contract lists, exactly as
-   specified, with no prose between them — at `.evyasys/.cache/hook/<skill>.md` (`<skill>` = `design`, `plan`, `build`, `qa`, `docs`, `update`, `repair` or `diagnose`; add `--delete-result` for the last three).
+   specified, with no prose between them — at `.evyasys/.cache/hook/<skill>.md` (`<skill>` = `design`, `plan`, `build`, `qa`, `docs`, `update`, `repair` or `diagnose`; add `--delete-result` for the last three; the runner removes the file only when the run is over, so re-running with `--answers` finds it).
    Use the Write tool; do not also print the blocks in the chat. **Setup is the exception: its output holds credentials, so it is piped on standard input (`--result -`) and never written to a file.**
-2. **Run the hook** from the repository root. `<plugin>` is the directory that contains `.ai/` (the path printed in Step 0, without `/.ai`):
+2. **Run the hook** from the repository root. `<plugin>` is the directory that contains `.ai/` (the **Plugin folder** shown in the command's Step 0):
 
    ```
    node "<plugin>/hooks/run-skill-hook.js" <skill> --result .evyasys/.cache/hook/<skill>.md -- <the command arguments>

@@ -42,11 +42,11 @@ For Azure DevOps, JIRA, or GitHub Projects, collect credentials then validate be
 > **Finding the credential validator** (run once, then use `$VALIDATOR` in the commands below):
 > ```bash
 > # bash / macOS / Linux
-> VALIDATOR=$(find ~/.claude -name 'credential-validator.js' 2>/dev/null | grep -i 'EvyaGovernance' | head -1); [ -z "$VALIDATOR" ] && echo "VALIDATOR_NOT_FOUND"
+> VALIDATOR="<plugin>/scripts/lib/credential-validator.js"; [ -f "$VALIDATOR" ] || echo "VALIDATOR_NOT_FOUND"
 > ```
 > ```powershell
 > # Windows PowerShell
-> $VALIDATOR = (Get-ChildItem "$env:USERPROFILE\.claude" -Recurse -Filter credential-validator.js -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*EvyaGovernance*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName; if (-not $VALIDATOR) { Write-Output "VALIDATOR_NOT_FOUND" }
+> $VALIDATOR = "<plugin>/scripts/lib/credential-validator.js"; if (-not (Test-Path $VALIDATOR)) { "VALIDATOR_NOT_FOUND" }
 > ```
 >
 > **If the output is `VALIDATOR_NOT_FOUND` or `$VALIDATOR` is empty**, stop and tell the user:
@@ -119,11 +119,11 @@ For Teams, Slack, WhatsApp, or Email, collect credentials then validate before c
 > **Finding the credential validator** (only needed if you did not already locate it in Step 1a — e.g. user chose Local folder only for PM tool):
 > ```bash
 > # bash / macOS / Linux
-> VALIDATOR=$(find ~/.claude -name 'credential-validator.js' 2>/dev/null | grep -i 'EvyaGovernance' | head -1)
+> VALIDATOR="<plugin>/scripts/lib/credential-validator.js"; [ -f "$VALIDATOR" ] || echo "VALIDATOR_NOT_FOUND"
 > ```
 > ```powershell
 > # Windows PowerShell
-> $VALIDATOR = (Get-ChildItem "$env:USERPROFILE\.claude" -Recurse -Filter credential-validator.js -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*EvyaGovernance*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+> $VALIDATOR = "<plugin>/scripts/lib/credential-validator.js"; if (-not (Test-Path $VALIDATOR)) { "VALIDATOR_NOT_FOUND" }
 > ```
 
 **If Teams:**

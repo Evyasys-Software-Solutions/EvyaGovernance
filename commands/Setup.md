@@ -6,22 +6,20 @@ skill: evyasys-setup
 
 You are running **/evyasys:Setup**.
 
-**Help first.** If the arguments are `--help`, `-h` or `help`, run `D=$(find "$HOME/.claude/plugins" -maxdepth 6 -type d -name ".ai" 2>/dev/null | grep -i "EvyaGovernance" | head -1); node "${D:-.ai}/../scripts/lib/command-help.js" Setup`, show its output exactly and stop — load nothing, write nothing, send nothing.
+**Help first.** If the arguments are `--help`, `-h` or `help`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lib/command-help.js" Setup`, show its output exactly and stop — load nothing, write nothing, send nothing.
 
 ## Step 0 — Load the workflow  ⛔ HARD GATE
 
-**First — find the plugin's installed workflow directory** (do this before any file read):
+**Plugin folder:** `${CLAUDE_PLUGIN_ROOT}`
 
-macOS / Linux — run via **Bash**:
-```bash
-EVYA_AI=$(find "$HOME/.claude/plugins" -maxdepth 6 -type d -name ".ai" 2>/dev/null | grep -i "EvyaGovernance" | head -1); [ -z "$EVYA_AI" ] && EVYA_AI=".ai"; echo "$EVYA_AI"
+Claude Code fills in the folder of the version that is loaded. `<plugin>` is this path; `<plugin-ai>` and `$EVYA_AI` are this path + `/.ai`. Write the path out literally, in quotes, in every command (a shell variable does not last between calls). **Never search the disk for the plugin** — older versions stay in the cache.
+
+Only if the line above still shows a dollar sign or is empty, ask Claude Code's install record (Bash or PowerShell) and use the printed path; on `PLUGIN_NOT_FOUND` stop and suggest `/evyasys:Repair`:
 ```
-Windows — run via **PowerShell**:
-```powershell
-$EVYA_AI = (Get-ChildItem "$env:USERPROFILE\.claude\plugins" -Recurse -Directory -Filter ".ai" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*EvyaGovernance*' } | Select-Object -First 1 -ExpandProperty FullName); if (-not $EVYA_AI) { $EVYA_AI = ".ai" }; Write-Output $EVYA_AI
+node -e "const f=require('fs'),p=require('path'),h=process.env.CLAUDE_CONFIG_DIR||p.join(require('os').homedir(),'.claude'),r=process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR||p.join(h,'plugins'),n=s=>p.resolve(s).toLowerCase()+p.sep;let d='';try{const a=Object.entries(JSON.parse(f.readFileSync(p.join(r,'installed_plugins.json'),'utf8')).plugins).filter(e=>e[0].startsWith('evyasys@')).flatMap(e=>e[1]).filter(e=>e.installPath&&f.existsSync(p.join(e.installPath,'.ai')));d=(a.filter(e=>e.projectPath&&n(process.cwd()).startsWith(n(e.projectPath))).sort((x,y)=>y.projectPath.length-x.projectPath.length)[0]||a.find(e=>e.scope==='user')||{}).installPath||''}catch{}console.log(d?d.split(p.sep).join('/'):'PLUGIN_NOT_FOUND')"
 ```
 
-Use the printed path in place of `.ai` for every workflow file read below. If a file is not found at the plugin path (older install), fall back to the same path under `.ai/`. Then read both files:
+Use `<plugin-ai>` in place of `.ai` for every workflow file read below. If a file is not found at the plugin path (older install), fall back to the same path under `.ai/`. Then read both files:
 
 1. `<plugin-ai>/workflows/setup/AGENT.md` — your agent role and rules
 2. `<plugin-ai>/workflows/setup/PROMPT.md` — the full step-by-step wizard

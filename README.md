@@ -3,7 +3,7 @@
 **Plan, design, build, test and release software with AI, from the first idea to sign-off, inside [Claude Code](https://docs.anthropic.com/en/docs/claude-code).**
 It's an open-source plugin that connects Claude Code to **Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email**. Nothing leaves your machine without your approval.
 
-[![Version](https://img.shields.io/badge/version-4.4.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.4.1-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.anthropic.com/en/docs/claude-code)
 [![Commands](https://img.shields.io/badge/slash%20commands-9-orange)](#the-9-commands)
@@ -32,7 +32,23 @@ You need **Node.js 18+**, **Claude Code** and a git repo. In Claude Code, run th
 /plugin install evyasys@EvyaGovernance
 ```
 
-Pick **Install for you (user scope)**, then quit and reopen Claude Code. Type `/evya` and you should see 9 commands. (Clone-based install, requirements and a `project.yaml` example are in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).)
+Pick **Install for you (user scope)**, then quit and reopen Claude Code. Type `/evya` and you should see 11 commands. (Clone-based install, requirements and a `project.yaml` example are in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).)
+
+## Update to the latest version
+
+Run `/evyasys:Update`. It shows what is new, then guides you one step at a time: run the step, reply **done**, and it checks it and shows the next. The steps are:
+
+```
+/plugin marketplace update EvyaGovernance
+claude plugin update evyasys@EvyaGovernance     (in a terminal)
+/reload-plugins
+```
+
+Then quit and reopen Claude Code; a message confirms the new version. Your project files, settings and credentials are not changed.
+
+- **Coming from 4.4.0 or older?** Run the three steps directly this once: the older `/evyasys:Update` may report the wrong current version.
+- **Old versions in the cache** are never read. Once you are on the latest version, `/evyasys:Update` offers to delete them.
+- **Commands missing or broken?** Run `/evyasys:Repair`.
 
 ## Set up your project (once)
 
