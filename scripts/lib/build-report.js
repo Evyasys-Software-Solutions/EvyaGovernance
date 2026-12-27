@@ -115,7 +115,8 @@ function kbLines(kb) {
   const modules = [...new Set(todo.map(d => d.rel.split('/')[2]))];
   return [
     `Module knowledge: ${todo.filter(d => d.status === 'create').length} to create, ${todo.filter(d => d.status === 'update').length} to update${modules.length > 0 ? ` (${modules.join(', ')})` : ''}`,
-    ...todo.map(d => `    · ${d.status === 'create' ? '🆕' : '✏️ '} ${d.rel}${d.shrinks ? '  ⚠️ much shorter than before' : ''}`),
+    ...todo.map(d => `    · ${d.status === 'create' ? '🆕' : '✏️ '} ${d.rel}${d.shrinks ? '  ⚠️ much shorter than before' : ''}${d.unknown ? '  (a copy of the present text is kept)' : ''}`),
+    ...kb.plan.filter(d => d.merge.conflicts.length > 0).map(d => `    · ✋ ${d.rel}: your own text stays in ${d.merge.conflicts.join(', ')}; the new version is put aside`),
     ...kb.rejected.map(r => `    · 🚫 ${r.rel} not written — ${r.reasons.join('; ')}`),
   ];
 }

@@ -296,8 +296,12 @@ function syncSources(repoRoot, moduleName, files) {
   const add = [...new Set(files.map(f => String(f).replace(/\\/g, '/')).filter(f => !NOT_DOCUMENTED.test(f) && f.includes('/') && !covered.some(re => re.test(f))).map(f => `${f.split('/').slice(0, -1).join('/')}/**`))];
   if (add.length === 0) return null;
   const merged = [...current, ...add].join(', ');
-  fs.writeFileSync(file, text.replace(front[1], front[1].replace(SOURCES_LINE, `$1${merged}`)), 'utf8');
-  return `${MODULES_DIR.slice(1).join('/')}/${moduleName}/${moduleName}.md`;
+  const rel    = `${MODULES_DIR.slice(1).join('/')}/${moduleName}/${moduleName}.md`;
+  const change = doc => doc.replace(/^---\r?\n[\s\S]*?\r?\n---/, head => head.replace(SOURCES_LINE, (_, key) => `${key}${merged}`));
+  fs.writeFileSync(file, change(text), 'utf8');
+  // Our own change must not look like the person's at the next update.
+  require('./docs-state').amendRecord(repoRoot, rel, change);
+  return rel;
 }
 
 if (require.main === module) {

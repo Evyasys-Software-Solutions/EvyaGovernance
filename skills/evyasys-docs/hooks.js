@@ -9,7 +9,8 @@
  *
  *  1. Load config; parse and guard the agent output (nothing is written until it is known complete)
  *  2. Validate and lint every document; show what would change
- *  3. Confirmation gate — documents are the project's quality gate, so overwriting them is always confirmed
+ *  3. Confirmation gate — documents are the project's quality gate, so writing them is always confirmed. What a person changed stays; a second
+ *     question comes only for documents from before changes were recorded
  *  4. Write, regenerate indexes / registry / versions, wire the documents into Claude Code (CLAUDE.md, .claude/rules, .claude/skills)
  *  5. Refresh CONTEXT.md, run the health check; status report
  *
@@ -49,8 +50,11 @@ module.exports = async function (ctx) {
     return;
   }
 
+  const unknown = prepared.plan.filter(d => d.unknown);
+  const update  = unknown.length === 0 || await ctx.confirm(report.renderUnknown(unknown));
+
   // 4. Write + generate + check
-  const result = pipeline.persist({ cfg, prepared, today });
+  const result = pipeline.persist({ cfg, prepared: update ? prepared : pipeline.keepExisting(prepared), today });
   ctx.send(report.renderFinal(result));
 
   // 5. Context (the documents link to it) + health check + status

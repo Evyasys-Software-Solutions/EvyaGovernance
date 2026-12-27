@@ -6,21 +6,56 @@
  * API:
  *   hostOf(cfg)                                                                   → { remoteUrl, host }   host null: not GitHub / Azure Repos
  *   push({ cfg, branch })                                                         → { ok, error? }
- *   openPullRequest({ cfg, branch, base, title, body, draft, workItemId })        → { pr: { number, url, existing } } | { error } | { dryRun }
+ *   describeWork({ cfg, work, base, stage?, lists? })                             → the WORK text of a pull request: why, what it must do, the board
+ *                                                                                   item and (lists, on by default) what is saved so far
+ *   openPullRequest({ cfg, branch, base, title, body, draft, workItemId })        → { pr: { number, url, existing, draft? } } | { error } | { dryRun }
  *   describePullRequest({ cfg, number, section, text })                           → { error? }
  *   markReady({ cfg, number })                                                    → { changed, error? }
  *   linkWork({ cfg, boardId, branch, pr?, state? })                               → { linked, state, notes[] }
  */
+const fs = require('fs');
 const { runIntegration } = require('./dryrun');
+const messages = require('./git-messages');
 const gitOps = require('./git-ops');
 const pm     = require('./pm-adapter');
 const { parseRemote } = require('./git-remote');
+const { splitSections, findSection } = require('./md-sections');
+
+const MAX_COMMITS = 100;
+// Azure Repos allows 4000 characters for everything, and the report needs most of them.
+const AZURE_ROOM  = 500;
 
 const prHost = () => require('../integrations/pr_host');
 
 function hostOf(cfg) {
   const remoteUrl = gitOps.remoteUrl(cfg.repoRoot, cfg.git.remote);
   return { remoteUrl, host: remoteUrl ? parseRemote(remoteUrl) : null };
+}
+
+/** Why the work exists and when it is done, in the story's own words. */
+function storyWords(file) {
+  if (!file || !fs.existsSync(file)) return {};
+  const { sections } = splitSections(fs.readFileSync(file, 'utf8'));
+  const body = key => (findSection(sections, key) || { body: '' }).body;
+  return { why: body('Objective') || body('Business Context'), acceptance: body('Acceptance Criteria') };
+}
+
+function savedSoFar(cfg, base) {
+  const from  = gitOps.resolveBase(cfg.repoRoot, base, cfg.git.remote);
+  const lines = args => { const res = gitOps.gitSafe(cfg.repoRoot, args); return res.ok ? res.out.trim().split(/\r?\n/).filter(Boolean) : []; };
+  if (!from) return {};
+  return {
+    commits: lines(['log', `--max-count=${MAX_COMMITS}`, '--format=%h%x09%s', `${from.ref}..HEAD`]).map(l => { const [sha, ...rest] = l.split('\t'); return { sha, subject: rest.join(' ') }; }),
+    files:   lines(['diff', '--name-only', `${from.ref}...HEAD`, '--']),
+  };
+}
+
+function describeWork({ cfg, work, base, stage, lists = true }) {
+  const { host } = hostOf(cfg);
+  return messages.draftBody({
+    work, stage, facts: work.kind === 'story' ? storyWords(work.storyFile) : {}, ...(lists ? savedSoFar(cfg, base) : {}),
+    reference: messages.referenceLine({ cfg, host, boardId: work.boardId }), ...(host && host.provider === 'azure' ? { room: AZURE_ROOM } : {}),
+  });
 }
 
 async function push({ cfg, branch }) {
@@ -86,4 +121,4 @@ async function linkWork({ cfg, boardId, branch, pr, state }) {
   return out;
 }
 
-module.exports = { hostOf, push, openPullRequest, describePullRequest, markReady, workItemFor, linkWork };
+module.exports = { hostOf, push, describeWork, openPullRequest, describePullRequest, markReady, workItemFor, linkWork };

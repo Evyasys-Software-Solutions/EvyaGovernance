@@ -22,6 +22,7 @@ const secRegistry    = require('../../scripts/lib/sec-registry');
 const stories        = require('../../scripts/lib/arch-stories');
 const model          = require('../../scripts/lib/arch-model');
 const docsWire       = require('../../scripts/lib/docs-wire');
+const { renderKept } = require('../../scripts/lib/docs-report');
 const { scanProject } = require('../../scripts/lib/sec-scan');
 
 const DOMAIN = 'security';
@@ -85,6 +86,7 @@ module.exports = async function (ctx) {
   else ctx.send(`🔄 Security rules and controls regenerated from the code: ${synced.written.join(', ') || 'already current'}. From now on Build keeps them current by itself.`);
   if (wire && !synced.error) {
     const wired = attempt(ctx, 'Refreshing the CLAUDE.md / AGENTS.md block', () => docsWire.wire(cfg.repoRoot));
+    if (wired) [...wired.problems, renderKept(wired.kept)].filter(Boolean).forEach(note => ctx.send(`⚠️  ${note}`));
     if (wired) ctx.send(`🔗 Evyasys block ${wired.written.length > 0 ? 'refreshed — every AI tool is now pointed at the security rules' : 'already points at the security rules'}.`);
   }
   if (scan.truncated) ctx.send('ℹ️  The project is larger than the scan limit — part of it was not read; add `ignore:` for the rest in client/overrides.md.');

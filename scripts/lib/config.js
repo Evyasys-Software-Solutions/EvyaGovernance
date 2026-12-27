@@ -474,6 +474,7 @@ module.exports = {
   resolveRepoRoot,
   webhookKey,
   gitConfig,
+  readSimpleYaml,
   writeUserCreds,
   readUserCreds,
   prompt,

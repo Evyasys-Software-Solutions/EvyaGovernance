@@ -20,6 +20,12 @@ Evyasys never merges, never approves, and never sends anything straight into a p
 
 A project with only one main branch has steps 0 to 5. A merge there counts as "merged for testing".
 
+## Your project's rules on one page
+
+Setup writes `.evyasys/GIT_WORKFLOW.md`: which branches are protected, how branches and commits are named, what happens on the board. It is made from your settings and follows them when they change (`/evyasys:Setup git`, or the next `/evyasys:Docs`). Write your team's own agreements under "Team notes"; they stay. Setup also asks whether `CLAUDE.md` and `AGENTS.md` may point to the page, so every AI tool follows the same rules.
+
+If Setup protects the branches on GitHub for you, rules that are already set there, such as required checks, stay.
+
 ## The automatic part (optional)
 
 Without it, somebody updates the board and tells the team after a merge. With it, the server does:

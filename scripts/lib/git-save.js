@@ -20,7 +20,6 @@
  *        plan.status: off | current | stop | choose | ready     (stop and choose carry `message`; nothing has changed)
  *   save(cfg, plan)                → { ok, error?, sha, pushed, pr?, state?, kept?, notes[] }   (async)
  */
-const fs       = require('fs');
 const gitOps   = require('./git-ops');
 const gitTask  = require('./git-task');
 const naming   = require('./git-naming');
@@ -30,7 +29,6 @@ const pm       = require('./pm-adapter');
 const taskText = require('./git-task-report');
 const text     = require('./git-save-report');
 const { findStoryDir } = require('./board-paths');
-const { splitSections, findSection } = require('./md-sections');
 const { SECRET_RE, credentialsIn } = require('./git-secrets');
 const { WORKFLOWS } = require('./automation-install');
 
@@ -51,7 +49,6 @@ const STORY_ID_RE    = /^[A-Za-z0-9][\w-]*$/;
 const TASK_KEY_RE    = /-T\d+$/;
 const QA_BRANCH_RE   = /-qa(?:-\d+)?$/i;
 const BRANCH_ID_RE   = /[A-Za-z][A-Za-z0-9]*-\d+/g;
-const MAX_COMMITS    = 100;
 const MAX_NAME       = 40;
 const PENDING        = { first: 'first', later: 'later' };
 
@@ -203,33 +200,16 @@ function inspectSave(cfg, map, request) {
 
 // ── Saving ────────────────────────────────────────────────────────────────────
 
-/** What the pull request can say about the work, read from the story and from Git. */
-function gather(cfg, top, { about, base }) {
-  const from  = gitOps.resolveBase(top, base, cfg.git.remote);
-  const facts = {};
-  if (about.storyFile && about.kind === 'story') {
-    const { sections } = splitSections(fs.readFileSync(about.storyFile, 'utf8'));
-    const body = key => (findSection(sections, key) || { body: '' }).body;
-    Object.assign(facts, { why: body('Objective') || body('Business Context'), acceptance: body('Acceptance Criteria') });
-  }
-  return {
-    facts,
-    commits: from ? lines(read(top, ['log', `--max-count=${MAX_COMMITS}`, '--format=%h%x09%s', `${from.ref}..HEAD`])).map(l => { const [sha, ...rest] = l.split('\t'); return { sha, subject: rest.join(' ') }; }) : [],
-    files:   from ? lines(read(top, ['diff', '--name-only', `${from.ref}...HEAD`, '--'])) : [],
-  };
-}
-
 /** Open the draft, or bring the description of the open one up to date. Returns { pr?, error? }. */
-async function requestReview(cfg, top, plan, notes) {
+async function requestReview(cfg, plan, notes) {
   const { branch, base, about } = plan;
-  const reference = messages.referenceLine({ cfg, host: publish.hostOf(cfg).host, boardId: about.boardId });
-  const body      = messages.draftBody({ work: about, ...gather(cfg, top, plan), reference });
-  const opened    = await publish.openPullRequest({
-    cfg, branch, base, title: messages.pullRequestTitle(about), body: messages.block('WORK', body), draft: true, workItemId: publish.workItemFor(cfg, about.boardId),
+  const describe = stage => publish.describeWork({ cfg, work: about, base, stage });
+  const opened   = await publish.openPullRequest({
+    cfg, branch, base, title: messages.pullRequestTitle(about), body: messages.block('WORK', describe('draft')), draft: true, workItemId: publish.workItemFor(cfg, about.boardId),
   });
   if (opened.error) notes.push(text.requestFailed(opened.error));
   if (opened.pr && opened.pr.existing) {
-    const updated = await publish.describePullRequest({ cfg, number: opened.pr.number, section: 'WORK', text: body });
+    const updated = await publish.describePullRequest({ cfg, number: opened.pr.number, section: 'WORK', text: describe(opened.pr.draft === false ? 'after' : 'draft') });
     if (updated.error) notes.push(text.updateFailed(updated.error));
   }
   return opened;
@@ -247,7 +227,7 @@ async function share(cfg, top, plan, result) {
     }
     result.pushed = true;
   }
-  const opened = plan.pr ? await requestReview(cfg, top, plan, result.notes) : {};
+  const opened = plan.pr ? await requestReview(cfg, plan, result.notes) : {};
   result.pr = opened.pr || null;
   if (plan.byHand && plan.first) result.notes.push(text.BY_HAND);
 

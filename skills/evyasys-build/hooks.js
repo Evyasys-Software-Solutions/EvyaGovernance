@@ -34,6 +34,7 @@ const notify          = require('../../scripts/lib/notify-adapter');
 const contextDoc      = require('../../scripts/lib/context-doc');
 const report          = require('../../scripts/lib/build-report');
 const { userFlags }   = require('../../scripts/lib/build-entry');
+const { renderKept }  = require('../../scripts/lib/docs-report');
 const buildPr         = require('../../scripts/lib/build-pr');
 const gitInstall      = require('../../scripts/lib/git-install');
 const gitOps          = require('../../scripts/lib/git-ops');
@@ -133,6 +134,7 @@ module.exports = async function (ctx) {
   if (secDocs.written.length > 0) ctx.send(`🔐 Security documents updated automatically: ${secDocs.written.join(', ')}${secDocs.adopted.length > 0 ? ` (${secDocs.adopted.length} edit(s) of yours kept in client/overrides.md)` : ''}`);
   if (archDocs.written.length > 0) ctx.send(`🏗️  Architecture documents updated automatically: ${archDocs.written.join(', ')}${archDocs.adopted.length > 0 ? ` (${archDocs.adopted.length} edit(s) of yours kept in client/overrides.md)` : ''}`);
   if (kbPaths.length > 0) ctx.send(`📚 Module knowledge updated: ${knowledge.result.written.join(', ') || 'nothing changed'}`);
+  if (knowledge && knowledge.result && knowledge.result.kept.length > 0) ctx.send(renderKept(knowledge.result.kept));
   results.forEach(r => ctx.send(report.renderStatus(r, labels)));
   ctx.send(report.renderFinal({ results, blockedCount: blocked.length, commitEnabled, pmLabel: labels.pmLabel, usesGit }));
 };

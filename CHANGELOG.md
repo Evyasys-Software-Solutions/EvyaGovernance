@@ -33,6 +33,11 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 - **Fixed:** a staged deletion or rename stopped every save and lost the old name in Build's commit; a refused save could make files public that you had hidden with `skip-worktree`.
 - **"Save my work" right after Setup** needs no story: the settings go on `chore/evyasys-setup`. A story started from a saved plan or design now goes into the integration branch, not into the plan's branch.
 - **Clearer answers:** asked directly, start and save always answer, also without Git; skipped Setup questions are offered again instead of being saved as "none"; without a sign-in for pull requests Build still commits and pushes.
+- **Your changes to documents are kept.** `/evyasys:Docs` and Build no longer replace a whole document: what you changed stays, new findings are added, and where both changed the same part yours stays and ours is put aside for you to compare (`.evyasys/.docs-state/history/`). Documents from before this version are asked about once. Commit `.evyasys/.docs-state/` with the documents.
+- **Fixed: text could be lost when documentation was refreshed** — when the end marker of our part in `CLAUDE.md` / `AGENTS.md` was missing, when you wrote inside that part, when a file of your own had one of our names, and when you kept your own file in `.evyasys/docs/versions/`.
+- **How your team uses Git, on one page:** `.evyasys/GIT_WORKFLOW.md`, made from your settings by Setup and `/evyasys:Docs`, with room for your own notes. After a yes, `CLAUDE.md` and `AGENTS.md` point every AI tool to it.
+- **Fixed:** protecting branches on GitHub from Setup removed rules that were already there, such as required checks. They are now kept, and nothing is changed when they cannot be read.
+- **Pull requests say what they are:** one that Build proved no longer reads "Work in progress"; one that Build opens has the reason and the acceptance criteria too; work saved on it later is marked as not checked yet.
 - **Security:** Teams and Slack webhooks are stored encrypted per project instead of in the committed `project.yaml`; Setup and Diagnose point out older ones.
 
 ---

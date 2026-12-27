@@ -47,5 +47,5 @@ One command for every document a project needs so code stays consistent and stab
 ## Hook
 
 `hooks.js` sequences `scripts/lib/docs-pipeline.js` (collect → prepare → persist), `docs-report.js` and `docs-check.js`. It validates every path (`docs-model.js`), lints every document,
-confirms before writing (documents are the quality gate, so overwriting is always confirmed), writes, regenerates the generated files, wires Claude Code (`docs-wire.js`), refreshes `CONTEXT.md` and runs the check.
+confirms before writing (documents are the quality gate, so writing is always confirmed), keeps what a person changed and adds what is new, writes, regenerates the generated files, wires Claude Code (`docs-wire.js`), refreshes `CONTEXT.md` and runs the check.
 It touches no PM tool and sends no notification.

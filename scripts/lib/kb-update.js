@@ -13,7 +13,7 @@
  * API:
  *   collect(output, stories)                         → { docs, newModules, unchanged, problems, unterminated }
  *   prepare({ cfg, collected })                      → { ok, plan, rejected, warnings, modules }   (nothing written)
- *   persist({ cfg, prepared, today })                → { written, unchanged, generated }
+ *   persist({ cfg, prepared, today })                → { written, unchanged, generated, kept, records }
  *   storyInput(repoRoot, story, collected)           → the `knowledge` input of build-gate.evaluateStory
  *   scopeToDelivered(repoRoot, collected, deliver, blocked) → the collected output without modules only a blocked story touched
  *   paths(repoRoot, result)                          → repo-relative paths written that exist, for the commit
@@ -23,6 +23,7 @@ const path = require('path');
 const { parseDelimitedBlocks } = require('./parse-blocks');
 const docsPipeline = require('./docs-pipeline');
 const standard     = require('./kb-standard');
+const docsState    = require('./docs-state');
 const { changedFiles } = require('./build-entry');
 
 const SCOPE      = 'knowledge/modules/';
@@ -125,14 +126,14 @@ function syncSources(repoRoot, deliver) {
     const files = changedFiles(story).map(f => f.path);
     for (const m of standard.affected(repoRoot, files).modules.filter(x => x.exists)) {
       const rel = standard.syncSources(repoRoot, m.name, m.files);
-      if (rel) changed.push(`${EVYASYS}/${rel}`);
+      if (rel) changed.push(`${EVYASYS}/${rel}`, `${docsState.STATE_DIR}/${rel}.json`);
     }
   }
-  return [...new Set(changed)];
+  return [...new Set(changed)].filter(rel => fs.existsSync(path.join(repoRoot, rel)));
 }
 
 function paths(repoRoot, result) {
-  return [...result.written, ...result.generated].map(rel => `${EVYASYS}/${rel}`).filter(rel => fs.existsSync(path.join(repoRoot, rel)));
+  return [...[...result.written, ...result.generated].map(rel => `${EVYASYS}/${rel}`), ...(result.records || [])].filter(rel => fs.existsSync(path.join(repoRoot, rel)));
 }
 
 module.exports = { collect, prepare, persist, scopeToDelivered, syncSources, storyInput, paths, moduleOf };

@@ -29,6 +29,7 @@
  *   applyManaged({ existing, block })                → { text }
  *   persistDoc({ repoRoot, name, body, today })      → { status, adopted[], preserved[] }
  *   listDecisions(repoRoot) / appendDecision(repoRoot, { topic, rule, replaces, today }) → the client's `## Decided` lines (arch-decide.js is the CLI)
+ *   LF, sha, editsInside, keepPrevious    → shared with docs-state.js, which makes the same promise for the documents of /evyasys:Docs
  *   ruleId(category)                      → 'R-<id>', how a rule is cited and switched off
  */
 const fs     = require('fs');
@@ -419,4 +420,4 @@ function persistDoc({ repoRoot, name, body: raw, today, domain }) {
   return { status: existing === null ? 'create' : same ? 'unchanged' : 'update', adopted, preserved };
 }
 
-module.exports = { managedText, topicKey, SECURITY_AGENT_DOCS, SECURITY_GENERATED, ruleId, listDecisions, appendDecision, DECIDED_HEAD, STANDARD, GENERICS, RECIPES, DOCS, AGENT_DOCS, GENERATED_DOCS, autoDocs, discoverExisting, OVERRIDES_FILE, STATE_FILE, BEGIN, END, archDir, evyasysDir, clientDir, resolveDoc, parseOverrides, loadOverrides, effective, validateDocName, applyManaged, persistDoc, seedOverrides, withoutMarkers, OVERRIDES_SEED, LF };
+module.exports = { sha, editsInside, keepPrevious, managedText, topicKey, SECURITY_AGENT_DOCS, SECURITY_GENERATED, ruleId, listDecisions, appendDecision, DECIDED_HEAD, STANDARD, GENERICS, RECIPES, DOCS, AGENT_DOCS, GENERATED_DOCS, autoDocs, discoverExisting, OVERRIDES_FILE, STATE_FILE, BEGIN, END, archDir, evyasysDir, clientDir, resolveDoc, parseOverrides, loadOverrides, effective, validateDocName, applyManaged, persistDoc, seedOverrides, withoutMarkers, OVERRIDES_SEED, LF };

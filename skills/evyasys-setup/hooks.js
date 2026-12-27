@@ -181,9 +181,12 @@ module.exports = async function (ctx) {
   userSettings.writeDeclined(cfg.repoRoot, Object.keys(cfg.declined).filter(f => !only || f === only), false);
 
   // ── Git — the protected-branch guard and pull-request settings ───────────────
+  const pointer = gitSettings && git.enabled ? await setupGit.askPointer({ ctx, cfg }) : false;
   if (gitSettings && git.enabled)  await setupGit.applyGit({ ctx, cfg, config, git, before: cfg.git });
   if (gitSettings && git.enabled)  await setupGit.applyAutomation({ ctx, cfg: { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } } });
   if (gitSettings && !git.enabled) ctx.send(setupGit.switchedOff(cfg.repoRoot));
+  // Last, because the automation above may have changed a setting the page describes.
+  if (gitSettings) setupGit.writeGuide({ ctx, cfg, pointer });
 
   // ── Summary ───────────────────────────────────────────────────────────────────
   const PM_LABELS = {

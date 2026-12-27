@@ -188,6 +188,12 @@ test('later saves only refresh our block, keep the draft and never move the boar
     assert.equal(net.prs[0].draft, true);
     assert.equal(net.workItem.state, 'Ready for QA');
     assert.equal(inspect(cfg, {}).status, 'current');
+
+    net.prs[0].draft = false;
+    write(root, 'c.txt', '3');
+    await saveNow(cfg, { message: 'third' });
+    assert.match(net.prs[0].body, /not checked yet\. Please do not merge/, 'work saved on a finished request says so');
+    assert.doesNotMatch(net.prs[0].body, /Work in progress/);
   });
 });
 

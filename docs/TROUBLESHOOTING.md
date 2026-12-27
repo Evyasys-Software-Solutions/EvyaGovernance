@@ -51,6 +51,10 @@ If you overrode a workflow in `.evyasys/workflows/<old-name>/`, move it to `plan
 | Plan: "an ID was taken on the board" | A teammate used it meanwhile — re-run `/evyasys:Plan` (fresh IDs from the live board) |
 | Qa: a write was refused | The environment is production or not registered as writable — by design; register a dev/test environment |
 | Docs: health check fails | `/evyasys:Docs --update` for the files it names |
+| Docs: "your text stays in …. My version, to compare: …" | You and the new version changed the same part. Yours is kept. Open the named file, take over what you like, and delete it afterwards if you wish |
+| "… was left alone" because its marker lines are incomplete | A line `<!-- EVYASYS:… -->` was removed or doubled. Delete the ones that are left together with the old Evyasys text between them, keep your own text, and run the command again |
+| "… is a file of your own, so ours was not written" | Your file has a name we use. Rename yours and run `/evyasys:Docs --update` |
+| Setup: "the rules it has now could not be read, so nothing was changed" | You need admin rights on the repository and a signed-in GitHub CLI (`gh auth login`). Or set the rules by hand with the steps shown |
 | `python: command not found` | Optional — everything works without it |
 
 ## FAQ

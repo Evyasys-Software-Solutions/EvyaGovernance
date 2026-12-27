@@ -151,20 +151,30 @@ async function moveStoryAndTasks({ cfg, map, story, labels, r, setState }) {
   if (moved > 0) r.tasksMoved = moved;
 }
 
-/** The report goes into its own marked block, so neither a person's text nor what earlier saves wrote is touched. */
+/** Two marked blocks: what the work is about (the words a save uses, now saying "ready") and the report. A person's own text is not touched. */
 async function openWithReport({ cfg, story, branch, base, report, keepDraft, r }) {
-  const reference = messages.referenceLine({ cfg, host: publish.hostOf(cfg).host, boardId: r.pmId });
+  const facts    = gitTask.storyFacts(cfg, story.storyId);
+  const work     = { kind: 'story', ids: [story.storyId], boardId: r.pmId, title: story.title || facts.title || '', storyFile: facts.file };
+  const staysDraft = cfg.git.draft || keepDraft;
+  // The report lists the files, so only the words are repeated here.
+  const about    = stage => publish.describeWork({ cfg, work, base, stage, lists: false });
   const opened    = await publish.openPullRequest({
     cfg, branch, base, title: `${story.storyId}: ${story.title || 'delivery'}`, draft: cfg.git.draft, workItemId: publish.workItemFor(cfg, r.pmId),
-    body: [...(reference ? [messages.block('WORK', `Board: ${reference}`)] : []), messages.block('REPORT', report)].join('\n\n'),
+    body: [messages.block('WORK', about(staysDraft ? 'draft' : 'ready')), messages.block('REPORT', report)].join('\n\n'),
   });
   if (opened.error || opened.dryRun || !opened.pr.existing) return opened;
   const { number } = opened.pr;
-  const described  = await publish.describePullRequest({ cfg, number, section: 'REPORT', text: report });
-  if (described.error) { r.errors.prUpdate = described.error; return opened; }
-  if (cfg.git.draft || keepDraft) return opened;
+  // The words first: they become shorter, which leaves the report its room where the length is limited.
+  for (const [section, text] of [['WORK', about(staysDraft ? 'draft' : 'ready')], ['REPORT', report]]) {
+    const described = await publish.describePullRequest({ cfg, number, section, text });
+    if (described.error) { r.errors.prUpdate = described.error; return opened; }
+  }
+  if (staysDraft) return opened;
   const ready = await publish.markReady({ cfg, number });
-  if (ready.error) r.errors.prReady = ready.error;
+  if (ready.error) {
+    r.errors.prReady = ready.error;
+    await publish.describePullRequest({ cfg, number, section: 'WORK', text: about('draft') });
+  }
   return opened;
 }
 

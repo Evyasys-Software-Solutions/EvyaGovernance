@@ -13,7 +13,7 @@
  *   · every call has a timeout; in dry-run nothing leaves the machine.
  *
  * API:
- *   findPullRequest({ cfg, remoteUrl, branch })                                  → { number, url, title } | null
+ *   findPullRequest({ cfg, remoteUrl, branch })                                  → { number, url, title, draft? } | null
  *   createPullRequest({ cfg, remoteUrl, branch, base, title, body, draft, workItemId }) → { number, url, existing }
  *                                                                                  (workItemId: the board item Azure Repos links to it)
  *   updatePullRequest({ cfg, remoteUrl, number, section, text })                 → { updated }   section = the marked block to write
@@ -96,16 +96,18 @@ const githubPulls = (host) => `${GITHUB_API}/repos/${host.owner}/${host.repo}`;
 const azureBase   = (host) => `${AZURE_API}/${encodeURIComponent(host.org)}/${encodeURIComponent(host.project)}/_apis/git/repositories/${encodeURIComponent(host.repo)}`;
 const azureWebUrl = (host, id) => `${AZURE_API}/${encodeURIComponent(host.org)}/${encodeURIComponent(host.project)}/_git/${encodeURIComponent(host.repo)}/pullrequest/${id}`;
 
+const draftOf = value => (typeof value === 'boolean' ? { draft: value } : {});
+
 async function findPullRequest({ cfg, remoteUrl, branch }) {
   const host = resolveHost(cfg, remoteUrl);
   if (host.provider === 'github') {
     const list = await call(host, 'GET', `${githubPulls(host)}/pulls?state=open&head=${encodeURIComponent(`${host.owner}:${branch}`)}`);
     const hit  = Array.isArray(list) && list[0];
-    return hit ? { number: hit.number, url: hit.html_url, title: hit.title } : null;
+    return hit ? { number: hit.number, url: hit.html_url, title: hit.title, ...draftOf(hit.draft) } : null;
   }
   const list = await call(host, 'GET', `${azureBase(host)}/pullrequests?searchCriteria.sourceRefName=${encodeURIComponent(`refs/heads/${branch}`)}&searchCriteria.status=active&api-version=${AZURE_VERSION}`);
   const hit  = list && list.value && list.value[0];
-  return hit ? { number: hit.pullRequestId, url: azureWebUrl(host, hit.pullRequestId), title: hit.title } : null;
+  return hit ? { number: hit.pullRequestId, url: azureWebUrl(host, hit.pullRequestId), title: hit.title, ...draftOf(hit.isDraft) } : null;
 }
 
 const azurePull = (host, number) => `${azureBase(host)}/pullrequests/${number}?api-version=${AZURE_VERSION}`;

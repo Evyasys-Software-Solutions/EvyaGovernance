@@ -13,7 +13,8 @@
  *   commitMessage(style, work)                      → subject, details, trailers
  *   withTrailer(message, name, ids)                 → the message with exactly our trailer (older or invented ones removed)
  *   pullRequestTitle(work)
- *   draftBody({ work, facts, commits, files, reference })  → the WORK text
+ *   draftBody({ work, facts, commits, files, reference, stage?, room? })  → the WORK text. stage: 'draft' (default), 'ready' (Build proved it), 'after'
+ *                                                     (work was saved on a request that is no draft any more); room: longest text per section
  *   referenceLine({ cfg, host, boardId })           → the words that make the host link the board item, '' when there are none
  *   block(name, text) / mergeBlock(description, name, text, limit?) → the new description, or null when nothing may or need change
  *   fit(description, limit)                         → shortened inside the last block, its end marker kept
@@ -79,7 +80,7 @@ const quiet = text => String(text || '').replace(MARKER_RE, '').replace(/([@#])(
 
 /** A cut in the middle of a code block would swallow everything after it. */
 const closed  = text => ((text.match(/^```/gm) || []).length % 2 === 1 ? `${text}\n\`\`\`` : text);
-const section = (heading, text) => (text ? ['', `### ${heading}`, closed(cut(quiet(text).trim(), MAX_SECTION))] : []);
+const section = (heading, text, room) => (text ? ['', `### ${heading}`, closed(cut(quiet(text).trim(), room))] : []);
 
 function listed(items, render) {
   const more = items.length - MAX_LISTED;
@@ -94,14 +95,20 @@ const INTRO = {
   setup:  'The Evyasys settings of this project, for the whole team. No story changes state when this is merged.',
 };
 
-function draftBody({ work, facts = {}, commits = [], files = [], reference = '' }) {
+/** What a story's request says about itself; every other kind has one sentence. */
+const STAGES = {
+  ready: 'Ready for review: every check of /evyasys:Build has passed. The proof is in the report below. A person approves and merges.',
+  after: 'Work was saved here that /evyasys:Build has not checked yet. Please do not merge it before it has.',
+};
+
+function draftBody({ work, facts = {}, commits = [], files = [], reference = '', stage = 'draft', room = MAX_SECTION }) {
   return [
     `## ${quiet(pullRequestTitle(work))}`,
     '',
-    INTRO[work.kind],
+    (work.kind === 'story' && STAGES[stage]) || INTRO[work.kind],
     ...(reference ? ['', `Board: ${reference}`] : []),
-    ...section('Why', facts.why),
-    ...section('What it must do', facts.acceptance),
+    ...section('Why', facts.why, room),
+    ...section('What it must do', facts.acceptance, room),
     ...(commits.length > 0 ? ['', '### Saved so far', ...listed(commits, c => `- \`${c.sha}\` ${quiet(c.subject)}`)] : []),
     ...(files.length > 0 ? ['', `### Files (${files.length})`, ...listed(files, f => `- \`${f.replace(/`/g, '')}\``)] : []),
   ].join('\n');

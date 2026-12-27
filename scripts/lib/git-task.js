@@ -45,7 +45,7 @@ const BUSY_FILES   = ['MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK
 const UNMERGED_RE  = /^(?:DD|AU|UD|UA|DU|AA|UU)$/;
 const RECORDS_DIR  = '.evyasys/';
 // Everything /evyasys:Setup writes, below the project folder.
-const SETUP_FILES  = ['.evyasys/project.yaml', '.evyasys/git-policy.json', '.evyasys/automation/', '.claude/', '.githooks/', '.gitattributes', WORKFLOWS.github];
+const SETUP_FILES  = ['.evyasys/project.yaml', '.evyasys/git-policy.json', '.evyasys/GIT_WORKFLOW.md', '.evyasys/.docs-state/', 'CLAUDE.md', 'AGENTS.md', '.evyasys/automation/', '.claude/', '.githooks/', '.gitattributes', WORKFLOWS.github];
 const GUIDE_RE     = /(?:^|\/)(?:CLAUDE|AGENTS)\.md$/;
 
 const stop   = message => ({ status: 'stop', message });

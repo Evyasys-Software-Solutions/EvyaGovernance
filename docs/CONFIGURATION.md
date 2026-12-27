@@ -194,6 +194,7 @@ project repo. Project files always win over plugin defaults.
 | To customise | File in your project |
 |---|---|
 | **Documentation layer** | Run `/evyasys:Docs` — writes the documents and wires them into Claude Code |
+| Notes about how your team uses Git | "Team notes" in `.evyasys/GIT_WORKFLOW.md`; the rest of that page follows the `git:` settings |
 | Story naming rules | `.evyasys/rules/naming.md` |
 | Definition of Ready | `.evyasys/rules/definition-of-ready.md` |
 | Any workflow prompt | `.evyasys/workflows/<name>/PROMPT.md` |

@@ -10,14 +10,20 @@
  * check. A document is only written when its path is allowed and it passes docs-model.lintDoc; a rewrite that shrinks an
  * existing document sharply is flagged so the user sees it before confirming (docs must only ever gain detail).
  *
+ * What a person changed in a document is kept (docs-merge.js): the new version is compared with theirs section by section against the version we
+ * offered last (docs-state.js). A document from before that record existed is `unknown`: the hook asks once whether to update it (a copy is
+ * kept) or to keep it and only add what is new. The merge is worked out in `prepare`; `persist` writes it with its record.
+ *
  * Last, the wiring layer (docs-wire.js) is generated so Claude Code loads what was written: a managed block in CLAUDE.md,
  * path-scoped `.claude/rules/` stubs and `.claude/skills/`. The health check fails if any document is left unwired.
  *
  * API:
  *   collect(output)                         → { manifest, docs, problems, unterminated }
- *   prepare({ cfg, collected })             → { ok, plan, rejected, warnings, modules }
- *   persist({ cfg, prepared, today })       → { written, unchanged, generated, versions, wired }  (run docs-check afterwards)
- *   persistModules({ cfg, prepared, today }) → { written, unchanged, generated }  module knowledge only (used by /evyasys:Build)
+ *   prepare({ cfg, collected })             → { ok, plan, rejected, warnings, modules }     plan[]: { rel, status, body, offered, merge, unknown, … }
+ *   keepExisting(prepared)                  → the same with the `unknown` documents kept as they are, plus what is new
+ *   persist({ cfg, prepared, today })       → { written, unchanged, generated, versions, wired, kept }  (run docs-check afterwards)
+ *   persistModules({ cfg, prepared, today }) → { written, unchanged, generated, kept, records }  module knowledge only (used by /evyasys:Build);
+ *                                              records = the files that must be committed with the documents, from the project folder
  */
 const fs   = require('fs');
 const path = require('path');
@@ -27,6 +33,9 @@ const versions = require('./docs-versions');
 const knowledge = require('./knowledge-base');
 const wiring   = require('./docs-wire');
 const standard = require('./kb-standard');
+const docsState = require('./docs-state');
+const { mergeDoc, linesMissing } = require('./docs-merge');
+const { LF } = require('./arch-model');
 
 const MODES        = ['learn', 'update', 'module', 'retrain'];
 const EVYASYS      = '.evyasys';
@@ -34,6 +43,7 @@ const SHRINK_BELOW = 0.6;
 const SHRINK_FLOOR = 2_000;
 const NAME_RE      = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,60}$/;
 const REGISTRY     = ['memory', 'modules-registry.md'];
+const MODULES_INDEX = `${EVYASYS}/knowledge/modules/README.md`;
 
 function collect(output) {
   const source = String(output || '').replace(/\r\n/g, '\n');
@@ -60,6 +70,28 @@ function validModules(manifest, rejected) {
   }).map(m => ({ name: m.name, code: String(m.code || '—'), entityPrefix: String(m.entityPrefix || '—'), route: String(m.route || '—'), status: String(m.status || 'LIVE'), summary: String(m.summary || '') }));
 }
 
+/** One line of the plan: what will be on disk, what we offered, and what of the person's stays. */
+function planEntry(rel, offered, prior, base) {
+  const merge   = prior === null ? { text: offered, kept: [], conflicts: [], added: [] } : mergeDoc({ mine: prior, base, next: offered, rows: rel.endsWith('.tsv') });
+  const body    = merge.text;
+  const status  = prior === null ? 'create' : (prior === body ? 'unchanged' : 'update');
+  const shrinks = prior !== null && prior.length >= SHRINK_FLOOR && body.length < prior.length * SHRINK_BELOW;
+  return { rel, status, body, offered, prior, merge, shrinks, unknown: false, chars: body.length, was: prior === null ? 0 : prior.length };
+}
+
+function planDoc(cfg, rel, offered) {
+  const file   = absOf(cfg, rel);
+  const prior  = fs.existsSync(file) ? LF(fs.readFileSync(file, 'utf8')) : null;
+  const record = docsState.readRecord(cfg.repoRoot, rel);
+  if (prior === null || record !== null) return planEntry(rel, offered, prior, record);
+  // No record: when nothing would disappear there is nothing to ask.
+  return { ...planEntry(rel, offered, prior, prior), unknown: linesMissing(prior, offered).length > 0 };
+}
+
+function keepExisting(prepared) {
+  return { ...prepared, plan: prepared.plan.map(d => (d.unknown ? planEntry(d.rel, d.offered, d.prior, null) : d)) };
+}
+
 function prepare({ cfg, collected }) {
   const rejected = [];
   const warnings = [];
@@ -72,12 +104,7 @@ function prepare({ cfg, collected }) {
     lintWarnings.forEach(w => warnings.push({ rel, message: w }));
     if (errors.length > 0) { rejected.push({ rel, reasons: errors }); continue; }
 
-    const file = absOf(cfg, rel);
-    const prior = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-    const body = `${text}\n`;
-    const status = prior === null ? 'create' : (prior === body ? 'unchanged' : 'update');
-    const shrinks = prior !== null && prior.length >= SHRINK_FLOOR && body.length < prior.length * SHRINK_BELOW;
-    plan.push({ rel, status, body, shrinks, chars: body.length, was: prior === null ? 0 : prior.length });
+    plan.push(planDoc(cfg, rel, `${LF(text)}\n`));
   }
   return { ok: plan.length > 0, plan, rejected, warnings, modules: validModules(collected.manifest, rejected) };
 }
@@ -145,7 +172,7 @@ function readRegistryRows(file) {
   return rows;
 }
 
-function writeRegistry(cfg, modules, date) {
+function writeRegistry(cfg, modules, date, state) {
   const file = path.join(cfg.repoRoot, EVYASYS, ...REGISTRY);
   const rows = readRegistryRows(file);
   modules.forEach(m => rows.set(m.name.toLowerCase(), m));
@@ -158,12 +185,11 @@ function writeRegistry(cfg, modules, date) {
     ...list.map(m => `| ${m.name} | ${m.code} | ${m.entityPrefix} | ${m.route} | ${m.status} |`), '',
     '## Reserved Codes', '', codes.length > 0 ? codes.join(', ') : '_None yet._', '',
     'A new module picks a unique code and is added here by the next /evyasys:Docs run.', ''].join('\n');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text, 'utf8');
+  state.generated([EVYASYS, ...REGISTRY].join('/'), text);
   return list.length;
 }
 
-function modulesReadme(cfg, date) {
+function modulesReadme(cfg, date, state) {
   const dir = path.join(cfg.repoRoot, EVYASYS, 'knowledge', 'modules');
   if (!fs.existsSync(dir)) return;
   const folders = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort();
@@ -174,9 +200,9 @@ function modulesReadme(cfg, date) {
     const links = docTypes.filter(([, d]) => fs.existsSync(path.join(dir, name, d.file))).map(([type, d]) => `[${type}](./${name}/${d.file})`);
     return `| [${name}](./${name}/${name}.md) | ${summary} | ${links.join(' · ') || '—'} |`;
   });
-  fs.writeFileSync(path.join(dir, 'README.md'), ['# Module knowledge', '', `> Generated by /evyasys:Docs and /evyasys:Build on ${date}. One folder per business module, the same documents in each; \`${standard.SHARED_MODULE}/\` holds what belongs to no single module. The registry is in \`../../memory/modules-registry.md\`.`, '',
+  state.generated(MODULES_INDEX, ['# Module knowledge', '', `> Generated by /evyasys:Docs and /evyasys:Build on ${date}. One folder per business module, the same documents in each; \`${standard.SHARED_MODULE}/\` holds what belongs to no single module. The registry is in \`../../memory/modules-registry.md\`.`, '',
     'Open the overview first, then only the document that answers your question: fields · validations · calculations · business-rules · linked-modules · history · how-to-use · reuse.', '',
-    '| Module | What it is | Documents |', '|---|---|---|', ...rows, ''].join('\n'), 'utf8');
+    '| Module | What it is | Documents |', '|---|---|---|', ...rows, ''].join('\n'));
 }
 
 function countLayer(docsDir, sub) {
@@ -186,48 +212,64 @@ function countLayer(docsDir, sub) {
   return walkCount(dir);
 }
 
-function writePlan(cfg, plan) {
-  const written = [];
+/** The copies come first: when a later step fails, nothing a person wrote is gone. */
+function writePlan(cfg, plan, today) {
+  const written   = [];
   const unchanged = [];
+  const kept      = [];
+  const records   = [];
+  const copyOf    = (doc, text) => { const copy = docsState.keepCopy(cfg.repoRoot, `${EVYASYS}/${doc.rel}`, text, today); records.push(copy); return copy; };
   for (const doc of plan) {
-    if (doc.status === 'unchanged') { unchanged.push(doc.rel); continue; }
-    const file = absOf(cfg, doc.rel);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, doc.body, 'utf8');
-    written.push(doc.rel);
+    const { conflicts } = doc.merge;
+    if (doc.unknown)               kept.push({ rel: doc.rel, copy: copyOf(doc, doc.prior) });
+    else if (conflicts.length > 0) kept.push({ rel: doc.rel, sections: conflicts, copy: copyOf(doc, doc.offered) });
+    if (doc.status === 'unchanged') unchanged.push(doc.rel);
+    else { docsState.writeText(absOf(cfg, doc.rel), doc.body); written.push(doc.rel); }
+    const record = docsState.writeRecord(cfg.repoRoot, doc.rel, doc.offered);
+    if (record) records.push(record);
   }
-  return { written, unchanged };
+  return { written, unchanged, kept, records };
 }
 
 function persistModules({ cfg, prepared, today }) {
-  const { written, unchanged } = writePlan(cfg, prepared.plan);
-  writeRegistry(cfg, prepared.modules, today);
-  modulesReadme(cfg, today);
+  const { written, unchanged, kept, records } = writePlan(cfg, prepared.plan, today);
+  const state = docsState.openState(cfg.repoRoot, { today });
+  writeRegistry(cfg, prepared.modules, today, state);
+  modulesReadme(cfg, today, state);
+  state.save();
   knowledge.rebuildIndex(cfg.repoRoot);
-  return { written, unchanged, generated: ['memory/modules-registry.md', 'knowledge/modules/README.md', 'knowledge/index.md'] };
+  return {
+    written, unchanged, generated: ['memory/modules-registry.md', 'knowledge/modules/README.md', 'knowledge/index.md'],
+    kept: [...kept, ...state.kept], records: [...records, docsState.GENERATED, ...state.kept.map(k => k.copy).filter(Boolean)],
+  };
 }
 
 function persist({ cfg, prepared, today }) {
-  const { written, unchanged } = writePlan(cfg, prepared.plan);
+  const { written, unchanged, kept } = writePlan(cfg, prepared.plan, today);
+  const state = docsState.openState(cfg.repoRoot, { today });
 
   const docsDir = path.join(cfg.repoRoot, EVYASYS, 'docs');
   fs.mkdirSync(docsDir, { recursive: true });
   const generated = [];
-  const emit = (rel, text) => { if (text) { fs.writeFileSync(path.join(docsDir, ...rel.split('/')), `${text}`, 'utf8'); generated.push(`docs/${rel}`); } };
+  const emit = (rel, text) => { if (text) { state.generated(`${EVYASYS}/docs/${rel}`, text); generated.push(`docs/${rel}`); } };
 
-  const registered = writeRegistry(cfg, prepared.modules, today);
+  const registered = writeRegistry(cfg, prepared.modules, today, state);
   generated.push('memory/modules-registry.md');
-  modulesReadme(cfg, today);
+  modulesReadme(cfg, today, state);
   knowledge.rebuildIndex(cfg.repoRoot);
   emit('rules/README.md', rulesReadme(docsDir, today));
   emit('digests/README.md', digestsReadme(docsDir, today));
+  state.save();
   const versionResult = versions.writeAll(cfg.repoRoot, today);
-  emit('INDEX.md', indexDoc(docsDir, today, {
+  const index = docsState.openState(cfg.repoRoot, { today });
+  index.generated(`${EVYASYS}/docs/INDEX.md`, indexDoc(docsDir, today, {
     rules: countLayer(docsDir, 'rules'), digests: countLayer(docsDir, 'digests'), guides: countLayer(docsDir, 'directories'), playbooks: countLayer(docsDir, 'playbooks'), modules: registered, projects: versionResult.projects,
   }));
+  generated.push('docs/INDEX.md');
+  index.save();
 
   const wired = wiring.wire(cfg.repoRoot);
-  return { written, unchanged, generated, versions: versionResult, wired };
+  return { written, unchanged, generated, versions: versionResult, wired, kept: [...kept, ...state.kept, ...versionResult.kept, ...index.kept, ...wired.kept] };
 }
 
-module.exports = { collect, prepare, persist, persistModules, MODES };
+module.exports = { collect, prepare, keepExisting, persist, persistModules, MODES };

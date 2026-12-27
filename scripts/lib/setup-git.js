@@ -11,6 +11,8 @@
  *                               (git = the settings as saved now, before = as they were)
  *   applyAutomation({ ctx, cfg })  → after its own confirmation, writes the delivery automation of the Git server (automation-install.js), or switches
  *                               the setting back off with the reason (cfg = as saved now)
+ *   askPointer({ ctx, cfg })       → may CLAUDE.md / AGENTS.md point at the page about the Git workflow? Asked only while our part is not in them yet
+ *   writeGuide({ ctx, cfg, pointer }) → writes that page from the settings as saved now (git-doc.js), or takes it away when Git is off
  *   summary(git)                   → one line for Setup's closing message
  *
  * Nothing here touches the PM tool or the notifier. The server call is the only external action; it is confirmed first and runs
@@ -27,6 +29,9 @@ const gitOps     = require('./git-ops');
 const guard      = require('./git-guard');
 const naming     = require('./git-naming');
 const { parseRemote } = require('./git-remote');
+const docsWire   = require('./docs-wire');
+const { PAGE }   = require('./git-doc');
+const { renderKept } = require('./docs-report');
 
 const CLEAR      = 'none';
 const PATTERN_RE = /^[A-Za-z0-9][A-Za-z0-9._/*-]*$/;
@@ -127,7 +132,7 @@ async function serverProtection({ ctx, cfg, config, git, extra }) {
   }
   const branches = gitProtect.protectableBranches(cfg.repoRoot, remote, all);
   if (branches.length === 0) { ctx.send('No protected branch exists on the remote yet — protect them once they do (re-run /evyasys:Setup).'); return; }
-  if (!(await ctx.confirm(`Protect ${branches.join(', ')} on GitHub (${host.owner}/${host.repo}) so they only change through a pull request with ${Number(reviews) || 0} approval(s) — administrators included, force pushes and deletion refused? This needs admin rights and the GitHub CLI logged in.`))) {
+  if (!(await ctx.confirm(`Protect ${branches.join(', ')} on GitHub (${host.owner}/${host.repo}) so they only change through a pull request with ${Number(reviews) || 0} approval(s) — administrators included, force pushes and deletion refused? Rules already set there, such as required checks, stay. This needs admin rights and the GitHub CLI logged in.`))) {
     ctx.send('Server-side protection skipped — the local guards are active.');
     return;
   }
@@ -136,7 +141,7 @@ async function serverProtection({ ctx, cfg, config, git, extra }) {
     live: async () => gitProtect.applyGithub({ repoRoot: cfg.repoRoot, remoteUrl, branches, requiredReviews: reviews }),
   });
   if (res.error) { ctx.send(`⚠️  Could not apply branch protection: ${res.error}`); return; }
-  for (const r of res.result || []) ctx.send(r.ok ? `🔒 ${r.branch} is protected on GitHub` : `⚠️  ${r.branch}: ${r.error}\n${gitProtect.manualSteps(remoteUrl, [r.branch], reviews).join('\n')}`);
+  for (const r of res.result || []) ctx.send(r.ok ? `🔒 ${r.branch} ${r.unchanged ? 'was already protected' : 'is protected'} on GitHub` : `⚠️  ${r.branch}: ${r.error}\n${gitProtect.manualSteps(remoteUrl, [r.branch], reviews).join('\n')}`);
 }
 
 async function applyGit({ ctx, cfg, config, git, before }) {
@@ -148,7 +153,7 @@ async function applyGit({ ctx, cfg, config, git, before }) {
   const result = gitInstall.install(cfg.repoRoot, {
     extraProtected: extra, dropProtected: protectedBy(before).filter(b => !extra.includes(b)), blockedOperations: git.blockedOperations, nameRule: naming.nameRule(git),
   });
-  const files = '.claude/hooks/ · .claude/settings.json · .githooks/ · .gitattributes · .evyasys/git-policy.json · .evyasys/project.yaml';
+  const files = '.claude/hooks/ · .claude/settings.json · .githooks/ · .gitattributes · .evyasys/git-policy.json · .evyasys/project.yaml · .evyasys/GIT_WORKFLOW.md';
   ctx.send([
     `🔒 Protected branches — main, master, develop, development, dev, release*, production, prod, trunk${extra.length > 0 ? `, ${extra.join(', ')}` : ''} can only change through a pull request.`,
     ...(git.blockedOperations.length > 0 ? [`⛔ Switched off for this project: git ${git.blockedOperations.join(', git ')} — the guard refuses them for Claude and for the git hooks (push).`] : []),
@@ -192,10 +197,25 @@ async function applyAutomation({ ctx, cfg }) {
   ctx.send(`A few things are left to do on the server, ${all.length} short steps, some optional. First: ${all[0].title.toLowerCase()} — ${all[0].text}`);
 }
 
+/** The person's own files are touched for the first time only after a yes; from then on our part in them is simply kept up to date. */
+async function askPointer({ ctx, cfg }) {
+  if (!gitOps.isRepo(cfg.repoRoot)) return false;
+  if (docsWire.hasRootBlock(cfg.repoRoot)) return true;
+  return ctx.confirm('Add a short part to CLAUDE.md and AGENTS.md, so that every AI tool follows your Git rules? Your own text in them stays as it is. Without it the rules are still on their own page, .evyasys/GIT_WORKFLOW.md.');
+}
+
+function writeGuide({ ctx, cfg, pointer }) {
+  if (!gitOps.isRepo(cfg.repoRoot) && !docsWire.hasRootBlock(cfg.repoRoot)) return;
+  const result = docsWire.wireRoot(cfg.repoRoot, { pointer: pointer || docsWire.hasRootBlock(cfg.repoRoot) });
+  if (result.written.length > 0) ctx.send(`📄 How your team uses Git: ${result.written.join(', ')}. Add your own notes under "Team notes" in ${PAGE}; they stay.`);
+  if (result.removed.length > 0) ctx.send(`📄 Removed our part about Git: ${result.removed.join(', ')}.`);
+  [...result.problems, renderKept(result.kept)].filter(Boolean).forEach(note => ctx.send(`⚠️  ${note}`));
+}
+
 /** A pull request can only be opened from here on GitHub and Azure Repos; saying "on" for any other host would fail every Build. */
 function hostSupportsPullRequests(repoRoot, remote) {
   const url = gitOps.isRepo(repoRoot) ? gitOps.remoteUrl(repoRoot, remote) : null;
   return !!url && !!parseRemote(url);
 }
 
-module.exports = { readAnswers, applyGit, applyAutomation, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };
+module.exports = { readAnswers, applyGit, applyAutomation, askPointer, writeGuide, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };

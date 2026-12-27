@@ -6,7 +6,8 @@
  * rendered deterministically. The same inventory is handed to the agent (`scan`) so it never hand-reads 40 project files.
  *
  * Output: `.evyasys/docs/versions/<project>.md` per project plus a `README.md` index. Re-running rewrites them from
- * the manifests, so they cannot drift.
+ * the manifests, so they cannot drift. Only files we generated are replaced or removed: a document somebody else put into the folder stays, and
+ * what a person wrote into one of ours is copied to `.evyasys/.docs-state/history/` first (docs-state.js).
  *
  * CLI:
  *   node docs-versions.js scan            → JSON inventory (stdout)
@@ -15,15 +16,18 @@
  * API:
  *   collect(repoRoot)                     → [{ name, kind, manifest, version, framework, dependencies, references }]
  *   render(project, date)                 → markdown
- *   writeAll(repoRoot, date)              → { written, unchanged, removed }
+ *   writeAll(repoRoot, date)              → { projects, written, unchanged, removed, kept }
  */
 const fs   = require('fs');
 const path = require('path');
 const { walk, readSmall } = require('./walk-files');
+const { openState } = require('./docs-state');
 
 const OUT_DIR = ['.evyasys', 'docs', 'versions'];
 const MANIFESTS = /(?:^|\/)(package\.json|pom\.xml|go\.mod|pyproject\.toml|requirements\.txt|composer\.json|[^/]+\.csproj)$/;
 const MAX_DEPS = 200;
+// Every document we generate carries this; a file without it is somebody's own.
+const GENERATED_NOTE = '(docs-versions.js). Do not hand-edit';
 
 const tag = (xml, name) => { const m = xml.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`, 'i')); return m ? m[1] : null; };
 
@@ -109,7 +113,7 @@ function render(project, date) {
   const refs = project.references.length === 0 ? '_None._' : project.references.map(r => `- ${r}`).join('\n');
   return [
     `# ${project.name}${project.version ? ` — v${project.version}` : ''}`, '',
-    `> Generated from \`${project.manifest}\` by \`/evyasys:Docs\` (docs-versions.js). Do not hand-edit — change the manifest and re-run.`, '',
+    `> Generated from \`${project.manifest}\` by \`/evyasys:Docs\` ${GENERATED_NOTE} — change the manifest and re-run.`, '',
     '| Field | Value |', '|-------|-------|', `| Name | ${project.name} |`, `| Kind | ${project.kind} |`, `| Version | ${project.version || '—'} |`,
     `| Framework / runtime | ${project.framework || '—'} |`, `| Manifest | ${project.manifest} |`, '',
     '## Dependencies', '', deps, '', '## Project references', '', refs, '', `_Last generated: ${date}_`, '',
@@ -124,33 +128,37 @@ function renderIndex(projects, date) {
   ].join('\n');
 }
 
-function writeIfChanged(file, content) {
-  const prior = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-  if (prior !== null && prior.replace(/_Last generated: [^_]*_/, '') === content.replace(/_Last generated: [^_]*_/, '')) return false;
-  fs.writeFileSync(file, content, 'utf8');
-  return true;
-}
+const undated = text => text.replace(/\r\n/g, '\n').replace(/_Last generated: [^_]*_/, '');
+const isOurs  = file => fs.readFileSync(file, 'utf8').includes(GENERATED_NOTE);
 
 function writeAll(repoRoot, date) {
-  const dir = path.join(repoRoot, ...OUT_DIR);
+  const dir   = path.join(repoRoot, ...OUT_DIR);
+  const state = openState(repoRoot, { today: date });
+  const relOf = name => [...OUT_DIR, name].join('/');
+  const fresh = (name, content) => fs.existsSync(path.join(dir, name)) && undated(fs.readFileSync(path.join(dir, name), 'utf8')) === undated(content);
+  const put   = (name, content) => (fresh(name, content) ? state.remember : state.generated)(relOf(name), content);
   fs.mkdirSync(dir, { recursive: true });
+  const foreign = name => fs.existsSync(path.join(dir, name)) && !isOurs(path.join(dir, name));
   const taken = new Map();
   const projects = collect(repoRoot).map(p => {
-    const base = safeName(p.name);
-    const n = taken.get(base) || 0;
+    const base   = safeName(p.name);
+    const nameOf = n => `${n === 0 ? base : `${base}-${n + 1}`}.md`;
+    let   n      = taken.get(base) || 0;
+    while (foreign(nameOf(n))) n++;
     taken.set(base, n + 1);
-    return { ...p, file: `${n === 0 ? base : `${base}-${n + 1}`}.md` };
+    return { ...p, file: nameOf(n) };
   });
 
   const written = [];
   const unchanged = [];
-  for (const p of projects) (writeIfChanged(path.join(dir, p.file), render(p, date)) ? written : unchanged).push(p.file);
-  writeIfChanged(path.join(dir, 'README.md'), renderIndex(projects, date));
+  for (const p of projects) (put(p.file, render(p, date)) ? written : unchanged).push(p.file);
+  put('README.md', renderIndex(projects, date));
 
   const keep = new Set([...projects.map(p => p.file), 'README.md']);
-  const removed = fs.readdirSync(dir).filter(f => f.endsWith('.md') && !keep.has(f));
-  removed.forEach(f => fs.rmSync(path.join(dir, f)));
-  return { projects: projects.length, written, unchanged, removed };
+  const removed = fs.readdirSync(dir).filter(f => f.endsWith('.md') && !keep.has(f) && !foreign(f));
+  removed.forEach(f => state.drop(relOf(f)));
+  state.save();
+  return { projects: projects.length, written, unchanged, removed, kept: state.kept };
 }
 
 if (require.main === module) {

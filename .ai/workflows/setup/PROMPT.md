@@ -284,7 +284,7 @@ Say with the last two: *"These names are saved in the project and committed with
 | More protected branches | `git_protected_branches` | none. `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` and the two branches above always are |
 | Git operations switched off | `git_blocked_operations` | none. From `push`, `pull`, `fetch`, `switch` (also `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone`. Claude and Evyasys refuse all of them; the git hooks also refuse `push` and `commit` for anyone; the rest still work in your own terminal — say so |
 | Task state after the pull request | `git_task_state` | `Done` |
-| Protection on the server | `git_server_protection` | `skip`. "The local guard stops mistakes; only the server can stop a determined push." `apply` (GitHub, needs admin rights and the GitHub CLI) · `manual` (show the steps) |
+| Protection on the server | `git_server_protection` | `skip`. "The local guard stops mistakes; only the server can stop a determined push." `apply` (GitHub, needs admin rights and the GitHub CLI; rules already set there stay) · `manual` (show the steps) |
 | Approvals a pull request needs | `git_required_reviews` | 1 (0 when working alone) |
 
 **4b. Delivery automation** — ask everyone once when the code is on GitHub or Azure Repos (skip it for other servers, and when `git.automation` is already `github` or `azure`; a saved `off` is asked again):

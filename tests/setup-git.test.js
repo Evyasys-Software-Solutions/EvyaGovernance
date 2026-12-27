@@ -117,6 +117,70 @@ test('git-protect: request body forbids force pushes and deletion, includes admi
   assert.match(gitProtect.manualSteps('https://github.com/o/r', ['main', 'release/*'], 2).join('\n'), /main, release\/\*[\s\S]*approvals: 2/);
 });
 
+/** Answers like `gh api`: `rules` per branch, everything sent is remembered. */
+function fakeGh(rules) {
+  const sent = [];
+  const run  = (_root, args, input) => {
+    const branch = args.find(a => a.startsWith('repos/')).split('/')[4];
+    if (args.includes('PUT')) { sent.push({ branch, body: JSON.parse(input) }); return { status: 0, stdout: '{}', stderr: '' }; }
+    return typeof rules[branch] === 'string' ? { status: 1, stdout: '', stderr: rules[branch] } : { status: 0, stdout: JSON.stringify(rules[branch]), stderr: '' };
+  };
+  return { sent, run };
+}
+
+test('git-protect: rules a branch already has are carried over and only made stricter; unreadable rules are never replaced', () => {
+  const on = { enabled: true };
+  const gh = fakeGh({
+    main: {
+      required_status_checks: { strict: true, contexts: ['build', 'scan'], checks: [{ context: 'build', app_id: 15368 }, { context: 'scan', app_id: null }] },
+      enforce_admins: { enabled: false }, allow_force_pushes: on, required_linear_history: on, required_conversation_resolution: on,
+      required_pull_request_reviews: { required_approving_review_count: 2, require_code_owner_reviews: true, dismissal_restrictions: { users: [{ login: 'ann' }], teams: [{ slug: 'leads' }], apps: [] } },
+      restrictions: { users: [], teams: [{ slug: 'release' }], apps: [{ slug: 'bot' }] },
+    },
+    develop: 'gh: Branch not protected (HTTP 404)',
+    release: 'gh: Not Found (HTTP 404)',
+    dev:     { enforce_admins: on, required_pull_request_reviews: { required_approving_review_count: 1, dismiss_stale_reviews: true } },
+  });
+  const result = gitProtect.applyGithub({ repoRoot: os.tmpdir(), remoteUrl: 'https://github.com/o/r', branches: ['main', 'develop', 'release', 'dev'], requiredReviews: 1, run: gh.run });
+  assert.deepEqual(result.map(r => r.ok), [true, true, false, true]);
+  assert.match(result[2].error, /could not be read, so nothing was changed/);
+  assert.equal(result[3].unchanged, true);
+  assert.deepEqual(gh.sent.map(s => s.branch), ['main', 'develop']);
+
+  const [{ body }] = gh.sent;
+  assert.deepEqual(body.required_status_checks, { strict: true, checks: [{ context: 'build', app_id: 15368 }, { context: 'scan', app_id: -1 }] });
+  assert.deepEqual([body.enforce_admins, body.allow_force_pushes, body.required_linear_history, body.required_conversation_resolution], [true, false, true, true]);
+  assert.deepEqual([body.required_pull_request_reviews.required_approving_review_count, body.required_pull_request_reviews.require_code_owner_reviews], [2, true]);
+  assert.deepEqual(body.required_pull_request_reviews.dismissal_restrictions, { users: ['ann'], teams: ['leads'], apps: [] });
+  assert.deepEqual(body.restrictions, { users: [], teams: ['release'], apps: ['bot'] });
+  assert.equal(gh.sent[1].body.required_status_checks, null);
+});
+
+test('setup: the page about the Git workflow is written; CLAUDE.md is touched only after a yes; Git off takes our part away again', async () => {
+  const root = repo('https://github.com/o/r.git');
+  const page = path.join(root, '.evyasys/GIT_WORKFLOW.md');
+  fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# Mine\n');
+  const no = async question => !/CLAUDE\.md/.test(question);
+  await runSetup(root, { ...CONFIG, git_owner: 'ann@example.com' }, no);
+  assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), '# Mine\n');
+  assert.match(fs.readFileSync(page, 'utf8'), /Nothing goes straight into `main`, `staging`/);
+  assert.doesNotMatch(fs.readFileSync(page, 'utf8'), /ann@|\d{4}-\d{2}-\d{2}/, 'no names, no dates');
+
+  const yes = await runSetup(root, CONFIG);
+  assert.match(yes.out, /CONFIRM: Add a short part to CLAUDE\.md/);
+  const claude = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+  assert.match(claude, /^# Mine\n[\s\S]*Git — mandatory[\s\S]*GIT_WORKFLOW\.md/);
+  assert.doesNotMatch(claude, /docs\/INDEX|CONTEXT\.md/, 'only what exists is named');
+  assert.doesNotMatch((await runSetup(root, CONFIG)).out, /CONFIRM: Add a short part/, 'asked once');
+
+  fs.appendFileSync(page, '\nWe release on Tuesdays.\n');
+  await runSetup(root, { ...CONFIG, git_enabled: 'no' });
+  assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), '# Mine\n');
+  assert.ok(!fs.existsSync(path.join(root, 'AGENTS.md')));
+  assert.match(fs.readFileSync(page, 'utf8'), /We release on Tuesdays\./);
+  assert.doesNotMatch(fs.readFileSync(page, 'utf8'), /The rules/);
+});
+
 test('blocked operations: only known operations are saved, written to the policy and read back by the guard and Build', () => {
   const fsx = require('fs'); const osx = require('os'); const pathx = require('path');
   const settings = require('../scripts/lib/setup-git').readAnswers({ git_enabled: 'yes', git_blocked_operations: 'Push, pull, rm -rf, switch' });

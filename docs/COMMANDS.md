@@ -44,10 +44,12 @@ Then it **wires them into Claude Code** so nothing is skipped: a managed block i
 | Run | Mode |
 |---|---|
 | `/evyasys:Docs` or `--learn` | Everything, extending what exists |
-| `--update [path…]` | Named documents (or all) — only ever adds detail |
+| `--update [path…]` | Named documents (or all) — adds what is new and keeps what you changed |
 | `--retrain` | Only what your code changes since the last run affect |
 | `--modules [Name…]` | Module knowledge only — and **restores the standard**: a module that is missing a document, or has one in an old shape, is regenerated with every fact carried over |
 | `--check` | Health check, nothing written: structure, links, measured facts, wiring |
+
+**Edit the documents freely.** The next run compares part by part: what you changed stays, what you deleted stays away, new findings are added. Where you and the new version both changed the same part, yours stays, and you are told where to find ours. Documents from before this was recorded are asked about once: update them (a copy is kept) or keep them and only add new parts. Lines you write inside the Evyasys part of `CLAUDE.md` or `AGENTS.md` move right below it. Files that are built whole — the indexes, `docs/versions/*`, `.claude/…/evyasys-*` — are rebuilt; if you had edited one, a copy is kept in `.evyasys/.docs-state/history/`. Commit `.evyasys/.docs-state/` with the documents, so the comparison works for the whole team.
 
 ## `/evyasys:Architecture`
 

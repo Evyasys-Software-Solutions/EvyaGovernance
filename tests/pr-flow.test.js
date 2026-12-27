@@ -305,6 +305,7 @@ test('build → pull request: a complete green story is pushed on its feature br
   assert.equal(log.prs[0].base, 'main');
   assert.match(log.prs[0].body, /\*\*100% passed\*\* — 5 of 5 executed tests/);
   assert.match(log.prs[0].body, /migration 0042/);
+  assert.match(log.prs[0].body, /EVYASYS:WORK:BEGIN[\s\S]*Ready for review[\s\S]*### What it must do[\s\S]*AC1[\s\S]*EVYASYS:REPORT:BEGIN/, 'a request Build opens says why and what, like a saved one');
 
   assert.equal(log.comments.length, 1);
   assert.equal(log.comments[0].adoId, 7);
@@ -367,9 +368,11 @@ const DRAFT = { createPullRequest: async () => ({ number: 5, url: 'https://host/
 test('build → the draft a save opened: the report goes into its own block and the proof marks it ready', async () => {
   const { root } = project();
   const log = await runBuild(root, agentOutput(), 'S-1', { host: DRAFT });
-  assert.deepEqual(log.updates.map(u => [u.number, u.section]), [[5, 'REPORT']]);
-  assert.match(log.updates[0].text, /100% passed[\s\S]*/);
-  assert.match(log.updates[0].text, /checked at `\w+`/);
+  assert.deepEqual(log.updates.map(u => [u.number, u.section]), [[5, 'WORK'], [5, 'REPORT']]);
+  assert.match(log.updates[0].text, /Ready for review[\s\S]*### What it must do\n- \*\*AC1:\*\*/);
+  assert.doesNotMatch(log.updates[0].text, /Work in progress/);
+  assert.match(log.updates[1].text, /100% passed[\s\S]*/);
+  assert.match(log.updates[1].text, /checked at `\w+`/);
   assert.deepEqual(log.ready, [5]);
   assert.deepEqual(log.states, [[7, 'Ready for QA'], [8, 'Done'], [9, 'Done']]);
   assert.equal(git(root, 'log', '-2', '--format=%(trailers:key=Evyasys-Story,valueonly)').replace(/\s+/g, ' '), 'S-1 S-1');
@@ -380,7 +383,8 @@ test('build → a draft stays a draft without proof, with review blockers, when 
   assert.deepEqual([unproven.updates, unproven.ready, unproven.states], [[], [], []]);
 
   const blocked = await runBuild(project().root, agentOutput({}, { summary: 'x', blockers: ['wrong'], quality: [], questions: [] }), 'S-1', { host: DRAFT });
-  assert.deepEqual([blocked.updates.length, blocked.ready, blocked.states], [1, [], []]);
+  assert.deepEqual([blocked.updates.length, blocked.ready, blocked.states], [2, [], []]);
+  assert.match(blocked.updates[0].text, /Work in progress/);
 
   const { root } = project();
   fs.appendFileSync(path.join(root, '.evyasys/project.yaml'), '  draft: "true"\n');
@@ -389,6 +393,7 @@ test('build → a draft stays a draft without proof, with review blockers, when 
   const refused = await runBuild(project().root, agentOutput(), 'S-1', { host: { ...DRAFT, markReady: async () => { throw new Error('host says no'); } } });
   assert.deepEqual(refused.states, [], 'the story does not move ahead of its pull request');
   assert.match(refused.out.join('\n'), /prReady: host says no/);
+  assert.match(refused.updates.at(-1).text, /Work in progress/, 'the words go back to what the request still is');
 });
 
 test('build → not ready: no commit, no push, no PR, no board change — the user is told exactly what to fix', async () => {

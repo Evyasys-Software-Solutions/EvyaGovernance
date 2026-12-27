@@ -83,7 +83,7 @@ For each of the 37 documents generated:
 - [ ] **DEPLOYMENT.md** — self-hosted deploy process documented step-by-step; zero-downtime strategy documented; pre/post-deploy checklists provided; rollback procedure documented
 
 ### Knowledge and onboarding
-- [ ] **WORKFLOWS.md** — branch naming convention documented with real examples; commit format documented; PR process documented
+- [ ] **WORKFLOWS.md** — branch naming convention documented with real examples; commit format documented; PR process documented — or a link to `.evyasys/GIT_WORKFLOW.md`, which states them
 - [ ] **DECISIONS.md** — at least one ADR per major technology choice identified
 - [ ] **ONBOARDING.md** — setup steps complete from `git clone` to running app; env var table included; common problems section populated
 - [ ] **GLOSSARY.md** — at least 10 domain-specific terms with definitions
