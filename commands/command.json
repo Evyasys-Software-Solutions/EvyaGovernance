@@ -1,7 +1,7 @@
 [
   {
     "name": "Setup",
-    "description": "Configure Evyasys for this project — choose PM tool (Local / Azure DevOps / JIRA / GitHub Projects) and notification channel (None / Teams / Slack / WhatsApp / Email), then collect and encrypt credentials. Safe to re-run to update config or rotate secrets."
+    "description": "Configure Evyasys for this project — choose PM tool (Local / Azure DevOps / JIRA / GitHub Projects) and notification channel (None / Teams / Slack / WhatsApp / Email), then collect and encrypt credentials. Can set up one part only (board, messages, git, pull-requests). Safe to re-run to update config or rotate secrets."
   },
   {
     "name": "Docs",
@@ -21,7 +21,7 @@
   },
   {
     "name": "Design",
-    "description": "Design before you plan — maps the existing application, asks every design question up front (standard list/form behaviour, states, roles, data rules, boundaries), then builds a design contract and a clickable mockup from your own components and tokens, iterating with you until it is ready. Four specialist agents: app mapper, workflow designer, UI designer, independent consistency reviewer. Plan, Build and Qa then work from the contract."
+    "description": "Design before you plan — maps the existing application, reads its real theme, asks only the real choices up front (about eight at most, each with a suggestion), then builds a design contract and a clickable mockup from your own components and tokens, iterating with you until you call it final (only the final version is kept). It makes the design only (no stories, no tasks, nothing on the board) and then suggests the next step. Four specialist agents: app mapper, workflow designer, UI designer, independent consistency reviewer. Plan, Build and Qa then work from the contract."
   },
   {
     "name": "Qa",
@@ -41,6 +41,6 @@
   },
   {
     "name": "Diagnose",
-    "description": "Read-only 20-point health check across plugin install (dir resolution, commands/skills/workflows present, compression engine), project config (project.yaml validity, credentials decrypt, PM+notify configured), integrations reachability (PM API, notification webhook DNS, compression MCP), docs & memory (universal docs present, docs freshness thresholds, CONTEXT.md, functional docs), board consistency (every story has _UserStory.md, ado-map coverage), and git state (in git repo, default branch detected). Each check reported as PASS/WARN/FAIL/SKIP with an actionable fix. Never modifies state. Target under 15 seconds."
+    "description": "Read-only 21-point health check across plugin install (dir resolution, commands/skills/workflows present, compression engine), project config (project.yaml validity, credentials decrypt, PM+notify configured), integrations reachability (PM API, notification webhook DNS, compression MCP), docs & memory (universal docs present, docs freshness thresholds, CONTEXT.md, functional docs), board consistency (every story has _UserStory.md, ado-map coverage), and git state (in git repo, default branch detected). Each check reported as PASS/WARN/FAIL/SKIP with an actionable fix. Never modifies state. Target under 15 seconds."
   }
 ]

@@ -318,19 +318,19 @@ test('guard hook: installed only when a rule declares a check, merged into the u
   const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
   assert.deepEqual(settings.permissions, { allow: ['Bash(ls)'] });
   assert.equal(settings.hooks.PostToolUse.length, 2);
-  assert.match(JSON.stringify(settings.hooks.PostToolUse[1]), /evyasys-docs-guard\.js/);
-  assert.ok(fs.existsSync(path.join(root, '.claude/hooks/evyasys-docs-guard.js')));
+  assert.match(JSON.stringify(settings.hooks.PostToolUse[1]), /evyasys-docs-guard\.cjs/);
+  assert.ok(fs.existsSync(path.join(root, '.claude/hooks/evyasys-docs-guard.cjs')));
   assert.deepEqual(wiring.verify(root), []);
   assert.equal(wiring.wire(root).written.length, 0, 'idempotent — the hook is not added twice');
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8')).hooks.PostToolUse.length, 2);
 
   fs.rmSync(path.join(root, '.evyasys/docs/rules/backend/no-inline-sql.md'));
   wiring.wire(root);
-  assert.ok(fs.existsSync(path.join(root, '.claude/hooks/evyasys-docs-guard.js')), 'still guarding secrets while other rules and digests exist');
+  assert.ok(fs.existsSync(path.join(root, '.claude/hooks/evyasys-docs-guard.cjs')), 'still guarding secrets while other rules and digests exist');
   fs.rmSync(path.join(root, '.evyasys/docs/rules'), { recursive: true });
   fs.rmSync(path.join(root, '.evyasys/docs/digests'), { recursive: true });
   wiring.wire(root);
-  assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-docs-guard.js')));
+  assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-docs-guard.cjs')));
   const after = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
   assert.equal(after.hooks.PostToolUse.length, 1);
   assert.match(JSON.stringify(after), /echo mine/);
@@ -460,4 +460,25 @@ test('guard: protected paths block any write, and real-looking secrets are block
   assert.match(blocked.stderr, /src\/a\.js:1 — this looks like a real credential/);
   assert.match(blocked.stderr, /evyasys:allow-secret/);
   assert.equal(run('const x = 1;').status, 0);
+});
+
+test('guard hook: runs in a "type": "module" project, and replaces the .js copy and registration of an earlier version', () => {
+  const root = guardedRepo();
+  write(root, 'package.json', '{"type":"module"}');
+  wiring.wire(root);
+  const now = path.join(root, wiring.GUARD_FILE);
+  const old = '.claude/hooks/evyasys-docs-guard.js';
+  fs.renameSync(now, path.join(root, old));
+  write(root, '.claude/settings.json', fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8').replace('evyasys-docs-guard.cjs', 'evyasys-docs-guard.js'));
+  assert.match(wiring.verify(root).map(p => p.message).join(), /not registered/);
+
+  assert.ok(wiring.wire(root).removed.includes(old));
+  assert.deepEqual(wiring.verify(root), []);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8')).hooks.PostToolUse.length, 1);
+  const payload = JSON.stringify({ tool_name: 'Write', tool_input: { file_path: path.join(root, 'src/handlers/a.js'), content: "db.query('SELECT 1')" } });
+  assert.equal(spawnSync(process.execPath, [now], { input: payload, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root } }).status, 2);
+
+  write(root, old, '// mine\n');
+  wiring.wire(root);
+  assert.equal(fs.readFileSync(path.join(root, old), 'utf8'), '// mine\n', 'a file that is not ours stays');
 });

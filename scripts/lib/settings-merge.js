@@ -3,13 +3,17 @@
  *
  * Both guards (docs, git) share this: an entry is recognised as ours by a marker substring in its command, so other tools' hooks
  * and the user's own settings are never rewritten. An unparseable or non-object settings file is never overwritten.
- * Pure — no I/O, no logging.
+ * The two merge functions are pure. Nothing here logs.
  *
  * API:
  *   hasHookEntry(existingText, event, marker)  → boolean — is one of our entries registered?
  *   mergeHookEntry(existingText, { file, event, marker, entry, what }) → { text } | { error }
  *      entry null → remove ours;  text null → the result is an empty settings object (the caller may delete the file)
+ *   removeOldCopy(repoRoot, oldRel, signature) → boolean — deletes an earlier copy of a guard, only when the file carries our signature and
+ *                                                no settings file of the project runs it any more
  */
+const fs   = require('fs');
+const path = require('path');
 
 const commandHas = (marker) => (e) => Array.isArray(e && e.hooks) && e.hooks.some(h => String((h && h.command) || '').includes(marker));
 
@@ -31,4 +35,13 @@ function mergeHookEntry(existingText, { file, event, marker, entry, what }) {
   return { text: Object.keys(json).length === 0 ? null : `${JSON.stringify(json, null, 2)}\n` };
 }
 
-module.exports = { mergeHookEntry, hasHookEntry };
+const textOf = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
+
+function removeOldCopy(repoRoot, oldRel, signature) {
+  const file = path.join(repoRoot, oldRel);
+  if (!textOf(file).includes(signature)) return false;
+  if (['settings.json', 'settings.local.json'].some(name => textOf(path.join(repoRoot, '.claude', name)).includes(path.posix.basename(oldRel)))) return false;
+  try { fs.rmSync(file); return true; } catch { return false; }
+}
+
+module.exports = { mergeHookEntry, hasHookEntry, removeOldCopy };

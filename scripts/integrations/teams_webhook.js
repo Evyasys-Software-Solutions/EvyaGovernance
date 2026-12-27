@@ -30,6 +30,7 @@ const { postJsonWithRetry } = require('../lib/http-retry');
 
 const MAX_ROWS      = 10;
 const MAX_CELL      = 90;
+const MAX_NEWS      = 8;
 const PREVIEW_CHARS = 500;
 const TONES         = { planning: 'accent', progress: 'warning', good: 'good', blocked: 'attention' };
 
@@ -44,6 +45,8 @@ function workItemUrl(cfg, pmId) {
   if (cfg.pmTool === 'devops' && cfg.azure.org && cfg.azure.project) {
     return `https://dev.azure.com/${encodeURIComponent(cfg.azure.org)}/${encodeURIComponent(cfg.azure.project)}/_workitems/edit/${encodeURIComponent(pmId)}`;
   }
+  // An older ID map may hold Jira's internal number, which is no address anybody can open.
+  if (cfg.pmTool === 'jira' && /^\d+$/.test(String(pmId))) return null;
   if (cfg.pmTool === 'jira' && cfg.jira.domain) return `https://${cfg.jira.domain}/browse/${encodeURIComponent(pmId)}`;
   if (cfg.pmTool === 'github' && cfg.github.owner && cfg.github.repo) return `https://github.com/${cfg.github.owner}/${cfg.github.repo}/issues/${encodeURIComponent(pmId)}`;
   return null;
@@ -209,13 +212,26 @@ async function subtasksBatchCreated({ stories, sharedTasks, crossStoryFlags, pro
   ], [openAction(cfg, first && first.pmId)]));
 }
 
+async function designFinal({ title, module, stories, files, branch, prUrl, prNumber, next: command }) {
+  const cfg  = await loadConfig();
+  const list = stories || [];
+  return post(card([
+    header({ tone: 'good', icon: '🎨', stage: 'Design', title: 'The design is final', subtitle: title }),
+    facts([module ? ['Module', module] : null, branch ? ['Saved on', branch] : null]),
+    mergedStories(cfg, list),
+    (files || []).length > 0 ? note(`📄 ${files.join(' · ')}`) : null,
+    next(command),
+  ], [openPullRequest(prUrl, prNumber), list.length > 0 ? openAction(cfg, list[0].pmId) : null]));
+}
+
 // ── Development ───────────────────────────────────────────────────────────────
 
-async function devKickoff({ storyId }) {
+async function devKickoff({ storyId, title, pmId, state, branch, prUrl, prNumber }) {
+  const cfg = await loadConfig();
   return post(card([
-    header({ tone: 'progress', icon: '🚀', stage: 'In progress', title: 'Development started', subtitle: storyId }),
-    facts([['Story', storyId], ['Status', 'In Progress']]),
-  ]));
+    header({ tone: 'progress', icon: '🚀', stage: 'In progress', title: 'Development started', subtitle: [storyId, title].filter(Boolean).join(' — ') }),
+    facts([['Story', storyId], ['Status', state || 'In Progress'], branch ? ['Branch', branch] : null, prNumber ? ['Pull request', `#${prNumber} (draft)`] : null, pmId ? ['Board', idLink(cfg, pmId)] : null]),
+  ], [openPullRequest(prUrl, prNumber), openAction(cfg, pmId)]));
 }
 
 async function reviewPassed({ storyId }) {
@@ -365,6 +381,39 @@ async function prReviewed({ storyId, title, pmId, prUrl, prNumber, decision, blo
   ], [prUrl ? { type: 'Action.OpenUrl', title: `Open PR${prNumber ? ` #${prNumber}` : ''}`, url: prUrl } : null, openAction(cfg, pmId)]));
 }
 
+// ── After a merge (server automation) ─────────────────────────────────────────
+
+const openPullRequest = (url, number) => (url ? { type: 'Action.OpenUrl', title: `Open PR #${number}`, url } : null);
+
+function mergedStories(cfg, stories) {
+  return table('Stories', [{ title: 'Story', width: 'auto' }, { title: 'Title', width: 'stretch' }, { title: boardName(cfg), width: 'auto' }],
+    stories.map(s => [s.storyId, s.title || '—', s.pmId ? idLink(cfg, s.pmId) : 'local']));
+}
+
+async function prMerged({ stories, prUrl, prNumber, branch, state, assignee, security }) {
+  const cfg = await loadConfig();
+  return post(card([
+    header({ tone: 'good', icon: '🧪', stage: 'Merged', title: `${plural(stories.length, 'story')} ready to test`, subtitle: `PR #${prNumber} is now in ${branch}` }),
+    facts([state ? ['Status', state] : null, assignee ? ['Tester', assignee] : null, security ? ['Security check', security] : null]),
+    mergedStories(cfg, stories),
+    next(`/evyasys:Qa signoff ${stories[0].storyId}`),
+  ], [openPullRequest(prUrl, prNumber), openAction(cfg, stories[0].pmId)]));
+}
+
+async function released({ stories, prUrl, prNumber, branch, state, assignee, security, releaseUrl, unsigned, bringBackTo }) {
+  const cfg     = await loadConfig();
+  const flagged = (unsigned || []).length > 0;
+  const news    = stories.filter(s => s.news).slice(0, MAX_NEWS).map(s => `${s.storyId}: ${s.news}`);
+  return post(card([
+    header({ tone: flagged ? 'progress' : 'good', icon: '🚀', stage: 'Released', title: `${plural(stories.length, 'story')} live`, subtitle: `PR #${prNumber} is now in ${branch}` }),
+    facts([state ? ['Status', state] : null, assignee ? ['Owner', assignee] : null, security ? ['Security check', security] : null]),
+    mergedStories(cfg, stories),
+    news.length > 0 ? note(`✨ What is new:\n${bulletList(news)}`) : null,
+    flagged ? note(`⚠️ Released without a QA sign-off: ${unsigned.join(', ')}`, 'Attention') : null,
+    bringBackTo ? note(`⚠️ This was a hotfix. Bring it into ${bringBackTo} too, or the next release brings the problem back.`, 'Attention') : null,
+  ], [releaseUrl ? { type: 'Action.OpenUrl', title: 'Release note', url: releaseUrl } : null, openPullRequest(prUrl, prNumber), openAction(cfg, stories[0].pmId)]));
+}
+
 // ── Event dispatch ────────────────────────────────────────────────────────────
 
 const EVENT_MAP = {
@@ -373,6 +422,7 @@ const EVENT_MAP = {
   'stories-batch-created':  (p) => storiesBatchCreated(p),
   'subtasks-created':       (p) => subtasksCreated(p),
   'subtasks-batch-created': (p) => subtasksBatchCreated(p),
+  'design-final':           (p) => designFinal(p),
   'dev-kickoff':            (p) => devKickoff(p),
   'review-passed':          (p) => reviewPassed(p),
   'review-no-go':           (p) => reviewNoGo(p),
@@ -384,6 +434,8 @@ const EVENT_MAP = {
   'pr-raised':              (p) => prRaised(p),
   'pr-blocked':             (p) => prBlocked(p),
   'pr-reviewed':            (p) => prReviewed(p),
+  'pr-merged':              (p) => prMerged(p),
+  'released':               (p) => released(p),
 };
 
 /** Called by notify-adapter with { event, storyId, ...extras }. */
@@ -429,6 +481,6 @@ if (require.main === module) {
 
 module.exports = {
   send, card, workItemUrl,
-  storyCreated, epicsCreated, storiesBatchCreated, subtasksCreated, subtasksBatchCreated, devKickoff, reviewPassed, reviewNoGo,
+  storyCreated, epicsCreated, storiesBatchCreated, subtasksCreated, subtasksBatchCreated, designFinal, devKickoff, reviewPassed, reviewNoGo,
   devFinished, qaStarted, qaFinished, bugFound, releaseGenerated,
 };

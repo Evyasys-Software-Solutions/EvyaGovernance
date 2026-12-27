@@ -21,7 +21,7 @@ One command for every document a project needs so code stays consistent and stab
 | Module registry | `.evyasys/memory/modules-registry.md` | **generated** from the manifest | skill, Plan (unique module codes) |
 | Versions per project | `.evyasys/docs/versions/*.md` | **generated** from `package.json`, `*.csproj`, `pom.xml`, `go.mod`, … | architecture, upgrades |
 | Indexes | `docs/INDEX.md`, `docs/rules/README.md`, `docs/digests/README.md`, `knowledge/modules/README.md` | **generated** | navigation |
-| Wiring | `CLAUDE.md` block, folder `CLAUDE.md` blocks, `.claude/rules/evyasys-*`, `.claude/skills/evyasys-*`, `.claude/agents/evyasys-*`, `.claude/hooks/evyasys-docs-guard.js` + `settings.json` entry | **generated**, marked; only marked content is touched, settings are merged | Claude Code itself |
+| Wiring | `CLAUDE.md` block, folder `CLAUDE.md` blocks, `.claude/rules/evyasys-*`, `.claude/skills/evyasys-*`, `.claude/agents/evyasys-*`, `.claude/hooks/evyasys-docs-guard.cjs` + `settings.json` entry | **generated**, marked; only marked content is touched, settings are merged | Claude Code itself |
 
 ## Why nothing is skipped
 
@@ -31,7 +31,7 @@ One command for every document a project needs so code stays consistent and stab
 - **Checked:** `node scripts/lib/docs-check.js` (or `/evyasys:Docs --check`) verifies structure, that every `applies_to` still matches files, that links resolve, that measured claims still hold
   (`CLAIMS.tsv`: `exact` drift is an error, `approx` is information — no shell commands, files are read directly), that module docs and the registry agree, and that every document is wired.
 - **Specialist agents and a reviewer:** one `.claude/agents/evyasys-<stage>.md` per digest (what it owns, never touches, how it works: digest → two reference files → rule on demand → boundaries) and `evyasys-reviewer`.
-- **Hooks where a regex can decide:** a rule with `forbid:` + `message:` is checked after every Write / Edit by `.claude/hooks/evyasys-docs-guard.js`; a violation blocks the change and names the rule to read. It inspects only the text just written, so legacy code never wedges a session, and any internal problem exits 0.
+- **Hooks where a regex can decide:** a rule with `forbid:` + `message:` is checked after every Write / Edit by `.claude/hooks/evyasys-docs-guard.cjs`; a violation blocks the change and names the rule to read. It inspects only the text just written, so legacy code never wedges a session, and any internal problem exits 0.
 - **Only gains detail:** an update that makes an existing document much shorter is flagged at the confirmation.
 
 ## Modes
@@ -47,5 +47,5 @@ One command for every document a project needs so code stays consistent and stab
 ## Hook
 
 `hooks.js` sequences `scripts/lib/docs-pipeline.js` (collect → prepare → persist), `docs-report.js` and `docs-check.js`. It validates every path (`docs-model.js`), lints every document,
-confirms before writing (documents are the quality gate, so overwriting is always confirmed), writes, regenerates the generated files, wires Claude Code (`docs-wire.js`), refreshes `CONTEXT.md` and runs the check.
+confirms before writing (documents are the quality gate, so writing is always confirmed), keeps what a person changed and adds what is new, writes, regenerates the generated files, wires Claude Code (`docs-wire.js`), refreshes `CONTEXT.md` and runs the check.
 It touches no PM tool and sends no notification.

@@ -3,13 +3,18 @@
  *
  * Parses the <!-- EVYACONFIG { ... } --> block from the agent output and saves:
  *   - Non-sensitive values to .evyasys/project.yaml  (safe to commit)
- *   - Sensitive credentials encrypted to ~/.evyasys/credentials  (never committed)
+ *   - Sensitive credentials (tokens and Teams / Slack webhooks) encrypted to ~/.evyasys/credentials  (never committed)
+ *   - The person's role to ~/.evyasys/settings.json  (this computer only)
  *
- * Merges into existing config — never clobbers values not present in the block.
+ * Merges into existing config — never clobbers values not present in the block: a part that was not discussed is left "" and keeps what is saved.
+ * Whatever the person had said no to stays off until they answer it, or set up exactly that part (setup-memory.js).
  *
  * Config block format (all fields present, unused ones as ""):
  * <!-- EVYACONFIG
  * {
+ *   "only": "",                         "board|messages|git|pull-requests|release|you" when just that part was set up; "" for a full run
+ *   "skipped": "",                      questions that were answered or refused, by group or setting (setup-catalogue.js), separated by commas:
+ *                                       what still has no value in them is not asked again
  *   "pm_tool": "local|devops|jira|github",
  *   "azure_org": "", "azure_project": "", "azure_pat": "",
  *   "jira_domain": "", "jira_project_key": "", "jira_email": "", "jira_api_token": "",
@@ -21,11 +26,12 @@
  *   "email_smtp_host": "", "email_smtp_port": "", "email_smtp_user": "", "email_smtp_password": "",
  *   "email_from": "", "email_to": "",
  *   "compress_preference": "enable|disable|keep",
- *   "git_enabled": "yes|no",            "yes" installs the protected-branch guard and saves the git: section
- *   "git_remote": "", "git_base_branch": "", "git_protected_branches": "",   (extra branches, comma-separated — the built-in list always applies)
- *   "git_branch_prefix": "", "git_pr_enabled": "", "git_draft": "", "git_review": "", "git_state_after_pr": "",
+ *   "role": "design|planner|developer|qa|all",      the person's own role — saved in ~/.evyasys/settings.json, never in the project
+ *   "git_enabled": "yes|no|",           "yes" saves the git: settings and installs the guard, "no" records that Git is not used, "" leaves Git as it is
+ *   "git_*": ""                         one field per git: setting (the list is ANSWERS in scripts/lib/setup-git.js): "" keeps, "none" clears
+ *   "git_pointer": "yes|",               point CLAUDE.md / AGENTS.md at the Git rules after all (the hook asks about it once by itself)
  *   "git_server_protection": "apply|manual|skip", "git_required_reviews": "",
- *   "git_blocked_operations": ""        git operations switched off for this project, comma-separated from push, pull, fetch, switch, merge, rebase, reset, stash, commit, clone
+ *   "git_require_checks": "yes|"        offer to make the build check of pull requests required (only after it was green once)
  * }
  * -->
  *
@@ -34,13 +40,19 @@
  *   "disable" — user said N on first-time ask: write disabled flag, skip install
  *   "keep"    — preference already saved on this machine: do nothing (default)
  */
-const fs   = require('fs');
 const { reject } = require('../../scripts/lib/hook-ctx');
 const path = require('path');
 const os   = require('os');
-const { loadConfig, writeUserCreds }                   = require('../../scripts/lib/config');
+const { loadConfig, writeUserCreds, webhookKey, gitConfig } = require('../../scripts/lib/config');
+const { mergeYamlFile } = require('../../scripts/lib/yaml-merge');
+const userSettings = require('../../scripts/lib/user-settings');
 const { ensureCompress, disableCompress, getCompressState } = require('../../scripts/lib/ensure-compress');
 const setupGit = require('../../scripts/lib/setup-git');
+const setupMemory = require('../../scripts/lib/setup-memory');
+const setupReport = require('../../scripts/lib/setup-report');
+const setupStatus = require('../../scripts/lib/setup-status');
+const { PARTS } = require('../../scripts/lib/setup-catalogue');
+const setupServer = require('../../scripts/lib/setup-server');
 
 function parseConfigBlock(text) {
   const m = text && text.match(/<!--\s*EVYACONFIG\s*([\s\S]*?)-->/i);
@@ -52,53 +64,19 @@ function parseConfigBlock(text) {
   }
 }
 
-/**
- * Update/insert key: value lines in a simple YAML file without clobbering
- * unrelated content. Supports one level of indented sections.
- *
- * `updates` shape:
- *   { _top: { key: value }, sectionName: { key: value }, ... }
- */
-function mergeProjectYaml(projFile, updates) {
-  fs.mkdirSync(path.dirname(projFile), { recursive: true });
-  let body = fs.existsSync(projFile) ? fs.readFileSync(projFile, 'utf8') : '';
-
-  // Top-level scalar keys.
-  for (const [key, value] of Object.entries(updates._top || {})) {
-    if (value === '' || value == null) continue;
-    const quoted = `"${String(value).replace(/"/g, '\\"')}"`;
-    const re = new RegExp(`^(${key}\\s*:\\s*).*$`, 'm');
-    if (re.test(body)) {
-      body = body.replace(re, `$1${quoted}`);
-    } else {
-      body += (body.endsWith('\n') ? '' : '\n') + `${key}: ${quoted}\n`;
-    }
+/** The `git:` keys to save, with pull requests off when the host cannot take them. null when Git was not part of this run. */
+function gitAnswers(ctx, cfg, config) {
+  // A re-run that only fills a gap need not repeat that the project uses Git.
+  const goesOn = !config.git_enabled && cfg.git.enabled && setupGit.ANSWERS.some(a => config[a.answer]);
+  const { settings, problems } = setupGit.readAnswers(goesOn ? { ...config, git_enabled: 'yes' } : config);
+  problems.forEach(p => ctx.send(`⚠️  Git setting ${p}.`));
+  if (!settings || settings.enabled !== 'true') return settings;
+  const git = gitConfig({ ...cfg.git.raw, ...settings });
+  if (git.prEnabled && !setupGit.hostSupportsPullRequests(cfg.repoRoot, git.remote)) {
+    ctx.send('ℹ️  This project has no GitHub or Azure Repos server connected, so pull requests are opened by hand. Run /evyasys:Setup again if that changes.');
+    return { ...settings, pr_enabled: 'false' };
   }
-
-  // Indented section keys.
-  for (const [section, entries] of Object.entries(updates)) {
-    if (section === '_top') continue;
-    for (const [key, value] of Object.entries(entries)) {
-      if (value === '' || value == null) continue;
-      const quoted = `"${String(value).replace(/"/g, '\\"')}"`;
-      const sectionRe = new RegExp(`^(${section}\\s*:\\s*)$`, 'm');
-      const keyRe     = new RegExp(`^(\\s+${key}\\s*:\\s*).*$`, 'm');
-
-      if (sectionRe.test(body)) {
-        // Section exists.
-        if (keyRe.test(body)) {
-          body = body.replace(keyRe, `$1${quoted}`);
-        } else {
-          body = body.replace(sectionRe, `$1\n  ${key}: ${quoted}`);
-        }
-      } else {
-        // Section missing — append.
-        body += (body.endsWith('\n') ? '' : '\n') + `\n${section}:\n  ${key}: ${quoted}\n`;
-      }
-    }
-  }
-
-  fs.writeFileSync(projFile, body, 'utf8');
+  return settings;
 }
 
 module.exports = async function (ctx) {
@@ -114,16 +92,18 @@ module.exports = async function (ctx) {
     return;
   }
 
-  const pmTool           = (config.pm_tool || 'local').toLowerCase();
-  const notificationTool = (config.notification_tool || 'none').toLowerCase();
+  const savedTools       = cfg.project.raw;
+  const only             = PARTS.includes(config.only) ? config.only : null;
+  const savedPm          = savedTools.pm_tool || (savedTools.azure_devops ? 'devops' : '');
+  const savedChannel     = savedTools.notification_tool || (cfg.teams.webhook ? 'teams' : '');
+  const pmTool           = String(config.pm_tool || savedPm || 'local').toLowerCase();
+  const notificationTool = String(config.notification_tool || savedChannel || 'none').toLowerCase();
 
   // ── Write project.yaml (non-sensitive — safe to commit) ──────────────────────
-  const yamlUpdates = {
-    _top: {
-      pm_tool:           pmTool,
-      notification_tool: notificationTool,
-    },
-  };
+  // A question that was skipped or never asked is not recorded: a default in the project would stop it from ever being offered again, to anyone.
+  const yamlUpdates = { _top: {} };
+  if (config.pm_tool || (savedPm && !only))                yamlUpdates._top.pm_tool           = pmTool;
+  if (config.notification_tool || (savedChannel && !only)) yamlUpdates._top.notification_tool = notificationTool;
 
   if (pmTool === 'devops') {
     yamlUpdates.azure_devops = {};
@@ -144,12 +124,6 @@ module.exports = async function (ctx) {
     if (config.github_project_number) yamlUpdates.github.project_number = config.github_project_number;
   }
 
-  if (notificationTool === 'teams' && config.teams_webhook) {
-    yamlUpdates.teams = { webhook: config.teams_webhook };
-  }
-  if (notificationTool === 'slack' && config.slack_webhook) {
-    yamlUpdates.slack = { webhook: config.slack_webhook };
-  }
   if (notificationTool === 'whatsapp') {
     yamlUpdates.whatsapp = {};
     if (config.whatsapp_from) yamlUpdates.whatsapp.from = config.whatsapp_from;
@@ -176,18 +150,31 @@ module.exports = async function (ctx) {
     if (config.release_naming_convention) yamlUpdates.release_notes.naming_convention = config.release_naming_convention;
   }
 
-  const gitEnabled = String(config.git_enabled || '').toLowerCase() === 'yes';
-  if (gitEnabled) yamlUpdates.git = setupGit.gitSettings(config);
+  const gitSettings = gitAnswers(ctx, cfg, config);
+  if (gitSettings) yamlUpdates.git = gitSettings;
+  const git = gitConfig(gitSettings ? { ...cfg.git.raw, ...gitSettings } : (cfg.git.configured ? cfg.git.raw : undefined));
 
-  mergeProjectYaml(cfg.project.file, yamlUpdates);
+  // ── Ask ───────────────────────────────────────────────────────────────────────
+  // Every question before the first change, project.yaml included: a run repeated with the answers so far must meet the same questions in the same
+  // order, and must still know the settings as they were — a branch that is no longer shared would otherwise stay protected for ever.
+  const useGit  = !!gitSettings && git.enabled;
+  const pointer = useGit ? await setupGit.askPointer({ ctx, cfg, config }) : false;
+  const saved   = { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } };
+  const steps   = [];
+  if (useGit) for (const ask of [setupServer.askProtection, setupServer.askAutomation, setupServer.askPrChecks, setupServer.askRequired]) steps.push(await ask({ ctx, cfg: saved, config }));
+
+  mergeYamlFile(cfg.project.file, yamlUpdates);
   ctx.send(`Project config saved → ${cfg.project.file}`);
 
   // ── Write ~/.evyasys/credentials (sensitive — encrypted) ─────────────────────
   const creds = {};
-  if (pmTool === 'devops' && config.azure_pat)           creds.AZURE_PAT           = config.azure_pat;
+  // These two also open pull requests, whichever board is used.
+  if (config.azure_pat)                                  creds.AZURE_PAT           = config.azure_pat;
   if (pmTool === 'jira'   && config.jira_email)          creds.JIRA_EMAIL          = config.jira_email;
   if (pmTool === 'jira'   && config.jira_api_token)      creds.JIRA_API_TOKEN      = config.jira_api_token;
-  if (pmTool === 'github' && config.github_token)        creds.GITHUB_TOKEN        = config.github_token;
+  if (config.github_token)                               creds.GITHUB_TOKEN        = config.github_token;
+  if (notificationTool === 'teams' && config.teams_webhook) creds[webhookKey('teams', cfg.repoRoot)] = config.teams_webhook;
+  if (notificationTool === 'slack' && config.slack_webhook) creds[webhookKey('slack', cfg.repoRoot)] = config.slack_webhook;
   if (notificationTool === 'whatsapp') {
     if (config.twilio_account_sid) creds.TWILIO_ACCOUNT_SID = config.twilio_account_sid;
     if (config.twilio_auth_token)  creds.TWILIO_AUTH_TOKEN  = config.twilio_auth_token;
@@ -202,8 +189,29 @@ module.exports = async function (ctx) {
     ctx.send(`Credentials encrypted → ${os.homedir()}/.evyasys/credentials`);
   }
 
+  if (cfg.webhookInProjectFile) {
+    ctx.send('⚠️  A webhook URL is saved in .evyasys/project.yaml, which is committed: anyone who can read the repository can post to your channel. It still works. To close it, create a new webhook, enter it here, and delete the old `webhook:` line.');
+  }
+
+  // ── The person's role — on this computer only ────────────────────────────────
+  const role = String(config.role || '').trim().toLowerCase();
+  if (role && !userSettings.writeRole(cfg.repoRoot, role)) ctx.send(`⚠️  Your role was not saved (choose one of ${userSettings.ROLES.join(', ')}).`);
+
   // ── Git — the protected-branch guard and pull-request settings ───────────────
-  if (gitEnabled) await setupGit.applyGit({ ctx, cfg, config });
+  if (useGit) {
+    setupGit.applyGit({ ctx, cfg, git, before: cfg.git });
+    let written = false;
+    for (const act of steps) written = (await act()) || written;
+    if (written) setupServer.firstServerStep({ ctx, cfg: saved });
+  }
+  if (gitSettings && !git.enabled) ctx.send(setupGit.switchedOff(cfg.repoRoot));
+  // Last, because the automation above may have changed a setting the page describes.
+  if (gitSettings) setupGit.writeGuide({ ctx, cfg, git, pointer });
+
+  // ── What was skipped is not asked again; what was answered is back on ────────
+  // Read again, because the answers above decide what is still without a value.
+  const now = await loadConfig({ ctx });
+  const declined = setupMemory.remember({ cfg: now, config, only });
 
   // ── Summary ───────────────────────────────────────────────────────────────────
   const PM_LABELS = {
@@ -216,15 +224,19 @@ module.exports = async function (ctx) {
     email: 'Email',
   };
 
+  const LATER = 'not chosen yet (offered when a command could use it)';
   const releaseConfigured = !!(config.release_company_name || config.release_brand_color);
   ctx.send(
-    `Setup complete for **${cfg.project.name || path.basename(cfg.repoRoot)}**.\n\n` +
-    `  PM Tool:           ${PM_LABELS[pmTool]           || pmTool}\n` +
-    `  Notification Tool: ${N_LABELS[notificationTool]  || notificationTool}\n` +
+    `${only ? `Saved (${only})` : 'Setup complete'} for **${cfg.project.name || path.basename(cfg.repoRoot)}**.\n\n` +
+    `  PM Tool:           ${config.pm_tool || savedPm ? PM_LABELS[pmTool] || pmTool : LATER}\n` +
+    `  Notification Tool: ${config.notification_tool || savedChannel ? N_LABELS[notificationTool] || notificationTool : LATER}\n` +
     (releaseConfigured ? `  PDF Branding:      ${config.release_company_name || '(configured)'}\n` : '') +
-    (gitEnabled ? `  Git:               protected branches guarded · pull requests ${String(config.git_pr_enabled).toLowerCase() === 'false' ? 'off' : 'on'} (base ${config.git_base_branch || 'auto-detected'})\n` : '') +
-    `\n**Next step:** Run \`/evyasys:Docs\` to scan your codebase and generate the documentation layer (rules, digests, architecture, module knowledge) that all delivery commands depend on, and wire it into Claude Code.`
+    (role ? `  Your role:         ${role} (saved on this computer only)\n` : '') +
+    (gitSettings ? `  Git:               ${git.enabled ? setupGit.summary(git) : 'not used'}\n` : '') +
+    (only ? '\nNothing else was changed. Go on with what you were doing.' : `\n**Next step:** Run \`/evyasys:Docs\` to scan your codebase and generate the documentation layer (rules, digests, architecture, module knowledge) that all delivery commands depend on, and wire it into Claude Code.`)
   );
+
+  if (!only) setupReport.leftOpen(setupStatus.status({ ...now, declined })).forEach(line => ctx.send(line));
 
   // ── Context compression — act on user's explicit preference ─────────────────
   // "enable"  → user said Y on first run: install silently, write settings flag

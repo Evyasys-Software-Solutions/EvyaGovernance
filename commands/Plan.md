@@ -1,7 +1,7 @@
 ---
 description: End-to-end planning in one command — decides whether to attach to an existing epic or create a new one (reading the live board once), plans and drafts multiple stories, then writes expert-level tasks per story (architecture, DB schema, API contract, FE design, security, performance, failure modes) grounded in the real code. Five gates — epic decision, story plan, story drafts, task drafts, publish. A deterministic quality gate rejects incomplete plans; publishing to the PM tool is idempotent (re-runs update, never duplicate). Builds a project knowledge base in .evyasys/knowledge/.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
-argument-hint: "[path to reference document | requirement text] [--quick]"
+argument-hint: '[path to reference document | requirement text | with design "<id>" | StoryID] [--quick]'
 skill: evyasys-plan
 ---
 

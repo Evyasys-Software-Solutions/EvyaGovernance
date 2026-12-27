@@ -3,13 +3,13 @@
  *
  *  - `scanProject` reads the project once (bounded): stack, layers, modules, the core pillars present and missing, and every finding.
  *  - `scanChanged` is the Build gate's view: only the changed files, and only what the change *added* — a finding that was already in
- *    the file at HEAD is legacy and is never charged to the story (a clean change must be able to pass in an untidy project).
+ *    the file before this work began (git-ops.workBase) is legacy and is never charged to the story (a clean change must be able to pass in an untidy project).
  *  - `brief` is the compact summary an agent reads instead of the repository.
  *
  * The client's decisions win: `.evyasys/architecture/client/overrides.md` can name its own theme / constants / HTTP-wrapper files,
  * ignore paths and switch rules off (arch-model.js). A line carrying `evyasys:allow-architecture` is never reported.
  *
- * Config source: none (pure apart from reading project files and `git show HEAD:<file>` for the baseline).
+ * Config source: none (pure apart from reading project files and `git show <work base>:<file>` for the baseline).
  *
  * CLI (from the repository root):
  *   node arch-scan.js scan  [--json]            project scan: structure, pillars, findings
@@ -29,6 +29,7 @@ const crypto = require('crypto');
 const { walk, readSmall, SKIP_DIRS } = require('./walk-files');
 const { readJson } = require('./fs-utils');
 const model = require('./arch-model');
+const gitOps = require('./git-ops');
 
 // A monorepo keeps its code under packages/, which the shared walker skips for the docs tooling.
 const WALK_SKIP    = new Set([...SKIP_DIRS].filter(d => d !== 'packages'));
@@ -474,9 +475,9 @@ function scanProject(repoRoot, shared, { findings: withFindings = true } = {}) {
 
 // ── Changed files (Build) ───────────────────────────────────────────────────
 
-// `HEAD:./<path>` is resolved from the working folder, so it also works when the repository root is a parent of where Evyasys runs.
-function headText(repoRoot, rel) {
-  const r = spawnSync('git', ['show', `HEAD:./${rel}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+// `<commit>:./<path>` is resolved from the working folder, so it also works when the repository root is a parent of where Evyasys runs.
+function textAt(repoRoot, commit, rel) {
+  const r = spawnSync('git', ['show', `${commit}:./${rel}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, windowsHide: true });
   return r.status === 0 ? r.stdout : null;
 }
 
@@ -486,7 +487,7 @@ function deletedAtHead(repoRoot) {
   return r.status === 0 ? r.stdout.split(/\r?\n/).filter(Boolean).slice(0, 60) : [];
 }
 
-function similarDeleted(repoRoot, text, deleted) {
+function similarDeleted(repoRoot, commit, text, deleted) {
   const mine = new Set(text.split(/\r?\n/).map(l => l.trim()).filter(Boolean));
   if (mine.size === 0) return null;
   let best = null; let score = 0.6;
@@ -494,7 +495,7 @@ function similarDeleted(repoRoot, text, deleted) {
   const until = Date.now() + PAIRING_BUDGET_MS;
   for (const rel of deleted.slice(0, PAIRING_MAX)) {
     if (Date.now() > until) break;
-    const old = headText(repoRoot, rel);
+    const old = textAt(repoRoot, commit, rel);
     if (old === null) continue;
     const lines = old.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const shared = lines.filter(l => mine.has(l)).length / Math.max(lines.length, mine.size);
@@ -503,9 +504,9 @@ function similarDeleted(repoRoot, text, deleted) {
   return best;
 }
 
-/** new path → old path for files moved since HEAD, so a move done by an adoption story is not charged with the file's legacy. */
-function renamesSinceHead(repoRoot) {
-  const r = spawnSync('git', ['diff', '-M', '--name-status', '--relative', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+/** new path → old path for files moved since that commit, so a move done by an adoption story is not charged with the file's legacy. */
+function renamesSince(repoRoot, commit) {
+  const r = spawnSync('git', ['diff', '-M', '--name-status', '--relative', commit], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, windowsHide: true });
   const moved = new Map();
   if (r.status !== 0) return moved;
   for (const line of r.stdout.split(/\r?\n/)) { const m = line.match(/^R\d*\t([^\t]+)\t([^\t]+)$/); if (m) moved.set(m[2], m[1]); }
@@ -514,22 +515,23 @@ function renamesSinceHead(repoRoot) {
 
 const fingerprintOf = f => `${f.rule}|${f.message}|${f.file}`;
 
-/** Only what the change added: each finding already in the file at HEAD is matched off, one for one. */
+/** Only what the change added: each finding already in the file before this work (git-ops.workBase) is matched off, one for one. */
 /** `opts` lets another standard (security) reuse the baseline logic with its own scanner: { profile, wants(rel), scan(text, rel, profile) }. */
 function scanChanged(repoRoot, paths, opts = {}) {
   const profile = opts.profile || profileFor(repoRoot);
   const wants   = opts.wants || (rel => wantsFile(rel, profile));
   const scanOne = opts.scan || scanText;
   const found   = [];
-  const moved   = renamesSinceHead(repoRoot);
+  const base    = gitOps.workBase(repoRoot);
+  const moved   = renamesSince(repoRoot, base);
   let deleted   = null;
   for (const rel of paths) {
     if (!wants(rel)) continue;
     const abs = path.join(repoRoot, rel);
     let text;
     try { const st = fs.statSync(abs); if (!st.isFile() || st.size > MAX_BYTES) continue; text = fs.readFileSync(abs, 'utf8'); } catch { continue; }
-    let before = headText(repoRoot, moved.get(rel) || rel);
-    if (before === null) { deleted = deleted || deletedAtHead(repoRoot); before = similarDeleted(repoRoot, text, deleted); }
+    let before = textAt(repoRoot, base, moved.get(rel) || rel);
+    if (before === null) { deleted = deleted || deletedAtHead(repoRoot); before = similarDeleted(repoRoot, base, text, deleted); }
     const legacy = new Map();
     if (before !== null) for (const f of scanOne(before, rel, profile)) legacy.set(fingerprintOf(f), (legacy.get(fingerprintOf(f)) || 0) + 1);
     for (const f of scanOne(text, rel, profile)) {
@@ -578,4 +580,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { globToRegExp, summarise, kindsOf, isComment, listFiles, genericsCoverage, scanText, scanProject, scanChanged, brief, profileFor, detectLayers, detectModules, caseOf, RULES };
+module.exports = { globToRegExp, summarise, kindsOf, isComment, listFiles, genericsCoverage, scanText, scanProject, scanChanged, brief, profileFor, detectStack, detectLayers, detectModules, caseOf, RULES };

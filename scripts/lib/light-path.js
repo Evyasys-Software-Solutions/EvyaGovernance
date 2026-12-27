@@ -15,6 +15,7 @@
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { readText } = require('./fs-utils');
+const gitOps = require('./git-ops');
 
 const MAX_FILES = 3;
 const MAX_LINES = 60;
@@ -39,12 +40,13 @@ function git(repoRoot, args) {
 function countChangedLines(repoRoot, files) {
   if (files.length === 0) return 0;
   const known = git(repoRoot, ['ls-files', '--cached', '--others', '--exclude-standard', '--', ...files]);
-  const deleted = git(repoRoot, ['diff', '--name-only', 'HEAD', '--', ...files]);
+  const base    = gitOps.workBase(repoRoot);
+  const deleted = git(repoRoot, ['diff', '--name-only', base, '--', ...files]);
   if (known === null || deleted === null) return null;
   // A path git has never heard of (a typo, a file outside the repository) is unknown, and unknown is never light.
   const seen = new Set([...known.split('\n'), ...deleted.split('\n')].filter(Boolean));
   if (files.some(f => !seen.has(f.replace(/\\/g, '/')))) return null;
-  const tracked = git(repoRoot, ['diff', '--numstat', 'HEAD', '--', ...files]);
+  const tracked = git(repoRoot, ['diff', '--numstat', base, '--', ...files]);
   if (tracked === null) return null;
   const lines = tracked.split('\n').filter(Boolean).reduce((sum, row) => {
     const [added, removed] = row.split('\t');

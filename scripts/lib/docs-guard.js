@@ -19,7 +19,7 @@
  *
  * It is a safety net, never a gate that can wedge a session: any internal problem (bad JSON, unreadable rule, invalid pattern) exits 0.
  *
- * This file is COPIED into projects as `.claude/hooks/evyasys-docs-guard.js` and must run with Node alone. The small frontmatter / glob
+ * This file is COPIED into projects as `.claude/hooks/evyasys-docs-guard.cjs` and must run with Node alone. The small frontmatter / glob
  * helpers are therefore duplicated from docs-model.js on purpose; tests/docs.test.js asserts both copies behave identically.
  *
  * CLI (hook protocol): JSON on stdin { tool_name, tool_input }, exit 0 = fine, exit 2 = blocked (message on stderr).

@@ -3,10 +3,47 @@
 **Plan, design, build, test and release software with AI, from the first idea to sign-off, inside [Claude Code](https://docs.anthropic.com/en/docs/claude-code).**
 It's an open-source plugin that connects Claude Code to **Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email**. Nothing leaves your machine without your approval.
 
-[![Version](https://img.shields.io/badge/version-4.4.1-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.5.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.anthropic.com/en/docs/claude-code)
-[![Commands](https://img.shields.io/badge/slash%20commands-9-orange)](#the-9-commands)
+[![Commands](https://img.shields.io/badge/slash%20commands-11-orange)](#the-commands)
+
+## New here? Start with this
+
+You do not need to know Git or programming to use this. You talk to Claude in normal words; Evyasys does the steps and asks before anything leaves your computer.
+
+1. **Install it** — two lines, [below](#install-once-per-machine). If a developer has already set up your project, that is all.
+2. **Open your project folder in Claude Code** and say what you want: *"I have an idea for a vendor approval screen"*, *"start EVYA-1042"*, *"test the invoice module"*.
+3. **Answer its questions.** Each comes with a recommended answer; saying "your suggestion is fine" is enough.
+
+Nothing has to be set up first. If something would help (your team's board, for example), it asks once, says what happens without it, and remembers a "no".
+
+### How a piece of work travels
+
+| Step | You say or type | What happens |
+|---|---|---|
+| **1. Story** | "I have an idea for …" → `/evyasys:Design` if it needs screens, then `/evyasys:Plan` | Design turns the idea into a clickable mockup. Plan turns it into a short description of what people need, called a *story*, with a number such as EVYA-1042 |
+| **2. Branch** | "start EVYA-1042" | A separate copy to work on, so nobody else is disturbed. Then you are asked whether to build it now |
+| **3. Command** | `/evyasys:Build EVYA-1042` | Assistants write the change, check each other's work and run your tests |
+| **4. Save** | "save my work" | Your work is stored and sent to the team. The first time, the story becomes *In Progress* on the board and the team gets one message. Say it as often as you like |
+| **5. Pull request** | *(opens with the first save)* | A page where the team sees the change and can comment. It is marked ready only when the checks have passed. If you like, the server also checks that the project still builds |
+| **6. After the merge** | *a person approves it on GitHub or Azure* | The change goes to testing: `/evyasys:Qa`. When it goes live, the story is done, a release note is written and the team hears what is new |
+
+Evyasys never takes the last step for you: only a person can merge (accept) a change. Steps 2, 4 and 5 need Git; without it, the rest works the same in a plain folder. The whole way, and who does what: [Git workflow](docs/GIT_WORKFLOW.md).
+
+### What is it for me?
+
+| You … | Start with | You get |
+|---|---|---|
+| have ideas or **design** screens | `/evyasys:Design` | A few questions with suggestions, a clickable mockup in the look of your app, as many tries as you like. Say "this is final" and it can be saved, the team is told, and it suggests what to do next. It writes no stories and changes nothing on the board |
+| **plan** the work | `/evyasys:Plan` | Stories and tasks, on your board after your yes |
+| **develop** | `/evyasys:Build EVYA-1042` | Code, reviews, real checks and a pull request |
+| **test** | `/evyasys:Qa guide`, then `/evyasys:Qa` | Test scenarios in Excel, safe test runs, grouped bugs, GO / NO-GO |
+| **look after** the project | `/evyasys:Setup`, `/evyasys:Docs` | The team's settings, and documents that keep themselves up to date |
+
+Unsure about a command? Add `--help`: `/evyasys:Design --help` explains it and changes nothing.
+
+## The commands in order
 
 ```
 /evyasys:Docs → /evyasys:Design → /evyasys:Plan → /evyasys:Build → /evyasys:Qa
@@ -25,7 +62,7 @@ It's an open-source plugin that connects Claude Code to **Azure DevOps, Jira, Gi
 
 ## Install (once per machine)
 
-You need **Node.js 18+**, **Claude Code** and a git repo. In Claude Code, run these one at a time:
+You need **Node.js 18+** and **Claude Code**. Git is optional. In Claude Code, run these one at a time:
 
 ```
 /plugin marketplace add https://github.com/Evyasys-Software-Solutions/EvyaGovernance.git
@@ -50,20 +87,24 @@ Then quit and reopen Claude Code; a message confirms the new version. Your proje
 - **Old versions in the cache** are never read. Once you are on the latest version, `/evyasys:Update` offers to delete them.
 - **Commands missing or broken?** Run `/evyasys:Repair`.
 
-## Set up your project (once)
+## Set up your project (optional, once)
 
 ```
 /evyasys:Setup     # board (Local · Azure DevOps · Jira · GitHub), notifications, Git rules
 /evyasys:Docs      # learn your code
 ```
 
-Credentials are checked live and stored encrypted on your machine (`~/.evyasys/credentials`). Settings go to `.evyasys/project.yaml`, which you commit. Teammates just `git pull` and run `/evyasys:Setup` for their own credentials.
+The first time, choose **Quick**: a few questions, and suggestions for the rest. Credentials are checked live and stored encrypted on your machine (`~/.evyasys/credentials`). Settings go to `.evyasys/project.yaml`, which you commit. Teammates just `git pull` and run `/evyasys:Setup` for their own credentials.
+
+Run it as often as you like: it shows what is set, asks only what is missing, and says for every question what it means, where it is used, what we recommend and what happens without it. Every setting is also explained in [Settings and what they mean](docs/CONFIGURATION.md#settings-and-what-they-mean).
+
+You can skip any part, or do one at a time: `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`, `release`, `you`). A command that could use a missing part offers it once. A "no" is kept on your computer for this project: Setup lists it as skipped and does not ask again; naming the part switches it back on.
 
 ## Your first feature
 
 ```
-/evyasys:Design   "vendor approval queue"   # optional: questions, contract, clickable mockup
-/evyasys:Plan                                # epic → stories → tasks on your board
+/evyasys:Design   "vendor approval queue"   # optional: questions, clickable mockup
+/evyasys:Plan                                # (the design or a requirement) epic → stories → tasks on your board
 /evyasys:Build EVYA-1042                     # code, review, security, real checks → pull request
 /evyasys:Qa signoff EVYA-1042                # tests → Done, release notes
 ```
@@ -79,10 +120,10 @@ You don't have to remember commands. Describe the work and Evyasys works out wha
 | "How does invoice approval work?" | A question | Answered from the module documents, then the code. Nothing is written. |
 | "Change the late-fee limit to 30 days" | A small change | One quick story, then Build |
 | "Add a filter to the vendor list" | A change | Plan, then Build |
-| "We need a vendor onboarding module" | A new requirement | Design, Plan, then Build |
-| "We're thinking about vendor self-registration" | Still exploring | Design only, until you say it's ready |
+| "We need a vendor onboarding module" | A new requirement | Design first. Plan, then Build, when you ask for them |
+| "We're thinking about vendor self-registration" | Still exploring | Design only |
 
-When a design is ready, it offers to split it into epics, stories and tasks and publish them to your board. Even then, nothing reaches the board until you confirm. After any step that wrote something, it asks "Is this what you wanted?" so you can fix things early.
+Design makes the design and nothing else. When it is complete, it suggests the next step, usually `/evyasys:Plan`, which writes the stories and tasks from it. Nothing reaches the board until you confirm. After any step that wrote something, it asks "Is this what you wanted?" so you can fix things early.
 
 ## The commands
 
@@ -90,17 +131,17 @@ Every command explains itself: `/evyasys:<Command> --help` (for example `/evyasy
 
 | Command | What it does |
 |---|---|
-| `/evyasys:Setup` | Choose board, notifications and Git rules; enter credentials |
+| `/evyasys:Setup` | Choose board, notifications, your role and Git rules (Git is optional); enter credentials; optionally let the server check that every pull request builds |
 | `/evyasys:Docs` | Generate docs, rules, guides and module knowledge; bring old module docs up to the standard |
 | `/evyasys:Architecture` | Scan the structure, write the architecture documents, advise generics, module layout, queries and theme, design a core where none exists. **Your `client/` folder always wins over ours** |
 | `/evyasys:Security` | Scan for what is proven (not for what is merely imaginable), find the security controls that exist and the ones missing, write the security documents, draft stories for gaps. Works with Architecture. **Your `client/` folder always wins over ours** |
-| `/evyasys:Design` | Understand the idea, ask every feature question up front, then produce a contract and a mockup in your app's own style |
+| `/evyasys:Design` | Read your app's real theme and behaviour, ask only the choices that are yours, then produce a contract and a mockup in your app's own style; only the final one is kept and shared. Design only: no stories, nothing on the board; it suggests the next step |
 | `/evyasys:Plan` | Requirement → epic → stories → tasks, with no duplicates and a quality check before anything is published |
 | `/evyasys:Build` | Code (and only the tests the change needs), spec, quality and security review, real checks, module docs, pull request |
 | `/evyasys:Qa` | One Excel of test scenarios per module (a tab per feature), unit + integration + E2E runs with progress and coverage, safe runs (never production, never the live database), grouped bugs, GO / NO-GO, sign-off, release notes. `/evyasys:Qa guide` teaches as it asks |
 | `/evyasys:Update` | Get the newer version |
 | `/evyasys:Repair` | Clean reinstall of a broken plugin state |
-| `/evyasys:Diagnose` | 20-point read-only health check |
+| `/evyasys:Diagnose` | 21-point read-only health check |
 
 Each command runs a fixed team of specialist agents (scout, architect, writer, reviewers…) that you don't have to pick. The roster is in [.ai/core/agent-roster.md](.ai/core/agent-roster.md); each command is explained in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 
@@ -142,7 +183,7 @@ For large systems, the most useful thing is knowing where an answer lives. Every
 
 Code that belongs to no single module (shared validators, helpers, base components) goes in the same set under `shared/`.
 
-**For every AI tool, structure by structure.** `/evyasys:Docs` writes `AGENTS.md` (root and per folder) as well as `CLAUDE.md`, so Codex, Copilot, Cursor and the rest follow the same rules. A specialist agent is created for each layer, project or service of your code, plus step-by-step playbooks (with skills) for the tasks you repeat. If your project already has its own `AGENTS.md`, `.ai/` or `.claude/` folders, they are kept and linked, never overwritten — and no `CLAUDE.md` is added that would hide your `AGENTS.md`.
+**For every AI tool, structure by structure.** `/evyasys:Docs` writes `AGENTS.md` (root and per folder) as well as `CLAUDE.md`, so Codex, Copilot, Cursor and the rest follow the same rules. A specialist agent is created for each layer, project or service of your code, plus step-by-step playbooks (with skills) for the tasks you repeat. If your project already has its own `AGENTS.md`, `.ai/` or `.claude/` folders, they are kept and linked, never overwritten. What you change in our documents stays too: the next run only adds what is new — and no `CLAUDE.md` is added that would hide your `AGENTS.md`.
 
 **One place for your documents.** Anything that helps — a brief, wireframes, screenshots, specs, sample data — goes in an `inputs/` folder next to the work it belongs to: `.evyasys/knowledge/design/<id>/inputs/` for a design, `board/epics/<id>/inputs/` for an epic, the story's own folder for a story, or `.evyasys/knowledge/inputs/<name>/` for a requirement that has nothing yet. The command tells you the folder when it starts and reads what you put there before it asks, so you answer less. Every command also begins from one small, free reading list (project context, memory, the module documents it needs, what's already decided), so it never re-reads what it doesn't need.
 
@@ -167,9 +208,10 @@ You never edit these by hand. `/evyasys:Docs` creates them the first time (and r
 | Guarantee | How |
 |---|---|
 | Nothing on production is created, changed or deleted | Environments are classified. `prod` and unknown ones are read-only in code, with no override |
-| Protected branches change only through a pull request | A Claude hook, git hooks and optional server protection. Nothing is ever merged for you |
+| Starting a task never loses work | Its own branch from the latest version, after your yes. Unsaved files are saved or taken along — never stashed or overwritten |
+| Protected branches (`main`, `develop`, `release`, …) change only through a pull request | A Claude hook, git hooks and optional server protection. Nothing is ever merged for you |
 | Git operations you choose are switched off | Setup can disable `push`, `pull`, `switch` and others per project |
-| No pull request without proof | The verdict, pass rate and a complete delivery report are computed from evidence |
+| No ready pull request without proof | "Save my work" opens a draft; the verdict, pass rate and a complete delivery report, computed from evidence, make it ready |
 | A leaked credential or a confirmed new critical flaw never ships — and nothing else is held up by security | The review and a scan inform every story; only those stop it — a credential in code, disabled certificate or token verification, or a reviewer-confirmed critical flaw this change introduced (`security_gate: warn`, the default; `block` is stricter, `off` is notes only), and a failure of the security layer itself never blocks delivery |
 | Nothing is sent without approval | Every board update, notification, bug and overwrite asks first |
 | Secrets stay local | Encrypted on your machine, never committed or logged |
@@ -180,6 +222,6 @@ Everything is in `.evyasys/` in your repo (commit it): `project.yaml` · `board/
 
 ## More
 
-[Getting started](docs/GETTING_STARTED.md) · [Commands in detail](docs/COMMANDS.md) · [Configuration & tools](docs/CONFIGURATION.md) · [Troubleshooting, update, FAQ](docs/TROUBLESHOOTING.md) · [Quick start](QUICKSTART.md) · [All docs](docs/REFERENCE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE) © Evyasys Software Solutions
+[Getting started](docs/GETTING_STARTED.md) · [Commands in detail](docs/COMMANDS.md) · [Git workflow](docs/GIT_WORKFLOW.md) · [Configuration & tools](docs/CONFIGURATION.md) · [Troubleshooting, update, FAQ](docs/TROUBLESHOOTING.md) · [Quick start](QUICKSTART.md) · [All docs](docs/REFERENCE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE) © Evyasys Software Solutions
 
 <sub>Keywords: Claude Code plugin · AI SDLC · AI agent workflow · Azure DevOps automation · Jira · GitHub Projects · Microsoft Teams notifications · user story generator · sprint planning with AI · AI code review · AI security review · module documentation · RAG knowledge base · QA test plan Excel · Playwright · release notes automation · documentation generator · wireframe and mockup design · protected branches · pull request automation.</sub>

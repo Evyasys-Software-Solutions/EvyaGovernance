@@ -41,7 +41,7 @@ test('install: every layer lands, is idempotent, verifies clean, and keeps other
   const first = installer.install(root, { extraProtected: ['staging'] });
   assert.deepEqual(first.problems, []);
   assert.ok(first.hooksPathSet);
-  for (const rel of ['.claude/hooks/evyasys-git-guard.js', '.githooks/pre-commit', '.githooks/pre-merge-commit', '.githooks/pre-push', '.evyasys/git-policy.json', '.claude/settings.json', '.gitattributes']) {
+  for (const rel of ['.claude/hooks/evyasys-git-guard.cjs', '.githooks/pre-commit', '.githooks/pre-merge-commit', '.githooks/pre-push', '.evyasys/git-policy.json', '.claude/settings.json', '.gitattributes']) {
     assert.ok(first.written.includes(rel), rel);
   }
   const json = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
@@ -80,13 +80,13 @@ test('install: outside a git repository the files are written and the user is to
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-gi-norepo-'));
   const result = installer.install(root);
   assert.match(result.problems.join('\n'), /not a git repository/);
-  assert.ok(fs.existsSync(path.join(root, '.claude', 'hooks', 'evyasys-git-guard.js')));
+  assert.ok(fs.existsSync(path.join(root, '.claude', 'hooks', 'evyasys-git-guard.cjs')));
 });
 
 test('verify: spots a stale guard copy and a missing registration', () => {
   const { root } = repo();
   installer.install(root);
-  fs.appendFileSync(path.join(root, '.claude', 'hooks', 'evyasys-git-guard.js'), '\n// old\n');
+  fs.appendFileSync(path.join(root, '.claude', 'hooks', 'evyasys-git-guard.cjs'), '\n// old\n');
   fs.writeFileSync(path.join(root, '.claude', 'settings.json'), '{}');
   const text = installer.verify(root).join('\n');
   assert.match(text, /out of date/);
@@ -123,7 +123,7 @@ test('git hooks end to end: a real commit on main and a real push to main are re
 test('git hooks fall back to the built-in names when node or the guard copy is unavailable', () => {
   const { root, git } = repo();
   installer.install(root);
-  fs.rmSync(path.join(root, '.claude', 'hooks', 'evyasys-git-guard.js'));
+  fs.rmSync(path.join(root, '.claude', 'hooks', 'evyasys-git-guard.cjs'));
   fs.writeFileSync(path.join(root, 'b.txt'), 'b');
   git('add', 'b.txt');
   const blocked = git('commit', '-q', '-m', 'on main');
@@ -131,4 +131,137 @@ test('git hooks fall back to the built-in names when node or the guard copy is u
   assert.match(blocked.stderr, /protected/);
   git('checkout', '-q', '-b', 'feature/y');
   assert.equal(git('commit', '-q', '-m', 'ok').status, 0);
+});
+
+// ── "type": "module" projects ─────────────────────────────────────────────────
+
+const asClaude = (root, command) => spawnSync(process.execPath, [path.join(root, installer.GUARD_REL)], { cwd: root, encoding: 'utf8', input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: root }) });
+const OLD = '.claude/hooks/evyasys-git-guard.js';
+
+/** What an earlier version left behind: .js copy, .js registration, git hooks that run it. */
+function oldInstall(root) {
+  installer.install(root);
+  const swap = (rel) => { const f = path.join(root, rel); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('evyasys-git-guard.cjs').join('evyasys-git-guard.js')); };
+  fs.renameSync(path.join(root, installer.GUARD_REL), path.join(root, OLD));
+  ['.claude/settings.json', ...installer.GIT_HOOKS.map(h => `.githooks/${h}`)].forEach(swap);
+  fs.rmSync(installer.sharedDir(root), { recursive: true });
+  spawnSync('git', ['config', 'core.hooksPath', '.githooks'], { cwd: root });
+}
+
+test('a project with "type": "module": Claude is guarded, main refuses a commit, a feature branch takes one', () => {
+  const { root, git } = repo();
+  fs.writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  installer.install(root);
+  assert.equal(asClaude(root, 'git push origin main').status, 2);
+  assert.equal(asClaude(root, 'git status').status, 0);
+  git('add', 'package.json');
+  const onMain = git('commit', '-q', '-m', 'x');
+  assert.notEqual(onMain.status, 0);
+  assert.match(onMain.stderr, /protected branch/);
+  git('checkout', '-q', '-b', 'feature/x');
+  assert.equal(git('commit', '-q', '-m', 'x').status, 0);
+});
+
+test('an earlier .js install is replaced: one registration, no old copy, git works again', () => {
+  const { root, git } = repo();
+  oldInstall(root);
+  assert.equal(installer.brokenAsModule(root), false, 'it still works in an ordinary project');
+  fs.writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  assert.equal(installer.brokenAsModule(root), true);
+  assert.match(installer.verify(root).join('\n'), /older version and cannot run in this project/);
+  git('checkout', '-q', '-b', 'feature/x');
+  assert.notEqual(git('commit', '-q', '--allow-empty', '-m', 'x').status, 0, 'the defect: every commit was refused');
+
+  const result = installer.install(root);
+  assert.deepEqual(result.removed, [OLD]);
+  assert.deepEqual(installer.verify(root), []);
+  const hooks = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8')).hooks.PreToolUse;
+  assert.equal(hooks.length, 1);
+  assert.match(hooks[0].hooks[0].command, /evyasys-git-guard\.cjs/);
+  assert.equal(git('commit', '-q', '--allow-empty', '-m', 'x').status, 0);
+  assert.deepEqual(installer.install(root).written, []);
+});
+
+// ── Every branch and every worktree ───────────────────────────────────────────
+
+const PLUGIN_GUARD = path.join(__dirname, '..', 'scripts', 'lib', 'git-guard.js');
+const viaPlugin = (cwd, command, project = cwd) => spawnSync(process.execPath, [PLUGIN_GUARD, '--installed-only'], {
+  cwd, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project }, input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd }),
+});
+
+test('a branch or worktree without our files is protected all the same: git hooks, project branches and Claude', () => {
+  const { root, git } = repo();
+  const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-bare-'));
+  spawnSync('git', ['init', '-q', '--bare', bare]);
+  git('remote', 'add', 'origin', bare);
+  git('branch', 'staging');
+  git('checkout', '-q', '-b', 'chore/setup');
+  installer.install(root, { extraProtected: ['staging'], blockedOperations: ['rebase'] });
+  git('add', '-A');
+  assert.equal(git('commit', '-q', '-m', 'setup').status, 0);
+
+  for (const branch of ['main', 'staging']) {
+    assert.equal(git('checkout', '-q', branch).status, 0);
+    assert.ok(!fs.existsSync(path.join(root, '.githooks')) && !fs.existsSync(path.join(root, installer.GUARD_REL)));
+    const commit = git('commit', '-q', '--allow-empty', '-m', 'x');
+    assert.notEqual(commit.status, 0, branch);
+    assert.match(commit.stderr, /is a protected branch/);
+    assert.notEqual(git('push', '-q', 'origin', branch).status, 0, branch);
+    assert.equal(viaPlugin(root, 'git commit -m x').status, 2, branch);
+  }
+  assert.equal(viaPlugin(root, 'git rebase x').status, 2);
+  assert.deepEqual(git('ls-remote', '--heads', 'origin').stdout, '');
+
+  git('checkout', '-q', 'chore/setup');
+  const other = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'evya-wt-')), 'tree');
+  assert.equal(git('worktree', 'add', '-q', other, 'main').status, 0);
+  const inTree = spawnSync('git', [...IDENT, 'commit', '--allow-empty', '-m', 'x'], { cwd: other, encoding: 'utf8' });
+  assert.notEqual(inTree.status, 0);
+  assert.match(inTree.stderr, /protected/);
+  assert.equal(viaPlugin(root, `git -C "${other}" commit -m x`).status, 2);
+  assert.equal(viaPlugin(root, `cd "${other}" && git commit -m x`).status, 2);
+  assert.equal(viaPlugin(root, 'git commit -m x').status, 0);
+  assert.equal(viaPlugin(root, 'git checkout main && cd .claude && git commit -m x').status, 2);
+  assert.equal(viaPlugin(other, `cd "${root}" && git commit -m x`, other).status, 0, 'the folder the command works in counts');
+});
+
+test('the plugin\'s own hook says nothing in a project where Setup did not install the guard', () => {
+  const { root } = repo();
+  const said = viaPlugin(root, 'git commit -m x && git push origin main');
+  assert.deepEqual([said.status, said.stdout, said.stderr], [0, '', '']);
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8'));
+  assert.match(hooks.PreToolUse[0].hooks[0].command, /git-guard\.js" --installed-only$/);
+});
+
+test('upgrade: .githooks moves over, a moved project is repaired, and a folder that also holds hooks of the project stays in use', () => {
+  const { root, git } = repo();
+  const hooksPath = () => git('config', '--get', 'core.hooksPath').stdout.trim();
+  oldInstall(root);
+  assert.match(installer.verify(root).join('\n'), /only cover branches that contain them/);
+  assert.deepEqual(installer.install(root).problems, []);
+  assert.ok(path.isAbsolute(hooksPath()) && hooksPath().endsWith('/.git/evyasys/hooks'));
+  git('config', 'core.hooksPath', 'X:/earlier/place/.git/evyasys/hooks');
+  assert.match(installer.verify(root).join('\n'), /not active/);
+  assert.deepEqual(installer.install(root).problems, []);
+  assert.deepEqual(installer.verify(root), []);
+
+  git('config', 'core.hooksPath', '.githooks');
+  fs.writeFileSync(path.join(root, '.githooks', 'commit-msg'), '#!/bin/sh\nexit 0\n');
+  const kept = installer.install(root);
+  assert.match(kept.problems.join('\n'), /hooks of your own \(commit-msg\)/);
+  assert.equal(hooksPath(), '.githooks');
+});
+
+test('upgrade: a file that is not ours, or that a settings file still runs, is never deleted', () => {
+  const { root } = repo();
+  fs.mkdirSync(path.join(root, '.claude', 'hooks'), { recursive: true });
+  fs.writeFileSync(path.join(root, OLD), '// my own script\n');
+  assert.deepEqual(installer.install(root).removed, []);
+  assert.equal(fs.readFileSync(path.join(root, OLD), 'utf8'), '// my own script\n');
+
+  const used = repo().root;
+  oldInstall(used);
+  fs.writeFileSync(path.join(used, '.claude', 'settings.local.json'), '{"x":"evyasys-git-guard.js"}');
+  assert.deepEqual(installer.install(used).removed, []);
+  assert.ok(fs.existsSync(path.join(used, OLD)));
 });

@@ -17,6 +17,10 @@ function repo(remote) {
   return root;
 }
 
+// The person's settings and credentials live in the home folder; tests get one of their own.
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-setup-home-'));
+Object.assign(process.env, { HOME, USERPROFILE: HOME });
+
 const CONFIG = {
   pm_tool: 'local', notification_tool: 'none', compress_preference: 'keep',
   git_enabled: 'yes', git_remote: 'origin', git_base_branch: 'main', git_protected_branches: 'staging, hotfix/*, bad branch;rm',
@@ -43,26 +47,31 @@ test('setup: the git step saves flat git: keys, installs every guard layer and r
   const root = repo('https://dev.azure.com/org/Proj/_git/repo');
   const { out, cfg } = await runSetup(root, CONFIG);
 
-  assert.deepEqual(cfg.git, {
-    configured: true, remote: 'origin', baseBranch: 'main', protectedBranches: ['staging', 'hotfix/*'], branchPrefix: 'feature/',
-    prEnabled: true, draft: false, stateAfterPr: 'Ready for QA', taskState: 'Done', reviewEnabled: true, blockedOperations: [],
+  const { raw, types, ...git } = cfg.git;
+  assert.deepEqual(git, {
+    configured: true, enabled: true, remote: 'origin', baseBranch: 'main', productionBranch: '', protectedBranches: ['staging', 'hotfix/*'],
+    alias: '', branchPattern: '', typesSaved: false, branchPrefix: 'feature/', commitStyle: 'conventional',
+    prEnabled: true, draft: false, draftFirst: true, stateAfterFirstCommit: 'In Progress', stateAfterPr: 'Ready for QA', stateAfterIntegration: 'Ready for QA', stateAfterProduction: 'Done',
+    automation: 'off', mainIsLive: false, qaAssignee: '', owner: '', taskState: 'Done', prChecks: false, aikidoScan: false, reviewEnabled: true, blockedOperations: [],
   });
+  assert.deepEqual(types.map(t => t.name), ['feature', 'bugfix', 'feedback', 'hotfix']);
   assert.deepEqual(gitInstall.verify(root), []);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.evyasys/git-policy.json'), 'utf8')).protected, ['hotfix/*', 'staging']);
   assert.match(out, /Protected branches — main, master, develop.*staging, hotfix\/\*/);
-  assert.match(out, /Commit the new files on a branch and merge them through a pull request/);
+  assert.match(out, /Say "save my work" and I put them on a branch of their own, with a pull request/);
   assert.match(out, /Azure DevOps → Repos → Branches/, 'manual server steps for Azure Repos');
   assert.match(out, /Git:\s+protected branches guarded · pull requests on \(base main\)/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, '.evyasys/project.yaml'), 'utf8'), /bad branch/);
 });
 
-test('setup: answering no changes nothing — no guard, no git: section, and Build keeps its older behaviour', async () => {
+test('setup: answering no is recorded, installs nothing and turns pull requests off', async () => {
   const root = repo('https://github.com/o/r.git');
-  const { cfg } = await runSetup(root, { ...CONFIG, git_enabled: 'no' });
-  assert.equal(cfg.git.configured, false);
+  const { cfg, out } = await runSetup(root, { ...CONFIG, git_enabled: 'no' });
+  assert.deepEqual([cfg.git.configured, cfg.git.enabled], [true, false]);
+  assert.match(out, /Git is off for this project — everything else works the same/);
   assert.equal(cfg.git.prEnabled, false);
   assert.ok(!fs.existsSync(path.join(root, '.githooks')));
-  assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-git-guard.js')));
+  assert.ok(!fs.existsSync(path.join(root, '.claude/hooks/evyasys-git-guard.cjs')));
 });
 
 test('setup: PRs can be switched off while the guard stays on; re-running keeps everything and changes nothing', async () => {
@@ -108,10 +117,94 @@ test('git-protect: request body forbids force pushes and deletion, includes admi
   assert.match(gitProtect.manualSteps('https://github.com/o/r', ['main', 'release/*'], 2).join('\n'), /main, release\/\*[\s\S]*approvals: 2/);
 });
 
+/** Answers like `gh api`: `rules` per branch, everything sent is remembered. */
+function fakeGh(rules) {
+  const sent = [];
+  const run  = (_root, args, input) => {
+    const branch = args.find(a => a.startsWith('repos/')).split('/')[4];
+    if (args.includes('PUT')) { sent.push({ branch, body: JSON.parse(input) }); return { status: 0, stdout: '{}', stderr: '' }; }
+    return typeof rules[branch] === 'string' ? { status: 1, stdout: '', stderr: rules[branch] } : { status: 0, stdout: JSON.stringify(rules[branch]), stderr: '' };
+  };
+  return { sent, run };
+}
+
+test('git-protect: rules a branch already has are carried over and only made stricter; unreadable rules are never replaced', () => {
+  const on = { enabled: true };
+  const gh = fakeGh({
+    main: {
+      required_status_checks: { strict: true, contexts: ['build', 'scan'], checks: [{ context: 'build', app_id: 15368 }, { context: 'scan', app_id: null }] },
+      enforce_admins: { enabled: false }, allow_force_pushes: on, required_linear_history: on, required_conversation_resolution: on,
+      required_pull_request_reviews: { required_approving_review_count: 2, require_code_owner_reviews: true, dismissal_restrictions: { users: [{ login: 'ann' }], teams: [{ slug: 'leads' }], apps: [] } },
+      restrictions: { users: [], teams: [{ slug: 'release' }], apps: [{ slug: 'bot' }] },
+    },
+    develop: 'gh: Branch not protected (HTTP 404)',
+    release: 'gh: Not Found (HTTP 404)',
+    dev:     { enforce_admins: on, required_pull_request_reviews: { required_approving_review_count: 1, dismiss_stale_reviews: true } },
+  });
+  const result = gitProtect.applyGithub({ repoRoot: os.tmpdir(), remoteUrl: 'https://github.com/o/r', branches: ['main', 'develop', 'release', 'dev'], requiredReviews: 1, run: gh.run });
+  assert.deepEqual(result.map(r => r.ok), [true, true, false, true]);
+  assert.match(result[2].error, /could not be read, so nothing was changed/);
+  assert.equal(result[3].unchanged, true);
+  assert.deepEqual(gh.sent.map(s => s.branch), ['main', 'develop']);
+
+  const [{ body }] = gh.sent;
+  assert.deepEqual(body.required_status_checks, { strict: true, checks: [{ context: 'build', app_id: 15368 }, { context: 'scan', app_id: -1 }] });
+  assert.deepEqual([body.enforce_admins, body.allow_force_pushes, body.required_linear_history, body.required_conversation_resolution], [true, false, true, true]);
+  assert.deepEqual([body.required_pull_request_reviews.required_approving_review_count, body.required_pull_request_reviews.require_code_owner_reviews], [2, true]);
+  assert.deepEqual(body.required_pull_request_reviews.dismissal_restrictions, { users: ['ann'], teams: ['leads'], apps: [] });
+  assert.deepEqual(body.restrictions, { users: [], teams: ['release'], apps: ['bot'] });
+  assert.equal(gh.sent[1].body.required_status_checks, null);
+});
+
+test('setup: the page about the Git workflow is written; CLAUDE.md is touched only after a yes; Git off takes our part away again', async () => {
+  const root = repo('https://github.com/o/r.git');
+  const page = path.join(root, '.evyasys/GIT_WORKFLOW.md');
+  fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# Mine\n');
+  const no = async question => !/CLAUDE\.md/.test(question);
+  await runSetup(root, { ...CONFIG, git_owner: 'ann@example.com' }, no);
+  assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), '# Mine\n');
+  assert.match(fs.readFileSync(page, 'utf8'), /Nothing goes straight into `main`, `staging`/);
+  assert.doesNotMatch(fs.readFileSync(page, 'utf8'), /ann@|\d{4}-\d{2}-\d{2}/, 'no names, no dates');
+
+  assert.doesNotMatch((await runSetup(root, CONFIG)).out, /CONFIRM: Add a short part/, 'a no is not asked again');
+  const yes = await runSetup(root, { ...CONFIG, git_pointer: 'yes' });
+  assert.match(yes.out, /CONFIRM: Add a short part to CLAUDE\.md/);
+  const claude = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+  assert.match(claude, /^# Mine\n[\s\S]*Git — mandatory[\s\S]*GIT_WORKFLOW\.md/);
+  assert.doesNotMatch(claude, /docs\/INDEX|CONTEXT\.md/, 'only what exists is named');
+  assert.doesNotMatch((await runSetup(root, CONFIG)).out, /CONFIRM: Add a short part/, 'asked once');
+
+  fs.appendFileSync(page, '\nWe release on Tuesdays.\n');
+  await runSetup(root, { ...CONFIG, git_enabled: 'no' });
+  assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), '# Mine\n');
+  assert.ok(!fs.existsSync(path.join(root, 'AGENTS.md')));
+  assert.match(fs.readFileSync(page, 'utf8'), /We release on Tuesdays\./);
+  assert.doesNotMatch(fs.readFileSync(page, 'utf8'), /The rules/);
+});
+
+test('setup: a changed integration branch gives up the old one, also when a question interrupts the run', () => {
+  const { spawnSync } = require('child_process');
+  const root = repo('https://github.com/o/r.git');
+  const run  = (base, answers) => spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'run-skill-hook.js'), 'setup', '--result', '-', ...(answers ? ['--answers', answers] : [])],
+    { cwd: root, encoding: 'utf8', input: `<!-- EVYACONFIG\n${JSON.stringify({ ...CONFIG, git_protected_branches: '', git_base_branch: base, git_pointer: 'yes' })}\n-->`, env: { ...process.env, EVYASYS_REPO_ROOT: root, EVYASYS_DRY_RUN: '0' } });
+  const names = () => JSON.parse(fs.readFileSync(path.join(root, '.evyasys/git-policy.json'), 'utf8')).protected;
+  const yaml  = path.join(root, '.evyasys/project.yaml');
+  assert.equal(run('work').status, 3);
+  assert.ok(!fs.existsSync(yaml), 'nothing is written while a question is open');
+  assert.equal(run('work', 'no').status, 0);
+  assert.deepEqual(names(), ['work']);
+
+  assert.equal(run('integ').status, 3);
+  assert.match(fs.readFileSync(yaml, 'utf8'), /base_branch: "work"/);
+  assert.equal(run('integ', 'no').status, 0);
+  assert.match(fs.readFileSync(yaml, 'utf8'), /base_branch: "integ"/);
+  assert.deepEqual(names(), ['integ']);
+});
+
 test('blocked operations: only known operations are saved, written to the policy and read back by the guard and Build', () => {
   const fsx = require('fs'); const osx = require('os'); const pathx = require('path');
-  const settings = require('../scripts/lib/setup-git').gitSettings({ git_blocked_operations: 'Push, pull, rm -rf, switch' });
-  assert.equal(settings.blocked_operations, 'push,pull,switch');
+  const settings = require('../scripts/lib/setup-git').readAnswers({ git_enabled: 'yes', git_blocked_operations: 'Push, pull, rm -rf, switch' });
+  assert.equal(settings.settings.blocked_operations, 'push,pull,switch');
   const repo = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'evya-blocked-'));
   require('../scripts/lib/git-install').install(repo, { blockedOperations: ['push', 'Pull'] });
   assert.deepEqual(require('../scripts/lib/git-guard').loadBlockedOperations(repo), ['pull', 'push']);

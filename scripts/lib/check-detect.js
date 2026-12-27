@@ -11,7 +11,8 @@
  *       "skip": ["build"] }
  *
  * API:
- *   detect(repoRoot)       → { stack, checks: [{ name, command, related?, scoped?, source }] }
+ *   detect(repoRoot, { server }?) → { stack, checks: [{ name, command, related?, scoped?, source }] }     server: as a Linux build server would run them,
+ *                                   whatever this computer is
  *   configFiles(repoRoot)  → existing check-configuration files (package.json, tool configs, checks.json…)
  *   CHECK_ORDER, SAFE_FILE_RE
  *
@@ -90,10 +91,10 @@ function detectNode(repoRoot) {
   };
 }
 
-function detectPython(repoRoot) {
+function detectPython(repoRoot, { server = false } = {}) {
   const hasPy = ['pyproject.toml', 'setup.py', 'requirements.txt', 'pytest.ini'].some(f => exists(repoRoot, f));
   if (!hasPy) return null;
-  const py   = pythonCommand();
+  const py   = server ? 'python' : pythonCommand();
   const toml = readText(repoRoot, 'pyproject.toml');
   const checks = [];
   if (/\[tool\.black\]/.test(toml))                                checks.push({ name: 'format', command: `${py} -m black --check .`, scoped: `${py} -m black --check {files}`, source: 'pyproject.toml' });
@@ -137,7 +138,9 @@ function detectGo(repoRoot) {
   ] } : null;
 }
 
-function wrapper(repoRoot, base) {
+function wrapper(repoRoot, base, server) {
+  // Written on Windows, the file often lost its right to be executed; the shell reads it all the same.
+  if (server) return exists(repoRoot, base) ? `sh ./${base}` : null;
   const win = process.platform === 'win32';
   if (win && exists(repoRoot, `${base}.cmd`))  return `${base}.cmd`;
   if (win && exists(repoRoot, `${base}.bat`))  return `${base}.bat`;
@@ -145,16 +148,16 @@ function wrapper(repoRoot, base) {
   return null;
 }
 
-function detectJvm(repoRoot) {
+function detectJvm(repoRoot, { server = false } = {}) {
   if (exists(repoRoot, 'pom.xml')) {
-    const mvn = wrapper(repoRoot, 'mvnw') || 'mvn';
+    const mvn = wrapper(repoRoot, 'mvnw', server) || 'mvn';
     return { stack: 'maven', checks: [
       { name: 'build', command: `${mvn} -q -B -DskipTests package`, source: 'maven' },
       { name: 'test', command: `${mvn} -q -B test`, source: 'maven' },
     ] };
   }
   if (exists(repoRoot, 'build.gradle') || exists(repoRoot, 'build.gradle.kts')) {
-    const gradle = wrapper(repoRoot, 'gradlew') || 'gradle';
+    const gradle = wrapper(repoRoot, 'gradlew', server) || 'gradle';
     return { stack: 'gradle', checks: [
       { name: 'build', command: `${gradle} assemble -q`, source: 'gradle' },
       { name: 'test', command: `${gradle} test -q`, source: 'gradle' },
@@ -203,9 +206,9 @@ function applyOverrides(repoRoot, checks) {
  * `related` runs the tests an edit can affect ({files} = changed files, or the affected test files / Go packages
  * when relatedUses is 'tests' / 'packages'); `scoped` lints or formats only the changed files with the listed extensions.
  */
-function detect(repoRoot) {
+function detect(repoRoot, options = {}) {
   const detectors = [detectNode, detectPython, detectDotnet, detectGo, detectJvm, detectRust, detectPhp];
-  const hit = detectors.map(d => d(repoRoot)).find(r => r && r.checks.length > 0) || { stack: 'unknown', checks: [] };
+  const hit = detectors.map(d => d(repoRoot, options)).find(r => r && r.checks.length > 0) || { stack: 'unknown', checks: [] };
   return { stack: hit.stack, checks: applyOverrides(repoRoot, hit.checks) };
 }
 

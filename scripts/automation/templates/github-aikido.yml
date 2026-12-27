@@ -1,0 +1,60 @@
+# Written by /evyasys:Setup. Guide: docs/GIT_WORKFLOW.md in the Evyasys plugin.
+# Aikido looks for new security problems in a pull request. Without the secret AIKIDO_API_KEY nothing is scanned and nothing fails.
+# After https://help.aikido.dev/code-scanning/local-code-scanning — it needs an Aikido account for local scanning.
+# You may edit this file (for example --fail-on); Setup then leaves it alone and says so.
+name: Evyasys security scan
+
+# In a merge queue nothing is scanned again: the scan is skipped there, which GitHub counts as passed, so the queue never waits for it.
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evyasys-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  key:
+    name: Is a security scan set up
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.look.outputs.ready }}
+    steps:
+      - id: look
+        env:
+          AIKIDO_API_KEY: ${{ secrets.AIKIDO_API_KEY }}
+        run: |
+          if [ -n "$AIKIDO_API_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Evyasys::No security scan: the secret AIKIDO_API_KEY is not set, or this pull request comes from a fork."
+          fi
+
+  scan:
+    name: Aikido security scan
+    needs: key
+    if: needs.key.outputs.ready == 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: __IMAGE__
+    steps:
+      - uses: actions/checkout@__CHECKOUT__
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan what this pull request changes
+        shell: sh
+        env:
+          AIKIDO_API_KEY: ${{ secrets.AIKIDO_API_KEY }}
+          REPOSITORY: ${{ github.event.repository.name }}
+          BRANCH: ${{ github.head_ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          aikido-local-scanner scan . --repositoryname "$REPOSITORY" --branchname "$BRANCH" --gating-mode pr --fail-on critical --git-based-pr-gating --base-commit-id "$BASE" --head-commit-id "$HEAD"

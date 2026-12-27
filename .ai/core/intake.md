@@ -9,10 +9,10 @@ Used by the router (`evyasys-router`) whenever someone describes work in plain w
 | **Ask** | "how does X work", "where is Y validated", "what happens when Z", "what fields does the invoice have" | Answer from the module knowledge base (`.evyasys/knowledge/modules/<module>/`, the document that fits the question), then the code if the docs are silent. Cite the file. If the answer was missing or wrong in the docs, say so and offer `/evyasys:Docs --modules <name>`. | none — no specialist, no command | no |
 | **Tweak** | a small, clear change to something that exists: a label, a limit, a rule, one field, a bug with a known cause | `Plan --quick` (one story, one batch of questions, one review) → `Build` | plan-scout · plan-architect · task-writer · plan-reviewer, then Build's | board + code |
 | **Change** | a defined change to existing behaviour with several parts: a story ID, a ticket, "add X to the Y screen" | `Plan` (or the existing story) → `Build` | per command | board + code |
-| **New** | a new feature, screen, module or workflow; "we need …"; a requirement or document | `Design` (when there is UI or workflow impact) → `Plan` → `Build` | per command | local files, then board, then code |
-| **Discover** | an idea or a problem still being shaped: "we are thinking about …", "what would it take to …", "explore", an unclear scope | `Design` only, until the person says it is ready — then offer the split (step 4) | app-mapper · workflow-designer · ui-designer · design-reviewer | local files only |
+| **New** | a new feature, screen, module or workflow; "we need …"; a requirement or document | `Design` when there is UI or workflow impact: it ends with the finished design. `Plan`, then `Build`, each when the person asks for it. No UI or workflow impact: `Plan` → `Build` | per command | Design: local files only; Plan: board; Build: code |
+| **Discover** | an idea or a problem still being shaped: "we are thinking about …", "what would it take to …", "explore", an unclear scope | `Design` only: it makes the design, suggests the next step and stops (step 4) | app-mapper · workflow-designer · ui-designer · design-reviewer | local files only |
 
-Signals beyond the words: an existing story ID or `_UserStory.md` (Build or Qa, not Plan); an existing design id (Plan from it); a screen or workflow impact (Design); a one-line change with a known file (Tweak); a question mark and no verb of change (Ask).
+Signals beyond the words: an existing story ID or `_UserStory.md` (Build or Qa, not Plan); an existing design id (a change to how it looks or works → Design; "plan it", "write the stories" → Plan from it); a screen or workflow impact (Design); a one-line change with a known file (Tweak); a question mark and no verb of change (Ask).
 
 ## 2. Confirm the reading — one short message, only when it matters
 
@@ -30,15 +30,16 @@ Signals beyond the words: an existing story ID or `_UserStory.md` (Build or Qa, 
 
 Run the chosen command exactly as typed (`.ai/core/agent-roster.md`; `skills/evyasys-router/SKILL.md` step 4): its questions, gates, hook and confirmations. Nothing is skipped because the request arrived as plain words. Specialists are spawned only for the steps the path contains — an Ask spawns none, a Tweak spawns the quick-plan trio and Build's, never Design's.
 
-## 4. From discovery to the board — offer the split
+**Its own branch, when the project uses Git.** A Tweak, Change or New request gets one as Build's first step, once the story has its ID (`git-flow.md`); do not create or mention one earlier. Pass on the person's own words where they matter: "hotfix" or "urgent fix on live" is the type, "from the release branch" is the base. Someone who only asks to start, to save, to get the latest version or where they are is served by `git-flow.md` directly. For people who test or design, offer "shall I get the latest version first?" before they start.
 
-When Design reports **ready** (computed, never declared): offer, in one message,
-`The design <id> is ready. Split it into epics, stories and tasks and publish them to <board>? (yes → /evyasys:Plan <id> · not yet → it stays local)`.
-Plan then divides it into epics, stories and tasks, and **asks before anything reaches the board** (its own confirmation, through the hook) — the board is never updated from an unconfirmed design. The same offer follows any requirement Plan finishes locally.
+## 4. After a design — suggest, then stop
+
+**Design makes designs, nothing else.** It writes no epic, story or task, touches no board, and never runs on into Plan, Build or Qa: not from a concept, not from a discovery, and not when the first request also said "and plan it". When the design is complete, its hook suggests one next step. Repeat it in the person's words, once, as a suggestion (`/evyasys:Plan with design "<id>"` creates the stories and tasks from it), and stop. When it is not complete, say what is still open and name no next command.
+Plan starts when the person asks for it after that. It divides the design into epics, stories and tasks, and **asks before anything reaches the board** (its own confirmation, through the hook).
 
 ## 5. Close the loop
 
-After a path that wrote something, finish with: what was done (files, story IDs, PR), what was not (anything declined), and **"Is this what you wanted? (done · or tell me what to change)"** — on a change request, re-enter the same path at the step it affects, not from the start. Offer the next step in the chain (Design → Plan → Build → Qa) with its effect in one line; never start it unasked.
+After a path that wrote something, finish with: what was done (files, story IDs, PR), what was not (anything declined), and **"Is this what you wanted? (done · or tell me what to change)"** — on a change request, re-enter the same path at the step it affects, not from the start. Suggest the next step in the chain (Design → Plan → Build → Qa) with its effect in one line; never start it unasked. After Design it is always only a suggestion (step 4).
 
 ## 6. Project memory — managed in any client, whenever it is needed
 

@@ -8,12 +8,14 @@
  * already seen in this session, nothing needs re-reading.
  *
  * CLI (from the repository root):
- *   node context-pack.js --command Build --story EVYA-1042 [--files a,b] [--text "request"]
+ *   node context-pack.js --command Build --story EVYA-1042 [--files a,b] [--text "request"] [--no-pr]
  *   node context-pack.js --command Design --design vendor-onboarding [--files a,b] [--text "request"]
  *   node context-pack.js --command Plan --epic EP-001 | --requirement vendor-onboarding [--text "request"]
  *   commands: Design | Plan | Build | Qa | Docs | Architecture | Diagnose | Ask (a plain-words question: only the module documents that can answer it)
  *
  * API: build(repoRoot, { command, story, design, epic, requirement, files, text }) → { command, read[], modules, inputs, decisions, design, notes[], skip[], approxTokens, fingerprint }
+ *      The CLI adds setup[]: features this command could use and this person has not set up yet (setup-needs.js), and for Build
+ *      delivery: { prFlow, shareOnly, review } (build-pr.js), the same answer the hook uses.
  */
 const fs     = require('fs');
 const path   = require('path');
@@ -195,15 +197,22 @@ function build(repoRoot, { command, story, design, epic, requirement, files = []
 
 function parseArgs(argv) {
   const out = {};
-  for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) out[argv[i].slice(2)] = argv[++i];
+  for (let i = 0; i < argv.length; i++) if (argv[i] === '--no-pr') out.noPr = true; else if (argv[i].startsWith('--')) out[argv[i].slice(2)] = argv[++i];
   return out;
 }
 
 if (require.main === module) {
   const a   = parseArgs(process.argv.slice(2));
   const out = build(require('./config').resolveRepoRoot(), { command: a.command, story: a.story, design: a.design, epic: a.epic, requirement: a.requirement, files: a.files ? a.files.split(',').map(s => s.trim()).filter(Boolean) : [], text: a.text || '' });
-  process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
-  if (out.error) process.exit(2);
+  (async () => {
+    // What this person has not set up yet and this command could use; never a reason for the pack to fail (.ai/core/setup-needs.md).
+    try { out.setup = require('./setup-needs').needs(await require('./config').loadConfig(), a.command); } catch { out.setup = []; }
+    if (String(a.command).toLowerCase() === 'build') {
+      try { out.delivery = require('./build-pr').deliveryOf(await require('./config').loadConfig(), { noPr: a.noPr }); } catch { out.delivery = { prFlow: false, shareOnly: false, review: false }; }
+    }
+    process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
+    if (out.error) process.exitCode = 2;
+  })();
 }
 
 module.exports = { build, MODULE_DOCS };

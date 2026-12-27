@@ -110,7 +110,7 @@ function scanText(text, rel) {
   return found;
 }
 
-/** Findings the change added in the named files, with the client's security settings applied (sec-scan.js): what was already in the file at HEAD is not charged to the story. */
+/** Findings the change added in the named files, with the client's security settings applied (sec-scan.js): what was in the file before this work began is not charged to the story. */
 function scanFiles(repoRoot, paths) {
   return require('./sec-scan').scanChangedFiles(repoRoot, paths).slice(0, MAX_FOUND);
 }

@@ -1,0 +1,27 @@
+# evyasys-automation — written by /evyasys:Setup. Guide: docs/GIT_WORKFLOW.md in the Evyasys plugin.
+# After a pull request was merged: update the stories, tell the team, write the release note.
+# It starts only after a merge, never for an open pull request, and runs no code of this project.
+# You may edit this file (for example the pool); Setup then leaves it alone and says so.
+trigger:
+  branches:
+    include: __BRANCHES__
+
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: deliver
+    displayName: Evyasys delivery
+    timeoutInMinutes: 10
+    steps:
+      - checkout: self
+        fetchDepth: 1
+        persistCredentials: false
+        sparseCheckoutDirectories: __FOLDER__
+      - script: node __FOLDER__/automation/scripts/automation/on-merge.js --host azure --step all
+        displayName: Update stories and tell the team
+        env:
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          __ENV__

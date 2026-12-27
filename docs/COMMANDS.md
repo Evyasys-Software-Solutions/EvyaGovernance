@@ -1,10 +1,10 @@
-# Evyasys — the 9 commands in detail
+# Evyasys — the 11 commands in detail
 
 > Short version: [README](../README.md). Every command asks before it changes your board, sends a message or overwrites a file; `EVYASYS_DRY_RUN=1` previews all of it.
 > Every delivery command ends its messages with a footer — the command, phase, agents working, time taken, a near-by estimate of the time left and what is next.
 
 ## `/evyasys:Setup`
-First-run wizard described in [Set up your project](../README.md#set-up-your-project-once). Safe to re-run — it remembers earlier answers and only asks for changes. It also offers optional context compression (see [Configuration](CONFIGURATION.md)).
+First-run wizard described in [Set up your project](../README.md#set-up-your-project-once). Safe to re-run — it shows what is set, asks only what is missing, and says for every question what it means, where it is used, what we recommend and what happens without it. `/evyasys:Setup status` only shows the settings. `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`, `release`, `you`) sets up one part only. Nothing is compulsory: a command that could use a missing part offers it once, says what happens without it, and remembers a "no" on your computer, for that project and that part. Setup lists it as skipped and does not ask again; `/evyasys:Setup <part>` switches it back on. All settings: [Settings and what they mean](CONFIGURATION.md#settings-and-what-they-mean). The first time it offers **Quick**: a few questions, suggestions for the rest. It also offers optional context compression (see [Configuration](CONFIGURATION.md)).
 
 ## `/evyasys:Docs`
 **Builds the knowledge every other command works from.** It scans your code and writes, under `.evyasys/`:
@@ -44,10 +44,12 @@ Then it **wires them into Claude Code** so nothing is skipped: a managed block i
 | Run | Mode |
 |---|---|
 | `/evyasys:Docs` or `--learn` | Everything, extending what exists |
-| `--update [path…]` | Named documents (or all) — only ever adds detail |
+| `--update [path…]` | Named documents (or all) — adds what is new and keeps what you changed |
 | `--retrain` | Only what your code changes since the last run affect |
 | `--modules [Name…]` | Module knowledge only — and **restores the standard**: a module that is missing a document, or has one in an old shape, is regenerated with every fact carried over |
 | `--check` | Health check, nothing written: structure, links, measured facts, wiring |
+
+**Edit the documents freely.** The next run compares part by part: what you changed stays, what you deleted stays away, new findings are added. Where you and the new version both changed the same part, yours stays, and you are told where to find ours. Documents from before this was recorded are asked about once: update them (a copy is kept) or keep them and only add new parts. Lines you write inside the Evyasys part of `CLAUDE.md` or `AGENTS.md` move right below it. Files that are built whole — the indexes, `docs/versions/*`, `.claude/…/evyasys-*` — are rebuilt; if you had edited one, a copy is kept in `.evyasys/.docs-state/history/`. Commit `.evyasys/.docs-state/` with the documents, so the comparison works for the whole team.
 
 ## `/evyasys:Architecture`
 
@@ -78,10 +80,12 @@ The step before Plan, for a feature with a screen or a workflow. Usually one per
 
 0. **Asks where your documents go.** Everything for a design lives in `.evyasys/knowledge/design/<id>/`. When you start, it creates that folder's `inputs/` sub-folder (with a short README) and asks you to drop requirement documents, wireframes, screenshots, specs or sample data there — or say "none". It reads what you put there before asking questions, so you answer less. The generated `.evyasys/knowledge/design/README.md` lists every design grouped by module.
 1. **Maps what exists** — screens, workflow, rules and roles of the module, and what the code already answers.
-2. **Asks every question in one batch**, each with a default — including the standard behaviour that is easy to forget: sorting, search, filters, paging, export, validation, empty / loading / error states, permissions, data lifecycle, QA needs and what is out of scope. Add your own domain questions in `.evyasys/knowledge/design/baseline.json`.
-3. **Builds a design contract and a clickable mockup** using only your application's own tokens and components (from `/evyasys:Docs`), so it looks and behaves like the real app.
-4. **Iterates with you** — change what you want, only that changes; every mockup version and contract is kept in `.evyasys/knowledge/design/<id>/`. An independent reviewer checks it against the existing UI and rules.
-5. **Ready is computed**: the reviewer says READY, every question has a decision (in scope / out of scope with a reason / default) and nothing is open. Then `/evyasys:Plan` derives the acceptance criteria from the contract, Build checks the diff against it and Qa derives test cases from it.
+2. **Asks only what is yours to decide** — in one batch, about eight real choices at most, each with a suggestion. Standard behaviour that is easy to forget (sorting, search, filters, paging, validation, empty / loading / error states, permissions) is read from your similar screens and rules, not asked; technical questions are never asked here. You see who decided what: you, the code, or a standard. Add your own domain questions in `.evyasys/knowledge/design/baseline.json`.
+3. **Builds a design contract and a clickable mockup** using the theme and components read from your code, so it looks and behaves like the real app. You see a short *What I matched* list with the files it came from; the hook checks they exist and points out colours your theme does not have. A project without screens is told so, and asked for its colours.
+4. **Iterates with you** — at real choices it recommends one way and asks for your idea; as many tries as you like. Change what you want, only that changes. In `.evyasys/knowledge/design/<id>/` you find the current `mockup.html`, the contract, the decisions and a change log. Earlier tries are in `rounds/`, on your computer only, so you can compare. An independent reviewer checks it against the existing UI and rules.
+5. **Ready is computed**: the reviewer says READY, every question has a decision (in scope / out of scope with a reason / default) and nothing is open. `/evyasys:Plan` later derives the acceptance criteria from the contract, Build checks the diff against it and Qa derives test cases from it.
+6. **Final is your word.** Once it is ready you are asked: is it final, and shall it be saved? Both questions come first, then everything happens: earlier tries are removed (never a file you changed by hand), the design is saved (on your current branch, or on one of its own when that is a shared branch) and the team gets one message. Not final yet? Nothing else is asked. Change a final design and it is open again. Designs from earlier versions keep working.
+7. **Suggests the next step, and stops.** Design makes design documents only: no stories, no tasks, nothing on the board, and it never starts another command. When you want to go on, `/evyasys:Plan with design "<id>"` creates the story (or several) and the tasks from it.
 
 ### Memory
 
@@ -110,13 +114,13 @@ You do not have to name a command. Say what you want and the router reads it as 
 | "How does the invoice approval work?" | **Question** | Answered from the module knowledge (then the code). No command, no agents, nothing written. |
 | "Change the late-fee limit to 30 days" | **Small change** | Quick plan (one story) → Build |
 | "EVYA-1042" or "add a filter to the vendor list" | **Change** | Plan (or the existing story) → Build |
-| "We need a vendor onboarding module" | **New requirement** | Design → Plan → Build |
-| "We are thinking about letting vendors self-register" | **Discovery** | Design only, until you say it is ready |
+| "We need a vendor onboarding module" | **New requirement** | Design first. Plan, then Build, when you ask for them |
+| "We are thinking about letting vendors self-register" | **Discovery** | Design only |
 
-When a design is ready it offers to split it into epics, stories and tasks and publish them to your board — and Plan still asks before anything reaches the board. After anything that wrote files it ends with *"Is this what you wanted?"* so you can correct it before moving on. Details: [.ai/core/intake.md](../.ai/core/intake.md).
+Design makes the design and nothing else; when it is complete it suggests the next step. `/evyasys:Plan` writes the stories and tasks, and asks before anything reaches the board. After anything that wrote files it ends with *"Is this what you wanted?"* so you can correct it before moving on. Details: [.ai/core/intake.md](../.ai/core/intake.md).
 
 ## `/evyasys:Plan`
-Takes a path to a requirements document or the requirement as text. `--quick` plans one small change as a single story (attached to the epic you name or the closest one) with one batch of questions and one review instead of four gates; the publish confirmation is unchanged.
+Takes a path to a requirements document, the requirement as text, a finished design (`with design "vendor-onboarding"`), or the ID of a story that has no tasks yet. From a design it creates the story, or several for something bigger, linked to that design, with their tasks; stories that already use the design are continued. `--quick` plans one small change as a single story (attached to the epic you name or the closest one) with one batch of questions and one review instead of four gates; the publish confirmation is unchanged.
 
 1. Reads the **live board once** and recommends *attach to an existing epic* or *new epic*.
 2. Plans vertical-slice stories (IDs allocated from the board, points, order) and drafts them with labelled acceptance criteria.
@@ -140,15 +144,51 @@ Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section),
 
 ### Git, pull requests and protected branches
 
-Choose **Git** in `/evyasys:Setup` and three things happen:
+**Git is optional.** Answer "no" in `/evyasys:Setup` (or use a folder that is no repository) and every command works the same, without mentioning it. A missing server, token, webhook or board number is skipped with one line, never a failure.
+
+**Starting work.** Build begins by giving the story its own branch — or say "start EVYA-1042" at any time. It gets the latest version, proposes the branch and where it starts, and asks first:
+
+> Start EVYA-1042 "Vendor login"? I'll create `feature-cp-5679` from the latest `develop`.
+
+- A new branch always starts from the newest version on the server. A story that starts from its saved plan gets that version too, when Git can combine them by itself; otherwise one line says so.
+- Anything still open is asked about first, with a recommendation: unsaved files, and saved work that is unfinished or only on your computer (share it first, start the new task, or stay). Nothing open, no question.
+- Your unsaved files are never lost: save them where they belong, take them along, or cancel. Nothing is stashed, discarded, forced or pushed. If a file would be overwritten, nothing happens and the file is named.
+- Work you leave unfinished stays on its branch; a branch that already exists is continued.
+- "Get the latest" updates your folder only when nothing can get mixed up. "Which branch am I on?" just answers.
+- People in design, planning or QA (your role in Setup) see the same in plain words, without Git terms.
+
+**Saving work.** Say "save my work" whenever you like. One question covers everything it does:
+
+> Save your work? 3 files on a new branch `feature-cp-5679` (from `develop`): …
+> Then I push it to `origin` and open a draft pull request into `develop`, or update the description of the one that is open.
+> Azure DevOps #5679 is linked to this work and becomes "In Progress".
+
+- The commit message follows your project's style and names the story (`Evyasys-Story: EVYA-1042`). The draft describes why, what it must do, what is saved so far and which files; later saves refresh only Evyasys's own part of it, never your text.
+- A draft becomes ready for review only when Build has proven the work (below).
+- Plan, Design (once ready) and Qa offer to save their results: on the branch you are on, or, when that is a shared branch such as `develop` or `main`, on one of their own (`…-plan-ep-004`, `…-design-vendor-list`, `…-5679-qa`). Merging those never moves a story.
+- Files that look like keys and your `inputs/` folders are left out; a real-looking password in a new line stops the save.
+- No server, no sign-in, another host, or the board does not answer: your work is still saved on your computer, one line says what is missing, and the next "save" finishes it. Pull requests can be opened on GitHub and Azure Repos.
+- Board links: Azure DevOps (branch and pull request on the item, `AB#` from GitHub), Jira (a comment with the link), GitHub Issues (`Refs #`).
+
+**Before the merge.** Setup can add a check that the project still builds (`git.pr_checks`) and, for teams with an Aikido account for local scanning, a security scan in the pipeline (`git.aikido_scan`). Both only report. On GitHub Setup offers to make the build check required once it was green.
+
+**After the merge.** With the delivery automation on (`/evyasys:Setup`, GitHub or Azure Repos) the server moves the story, gives it to the tester or owner, tells the team and writes the release note. See the [Git workflow guide](GIT_WORKFLOW.md).
+
+**Your project's own rules.** Setup detects and shows them once; `/evyasys:Setup` changes or clears any of them later. They are `git:` settings in `.evyasys/project.yaml` — see [Getting started](GETTING_STARTED.md#set-up-a-project).
+
+**Passwords and keys** never travel with a save: files that look like keys are left out, a real-looking key in a new line stops the save, and every commit the server does not have yet is checked once more before it is sent.
+
+Three layers protect the shared branches:
 
 | Layer | What it does |
 |---|---|
-| **Claude hook** (`.claude/settings.json`) | Blocks any command *before it runs* that would commit, merge, rebase, reset or push on `main`, `master`, `develop`, `development`, `release*`, `production`, `prod`, `trunk` (plus any branch you add) — `git push origin main`, `HEAD:main`, `--force`, `--all`, `--no-verify`, `git -c core.hooksPath=…`, `gh pr merge`, a hidden `bash -c "…"` — all refused with the reason |
-| **Git hooks** (`.githooks/`, `core.hooksPath`) | `pre-commit`, `pre-merge-commit`, `pre-push` stop the same things for anyone, by any tool |
+| **Claude hook** (`.claude/settings.json`, and the plugin itself once Setup installed the guard) | Blocks any command *before it runs* that would commit, merge, rebase, reset or push on `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` (plus your integration and production branches and any you add) — `git push origin main`, `HEAD:main`, `--force`, `--all`, `--no-verify`, `git -c core.hooksPath=…`, `gh pr merge`, a hidden `bash -c "…"`, `cd other-folder && git commit` — all refused with the reason |
+| **Git hooks** (`core.hooksPath` → `.git/evyasys/hooks`; `.githooks/` is the shared copy) | `pre-commit`, `pre-merge-commit`, `pre-push` stop the same things for anyone, by any tool, on every branch and in every worktree |
 | **Server protection** (optional, asked first) | GitHub branch protection applied for you (admins included, no force-push, no deletion, pull request required); steps shown for Azure Repos |
 
 **Switch operations off per project.** Setup also asks which git operations to disable completely — any of `push`, `pull`, `fetch`, `switch` (covers `checkout`), `merge`, `rebase`, `reset`, `stash`, `commit`, `clone`. They are saved in `project.yaml` and `.evyasys/git-policy.json` and refused by the Claude hook (and, for `push`, the pre-push hook). With `push` off, Build raises no pull request and says so. Re-run Setup to change it.
+
+An unusual branch *name* is only questioned (in Claude) or mentioned (at the first push), never refused.
 
 The first two cannot be argued with and the third cannot be bypassed from a laptop. Code reaches those branches **only through a pull request that a person merges**.
 
@@ -159,9 +199,9 @@ A story becomes a pull request only when **all** of this holds — computed from
 - the suite did not shrink and the pass rate did not fall against the last delivery
 - the report is complete: deployment / environment notes, ≥ 1 regression area, risks, every skipped item with a reason, nothing "not done" unless you accepted it
 
-Then Build commits on `feature/<StoryID>`, pushes **that branch only**, opens the PR with the full report, and — in the same run — an **independent reviewer** checks the diff against your rules (blocking issues, quality findings, questions, each with `file:line`). The findings are posted on the PR and, together with the report (percentage and details, what to take care of in each environment, regression, risks, skipped, not done), on the story as a comment. The story moves to *Ready for QA* and its tasks to *Done*, and the team is notified twice: PR raised, then review result. If the reviewer finds blocking issues the PR is still raised (so they have a home) but the story and tasks stay where they are until you fix them. If anything in the report is missing, or the reviewer pass did not run: **no PR, no board change** — you are told exactly what to fix. The reviewer can only comment — it cannot approve or merge. `--no-pr` skips all of this for one run.
+Then Build commits on the story's branch, pushes **that branch only**, opens the PR with the full report (or adds it to the draft your saves opened and marks it ready, unless the reviewer found blocking issues), and — in the same run — an **independent reviewer** checks the diff against your rules (blocking issues, quality findings, questions, each with `file:line`). The findings are posted on the PR and, together with the report (percentage and details, what to take care of in each environment, regression, risks, skipped, not done), on the story as a comment. The story moves to *Ready for QA* and its tasks to *Done*, and the team is notified twice: PR raised, then review result. If the reviewer finds blocking issues the PR is still raised (so they have a home) but the story and tasks stay where they are until you fix them. If anything in the report is missing, or the reviewer pass did not run: **no PR, no board change** — you are told exactly what to fix. The reviewer can only comment — it cannot approve or merge. `--no-pr` skips all of this for one run.
 
-**Git not set up?** Then every pull-request step is ignored — no delivery report is asked for, no reviewer pass runs, nothing is pushed, and Build behaves exactly as in earlier versions.
+**Git not set up?** Then every pull-request step is ignored — no delivery report is asked for, no reviewer pass runs, nothing is pushed, and the work stays in your folder.
 
 ## `/evyasys:Qa`
 

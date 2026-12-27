@@ -8,9 +8,9 @@
  */
 const GUIDE = {
   Setup: {
-    where: 'Step 1 of the journey — once per project, before anything else.',
-    steps: ['Pick your board (Azure DevOps, Jira, GitHub, or none) and where team messages go.', 'Enter the credentials when asked — they are stored encrypted on this machine, never in the project.', 'Optionally set Git rules (which branches are protected, whether Claude may push).', 'Review what will be written; nothing is saved until you confirm.'],
-    asks: ['Which board and project? Which notification channel? Which Git rules, if any?'],
+    where: 'Step 1 of the journey — once per project. Optional: every command also works without it, in the project folder only.',
+    steps: ['It shows what is already set and asks only what is missing. Every question says what it means, where it is used, what we recommend and what happens without it.', 'The first time, quick or step by step: "quick" asks a few questions and suggests the rest.', 'Pick your board (Azure DevOps, Jira, GitHub, or none) and where team messages go.', 'Enter the credentials when asked — they are stored encrypted on this machine, never in the project. Do not have one yet? Skip it; the command that needs it asks again.', 'Optionally set Git rules. They are detected and shown once, to accept or change. On GitHub and Azure Repos the server can also check that every pull request builds, and do the follow-up after a merge.', 'Said "no" to something? It is listed as skipped and not asked again; /evyasys:Setup <part> turns it on.', 'Review what will be written; nothing is saved until you confirm.'],
+    asks: ['Only what is open: which board and project, which notification channel, which Git rules, if any. What does not apply to your project is left out.'],
   },
   Docs: {
     where: 'Step 2 — right after Setup, then after big changes.',
@@ -29,8 +29,8 @@ const GUIDE = {
   },
   Design: {
     where: 'Before Plan — only for new or unclear features.',
-    steps: ['It looks at the existing app and its components.', 'It asks every feature question up front, in one short round, with a recommended answer for each.', 'It writes a design contract and a clickable mockup built from your own components.', '"Ready" is computed from the answers, not declared — then Plan can split it into stories.'],
-    asks: ['Users and roles, the main flows, states (empty / loading / error), devices, accessibility, data sensitivity, what is out of scope, who approves.'],
+    steps: ['It reads the existing app: its theme, components and how similar screens behave.', 'It asks only what the code cannot answer — about eight real choices at most, each with a suggestion — and wants to hear your own ideas. What it took from the code or decided itself is listed.', 'It writes a design contract and a clickable mockup in the look of your app, with a short list of what it matched. No screens yet? It says so and asks for your colours.', 'You change it as often as you like. Only the current version is shared; earlier tries stay on your computer.', '"Ready" is computed from the answers, not declared. Say "this is final" and the earlier tries go away, it offers to save the design, tells the team once, suggests the next step and stops. It writes no stories or tasks and changes nothing on the board.'],
+    asks: ['Who uses it and for what, special data rules, what is out of scope, export, approval, who is told — only where the code does not say.', 'At the end: is it final? Save it?'],
   },
   Plan: {
     where: 'Step 3 — turn a requirement or a ready design into work.',
@@ -59,7 +59,7 @@ const GUIDE = {
   },
   Diagnose: {
     where: 'Any time something seems off — it only reads.',
-    steps: ['It runs a 20-point health check: plugin, project config, integrations, documents, memory, board consistency, Git.', 'Each result is PASS, WARN, FAIL or SKIP, with the fix next to it.', 'It changes nothing.'],
+    steps: ['It runs a 21-point health check: plugin, project config, integrations, documents, memory, board consistency, Git.', 'Each result is PASS, WARN, FAIL or SKIP, with the fix next to it.', 'It changes nothing.'],
     asks: ['Nothing.'],
   },
 };

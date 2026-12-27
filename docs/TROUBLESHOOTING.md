@@ -31,16 +31,32 @@ If you overrode a workflow in `.evyasys/workflows/<old-name>/`, move it to `plan
 | Commands missing after install or update | Quit and reopen Claude Code, then `/reload-plugins`; still missing → `/evyasys:Repair` |
 | Setup skips steps | A stale `.ai/` folder in your project shadows the plugin — delete it, re-run `/evyasys:Setup` |
 | 401 / credentials not found / webhook missing | Run `/evyasys:Setup` and re-enter them |
+| Nothing happened after a merge, or a part is missing | Open the run on the server: each missing part is one line. See [Git workflow guide](GIT_WORKFLOW.md#when-something-does-not-happen) |
 | Wrong project loaded | Open Claude Code from inside the right project folder |
 | Blocked: "[evyasys:git-guard] … protected branch" | By design — create a feature branch (`git switch -c feature/<name>`) and raise a pull request. Setup's own files take the same road |
 | Build: "No pull request was raised" | Fix the numbered points it lists (usually a missing report section or a not-green full test run) and run Build again — nothing was changed on the board |
+| `require is not defined` on every `git commit` | The older protection file cannot run in a project with `"type": "module"`. Run `/evyasys:Setup` once; it replaces it |
+| A command no longer offers the board, messages or pull requests | You said no to it in this project. `/evyasys:Setup status` lists it as skipped; `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`) switches it back on |
+| "Evyasys build" is red on every pull request | The server lacks something your computers have (a package source, a setting). Edit `.github/workflows/evyasys-pr-checks.yml`, or name the right `build` / `install` in `.evyasys/checks.json` and run `/evyasys:Setup git`. It stops nobody unless you made it required |
+| Design: earlier tries are missing for a colleague | Only the current mockup is shared. Tries are in `rounds/` on the computer they were made on, until the design is final |
+| Design: "not shown which of the project's own colours …" | The mockup must name the project files it follows. Ask: "match our theme and components and list what you matched" |
 | Build: "the protected-branch guard is not fully in place" | Run `/evyasys:Setup` (Git step) to repair it |
-| Build: "not a git repository" | Open Claude Code from inside your git repo — the review needs a diff |
+| "Your work is saved on this computer, but not on the server yet" | Nothing is lost. Sign in to your Git server or get back online, then say "save" again. If the server has newer changes of the same work, a developer has to bring both together — Evyasys never overwrites them |
+| "… the pull request could not be opened" | The work is on the server. Check the token (GitHub: `gh auth login` or a token with "repo"; Azure Repos: a PAT with *Code: Read & write*), then say "save" again |
+| "The branch could not be linked in Azure DevOps" | The PAT also needs *Code: Read*. The save itself is complete |
+| "This folder is not connected to Git" | Fine if that is intended — everything else works. Otherwise open Claude Code from inside your repository |
+| "I stopped: … switching would have overwritten yours" | Nothing was changed. Save or move the named files, then try again |
+| "Both your copy and the one on the server have new changes" | Nothing was combined. Ask a developer to bring the two together |
+| Setup warns that a webhook is in `project.yaml` | It still works, but anyone who can read the repository can post to your channel. Create a new webhook, enter it in Setup (stored encrypted), delete the old `webhook:` line |
 | Build: a check "was never run" / "passed on different code" | Something changed after the checks ran; run them again after your last edit |
 | Build finds no checks | Add a `test`/`lint`/`build` script, or describe your commands in `.evyasys/checks.json` |
 | Plan: "an ID was taken on the board" | A teammate used it meanwhile — re-run `/evyasys:Plan` (fresh IDs from the live board) |
 | Qa: a write was refused | The environment is production or not registered as writable — by design; register a dev/test environment |
 | Docs: health check fails | `/evyasys:Docs --update` for the files it names |
+| Docs: "your text stays in …. My version, to compare: …" | You and the new version changed the same part. Yours is kept. Open the named file, take over what you like, and delete it afterwards if you wish |
+| "… was left alone" because its marker lines are incomplete | A line `<!-- EVYASYS:… -->` was removed or doubled. Delete the ones that are left together with the old Evyasys text between them, keep your own text, and run the command again |
+| "… is a file of your own, so ours was not written" | Your file has a name we use. Rename yours and run `/evyasys:Docs --update` |
+| Setup: "the rules it has now could not be read, so nothing was changed" | You need admin rights on the repository and a signed-in GitHub CLI (`gh auth login`). Or set the rules by hand with the steps shown |
 | `python: command not found` | Optional — everything works without it |
 
 ## FAQ

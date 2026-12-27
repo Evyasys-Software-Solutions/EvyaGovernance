@@ -14,13 +14,20 @@
  *   persistKnowledge({ cfg, prepared, today }) → the module-knowledge write result (after the confirmation, never before)
  *   assessAll(cfg, deliver, reviews)                   → attaches the pull-request readiness to every delivered story
  *   finaliseAll({ cfg, deliver, commitEnabled, prMode, labels }) → per-story result entries
+ *   commitRecords({ cfg, results })                    → commits what is only known after the delivery (traceability, CONTEXT.md)
  */
+const path = require('path');
 const { runIntegration } = require('./dryrun');
 const adoMap       = require('./ado-map');
 const pm           = require('./pm-adapter');
 const notify       = require('./notify-adapter');
 const traceability = require('./traceability');
 const gitOps       = require('./git-ops');
+const gitTask      = require('./git-task');
+const messages     = require('./git-messages');
+const naming       = require('./git-naming');
+const { findStoryDir } = require('./board-paths');
+const publish = require('./git-publish');
 const buildPr      = require('./build-pr');
 const report       = require('./build-report');
 const { parseManifest, parseStoryMeta, parseArtefactBlocks } = require('./parse-blocks');
@@ -31,6 +38,9 @@ const kbUpdate     = require('./kb-update');
 const { verifyStory, writeArtefacts } = require('./build-verify');
 const { changedFiles, REPORT_ARTEFACT } = require('./build-entry');
 
+// Evyasys's own files a story changes besides its folder. Left out of the commit they would sit as unsaved work in front of the next task.
+const SHARED_RECORDS = ['.evyasys/.ado-map.json', '.evyasys/qa/workbooks/', '.evyasys/qa/scenarios/'];
+const AFTER_RECORDS  = ['.evyasys/traceability.json', '.evyasys/CONTEXT.md'];
 const DEV_SUMMARY = 'DevSummary.md';
 const CODE_REVIEW = 'CodeReview.md';
 
@@ -90,14 +100,40 @@ function persistKnowledge({ cfg, prepared, today }) {
   try { return { result: kbUpdate.persist({ cfg, prepared, today }) }; } catch (err) { return { error: err.message }; }
 }
 
-function commitStory({ cfg, story, files, r, extraPaths = [] }) {
+/** The branch this story is on, else the one the agent named, else the name the project's pattern gives. */
+function branchOf(cfg, map, story) {
+  const ids     = { storyId: story.storyId, boardId: map.lookup(story.storyId) };
+  const current = gitOps.currentBranch(cfg.repoRoot);
+  return naming.belongsTo(cfg.git, current, ids) ? current : story.featureBranch || naming.branchName(cfg.git, ids);
+}
+
+const committable = (repoRoot, wanted) => gitOps.dirtyFiles(repoRoot).filter(p => wanted(p) && !gitOps.validateStagingPath(p));
+
+/** The unsaved records of one story. Its `inputs/` folder belongs to the person and is never committed for them. */
+function storyRecords(repoRoot, storyId) {
+  const dir    = findStoryDir(repoRoot, storyId);
+  const folder = dir ? `${path.relative(repoRoot, dir).split(path.sep).join('/')}/` : null;
+  return committable(repoRoot, p => (folder && p.startsWith(folder) && !p.startsWith(`${folder}inputs/`)) || SHARED_RECORDS.some(r => p.startsWith(r)));
+}
+
+function commitStory({ cfg, map, story, files, r, extraPaths = [] }) {
   try {
-    const branch = gitOps.ensureFeatureBranch(cfg.repoRoot, story.featureBranch);
+    const before = gitOps.gitSafe(cfg.repoRoot, ['rev-parse', 'HEAD']).out;
+    // A branch that is made only now must start from what the team has today, not from the last time somebody fetched.
+    if (gitOps.currentBranch(cfg.repoRoot) !== story.featureBranch) gitTask.refresh(cfg, cfg.repoRoot);
+    const branch = gitOps.ensureFeatureBranch(cfg.repoRoot, story.featureBranch, gitTask.baseOf(cfg, story.featureBranch), { remote: cfg.git.remote });
     Object.assign(r, { featureBranch: branch.branch, branchCreated: branch.created, baseBranch: branch.base });
     if (branch.error) { r.errors.branch = branch.error; return; }
+    if (gitOps.gitSafe(cfg.repoRoot, ['rev-parse', 'HEAD']).out !== before) {
+      r.branchNote = `the branch starts from a different version of ${branch.base || 'the project'} than the checks ran on — run them once more on it`;
+    }
 
-    const message = story.commitMessage || `feat(${story.storyId}): ${story.title || 'build'}`;
-    const commit  = gitOps.commitSourceChanges(cfg.repoRoot, [...files.map(f => f.path), ...gitOps.dropIgnored(cfg.repoRoot, extraPaths)], message);
+    const type    = naming.typeOfBranch(cfg.git, branch.branch);
+    const message = messages.commitMessage(cfg.git.commitStyle, {
+      kind: 'story', ids: [story.storyId], boardId: map.lookup(story.storyId), type, title: story.title || 'build', ...messages.fromAgent(story.commitMessage),
+    });
+    const paths   = [...files.map(f => f.path), ...gitOps.dropIgnored(cfg.repoRoot, extraPaths), ...storyRecords(cfg.repoRoot, story.storyId)];
+    const commit  = gitOps.commitSourceChanges(cfg.repoRoot, [...new Set(paths)], message);
     if (commit.sha)   r.commitSha  = commit.sha;
     if (commit.empty) r.commitNote = 'Nothing to commit (no source-file changes in the working tree)';
     if (commit.error) r.errors.commit = commit.error;
@@ -106,11 +142,27 @@ function commitStory({ cfg, story, files, r, extraPaths = [] }) {
   }
 }
 
+/** Traceability names the commit and the pull request, so it can only be saved after them: a small second commit on the last story's branch. */
+function commitRecords({ cfg, results }) {
+  const last = results[results.length - 1];
+  if (cfg.dryRun || !last || !last.commitSha || gitOps.currentBranch(cfg.repoRoot) !== last.featureBranch) return null;
+  const paths = committable(cfg.repoRoot, p => AFTER_RECORDS.includes(p));
+  if (paths.length === 0) return null;
+  const subject = cfg.git.commitStyle === 'ticket' ? `[${last.pmId || last.storyId}] Update delivery records` : `chore(${last.storyId}): update delivery records`;
+  const message = messages.withTrailer(subject, messages.TRAILERS.story, [last.storyId]);
+  const commit  = gitOps.commitSourceChanges(cfg.repoRoot, paths, message);
+  if (commit.error) return `The delivery records could not be committed: ${commit.error}`;
+  if (!last.pushed) return null;
+  const pushed = gitOps.pushBranch(cfg.repoRoot, { remote: cfg.git.remote, branch: last.featureBranch });
+  return pushed.pushed ? null : `The delivery records are committed but not pushed: ${pushed.error}`;
+}
+
 async function setReadyState({ cfg, map, story, labels, r }) {
   // Never pass an Evyasys ID to the PM tool: it would address a different work item.
   const pmId = map.lookup(story.storyId);
   if (cfg.pmTool === 'local') { r.pmNote = 'PM tool is "local" — no state to change'; return; }
-  if (!pmId) { r.errors.pm = `${story.storyId} is not in .ado-map.json — state not changed (run /evyasys:Plan first)`; return; }
+  if (!pmId) { r.pmNote = `${story.storyId} is not on the board yet, so no state was changed (/evyasys:Plan publishes it)`; return; }
+  if (labels.pmReady === false) { r.pmNote = `${labels.pmLabel} was not updated`; return; }
 
   const res = await runIntegration({
     name: `${cfg.pmTool}:set-state(${labels.readyState}) [#${pmId}]`, cfg, args: { storyId: pmId, state: labels.readyState },
@@ -158,7 +210,14 @@ function recordTraceability({ cfg, story, verdict, files, r }) {
   }
 }
 
-async function finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels, kbPaths }) {
+/** For somebody without a sign-in for pull requests: the commit goes to the server, the request is theirs to open. */
+async function shareCommit({ cfg, r }) {
+  const pushed = await publish.push({ cfg, branch: r.featureBranch });
+  if (!pushed.ok) { r.errors.push = pushed.error; return; }
+  Object.assign(r, { pushed: true, openRequest: true });
+}
+
+async function finaliseStory({ cfg, map, entry, commitEnabled, prMode, shareOnly, labels, kbPaths }) {
   const { story, result: verdict, artefacts } = entry;
   const r     = { storyId: story.storyId, epicId: story.epicId, title: story.title, verdict: verdict.verdict, errors: {} };
   const files = changedFiles(story);
@@ -173,16 +232,19 @@ async function finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels, k
     r.errors.artefacts = err.message;
   }
 
+  const withBranch = { ...story, featureBranch: prMode || commitEnabled ? branchOf(cfg, map, story) : story.featureBranch };
   if (prMode) {
-    const withBranch = { ...story, featureBranch: story.featureBranch || `${cfg.git.branchPrefix}${story.storyId}` };
     await buildPr.raise({
       cfg, map, entry: { ...entry, story: withBranch }, files, labels, r, setState: setReadyState,
-      commit: () => commitStory({ cfg, story: withBranch, files, r, extraPaths: kbPaths }),
+      commit: () => commitStory({ cfg, map, story: withBranch, files, r, extraPaths: kbPaths }),
     });
     if (!r.commitSha) Object.assign(r, { workingTreeOnly: true, filesInWorkingTree: files.length });
   } else {
     if (!commitEnabled) Object.assign(r, { workingTreeOnly: true, filesInWorkingTree: files.length });
-    else if (!cfg.dryRun && story.featureBranch && files.length > 0) commitStory({ cfg, story, files, r, extraPaths: kbPaths });
+    else if (!cfg.dryRun && files.length > 0) {
+      commitStory({ cfg, map, story: withBranch, files, r, extraPaths: kbPaths });
+      if (shareOnly && !r.errors.branch && !r.errors.commit) await shareCommit({ cfg, r });
+    }
 
     await setReadyState({ cfg, map, story, labels, r });
     if (labels.hasNotify && !r.errors.pm) await notifyFinished({ cfg, story, verdict, files, r });
@@ -200,13 +262,13 @@ function assessAll(cfg, deliver, reviews = {}) {
 }
 
 /** Finalise every delivered story; one story failing never stops the rest. */
-async function finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPaths = [] }) {
+async function finaliseAll({ cfg, deliver, commitEnabled, prMode, shareOnly = false, labels, kbPaths = [] }) {
   const map     = adoMap.snapshot(cfg.repoRoot);
   const results = [];
   for (const [index, entry] of deliver.entries()) {
     try {
       // The knowledge files ride in the first delivered story's commit only; the others would commit nothing of theirs twice.
-      results.push(await finaliseStory({ cfg, map, entry, commitEnabled, prMode, labels, kbPaths: index === 0 ? kbPaths : [] }));
+      results.push(await finaliseStory({ cfg, map, entry, commitEnabled, prMode, shareOnly, labels, kbPaths: index === 0 ? kbPaths : [] }));
     } catch (err) {
       const { story, result } = entry;
       results.push({ storyId: story.storyId, epicId: story.epicId, title: story.title, verdict: result.verdict, errors: { pipeline: err.message } });
@@ -215,4 +277,4 @@ async function finaliseAll({ cfg, deliver, commitEnabled, prMode, labels, kbPath
   return results;
 }
 
-module.exports = { collectStories, verifyAll, persistKnowledge, assessAll, finaliseAll };
+module.exports = { collectStories, verifyAll, persistKnowledge, assessAll, finaliseAll, commitRecords };

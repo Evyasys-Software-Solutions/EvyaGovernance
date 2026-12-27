@@ -8,7 +8,7 @@ CRED_FILE="${CRED_DIR}/credentials"
 
 echo "[evyasys] Azure DevOps PAT setup"
 echo "Generate one at https://dev.azure.com/<org>/_usersSettings/tokens"
-echo "Scope needed: Work Items (Read & write)."
+echo "Scope needed: Work Items (Read & write); add Code (Read & write) when your code is in Azure Repos."
 echo ""
 read -r -s -p "Paste your PAT (input hidden): " PAT
 echo ""

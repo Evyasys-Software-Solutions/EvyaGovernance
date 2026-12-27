@@ -41,8 +41,8 @@ writeUserCreds({ AZURE_PAT: pat });
 | GitHub PAT | `~/.evyasys/credentials` | Same |
 | SMTP password | `~/.evyasys/credentials` | Same |
 | Twilio auth token | `~/.evyasys/credentials` | Same |
-| Teams webhook URL | `project.yaml` (committed) | Channel address — not a personal credential; low risk |
-| Slack webhook URL | `project.yaml` (committed) | Same |
+| Teams webhook URL | `~/.evyasys/credentials` (encrypted, one per project) | Whoever has it can post to the channel. An older one in `project.yaml` still works; Setup and Diagnose warn |
+| Slack webhook URL | `~/.evyasys/credentials` (encrypted, one per project) | Same |
 
 **Rule**: If a secret is personal (one credential per developer), it lives in `~/.evyasys/credentials`. If it is shared per-project (same URL for the whole team), it is safe in `project.yaml`.
 
@@ -112,5 +112,5 @@ If permissions are wrong, re-run `scripts/login.sh` or `scripts/setup.ps1` — `
 |---|---|---|
 | Machine-bound key uses hostname+username — predictable seed | Medium — key derivable if hostname/username known | Add a random salt to `~/.evyasys/` on first setup, combine with hostname+username |
 | No HTML sanitisation in markdown-to-html converter | Low currently (AI-generated content) | Add DOMPurify or equivalent if user-supplied HTML is ever processed |
-| Teams webhook URL committed to git | Low — channel address is not a credential | Acceptable by design; document clearly in project.yaml |
+| Teams webhook URL committed to git (older projects) | Low — lets a reader of the repository post to the channel | New ones are stored encrypted; Setup and Diagnose warn about old ones |
 | No PAT expiry detection | Medium — expired PAT causes silent failures | Add expiry check in credential validation step of Setup |

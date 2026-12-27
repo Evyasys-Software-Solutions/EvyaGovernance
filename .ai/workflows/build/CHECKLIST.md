@@ -11,7 +11,7 @@
 ## Gate 1
 - [ ] Unit-test choice asked (or answered by `--tests` / `--no-tests`) — and recorded as `testsMode`
 - [ ] All questions in ONE message; nothing a standard already answers was asked
-- [ ] Unrelated dirty files in the working tree resolved before any edit
+- [ ] The task was started through `git-flow.md` before any edit (or Git is not used); unsaved files that are not this story's are listed, not included
 
 ## Gate 2
 - [ ] 2–3 options max, each follows or justifiably deviates from the reference implementations

@@ -202,7 +202,7 @@ function check(repoRoot, { today = new Date().toISOString().slice(0, 10) } = {})
   out.stats.claims = checkClaims(repoRoot, docs, repoFiles, out);
   checkRegistry(repoRoot, out);
   checkModuleStandard(repoRoot, out);
-  wiring.verify(repoRoot).forEach(p => out.errors.push(p));
+  wiring.verify(repoRoot).forEach(p => (p.level === 'warning' ? out.warnings : out.errors).push(p));
   checkFreshness(repoRoot, today, out);
 
   const kinds = docs.map(d => (classify(d.rel) || {}).kind);

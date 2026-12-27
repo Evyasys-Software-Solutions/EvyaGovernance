@@ -14,12 +14,15 @@
  *   idempotent: every item carries an `evya:<ID>` tag so a re-run updates the
  *   existing work item instead of creating a duplicate. Each accepts an
  *   already-loaded `cfg` to avoid re-reading config per call.
+ *
+ * Delivery API: setAssignee, getProgress, linkBranch (the branch shows up under "Development" on the work item).
  */
 const fs = require('fs');
 const path = require('path');
 const { loadConfig } = require('../lib/config');
 const { markdownToHtml } = require('../lib/markdown-to-html');
 const { parseRetryAfter, isFatalNetworkError } = require('../lib/http-retry');
+const { boardAuth } = require('../lib/azure-auth');
 
 const ADO_TAG_PREFIX    = 'evya:';
 const TAG_SEPARATOR     = '; ';
@@ -36,12 +39,14 @@ const HIERARCHY_PARENT  = 'System.LinkTypes.Hierarchy-Reverse';
 const DEPENDENCY_PRED   = 'System.LinkTypes.Dependency-Reverse';
 const AC_FIELD          = 'Microsoft.VSTS.Common.AcceptanceCriteria';
 
-function authHeader(pat) { return 'Basic ' + Buffer.from(':' + pat).toString('base64'); }
-
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
+const orgUrl = cfg => `https://dev.azure.com/${encodeURIComponent(cfg.azure.org)}`;
+
+/** A full address is used as it is: linking a branch reads the repository, which lives outside the work-item API. */
 function adoUrl(cfg, suffix) {
-  return `https://dev.azure.com/${encodeURIComponent(cfg.azure.org)}/${encodeURIComponent(cfg.azure.project)}/_apis/wit/${suffix}`;
+  if (suffix.startsWith(orgUrl(cfg))) return suffix;
+  return `${orgUrl(cfg)}/${encodeURIComponent(cfg.azure.project)}/_apis/wit/${suffix}`;
 }
 
 function witTypeUrl(type) {
@@ -63,7 +68,8 @@ async function adoFetch(cfg, suffix, { method = 'GET', body, contentType = JSON_
   if (!cfg.azure.org || !cfg.azure.project) {
     throw new Error('AZURE_ORG / AZURE_PROJECT not set (check .evyasys/project.yaml or env).');
   }
-  if (!cfg.azure.pat) {
+  const authorization = boardAuth(cfg.azure);
+  if (!authorization) {
     throw new Error('No PAT available. Run scripts/login.sh (macOS/Linux) or scripts/setup.ps1 (Windows) once.');
   }
   const fetchFn   = typeof fetch !== 'undefined' ? fetch : require('node-fetch');
@@ -76,7 +82,7 @@ async function adoFetch(cfg, suffix, { method = 'GET', body, contentType = JSON_
       signal: require('../lib/http-timeout').timeoutSignal(),
         method,
         headers: {
-          'Authorization': authHeader(cfg.azure.pat),
+          'Authorization': authorization,
           'Content-Type': contentType,
           'Accept': 'application/json',
         },
@@ -302,6 +308,7 @@ function toNumericId(id) {
 // (Agile "Active", Scrum "Committed", Basic "Doing"); the categories do not.
 const STATE_CATEGORIES = {
   'in progress':  ['InProgress'],
+  'in review':    ['Resolved', 'InProgress'],
   'ready for qa': ['Resolved', 'InProgress'],
   'in qa':        ['Resolved', 'InProgress'],
   'done':         ['Completed'],
@@ -576,6 +583,39 @@ async function addComment({ cfg: given, adoId, text }) {
   });
 }
 
+async function setAssignee({ cfg: given, adoId, assignee }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  const patch = [{ op: 'add', path: '/fields/System.AssignedTo', value: assignee }];
+  await adoFetch(cfg, `workitems/${toNumericId(adoId)}?api-version=7.1`, { method: 'PATCH', body: patch });
+  return { assigned: true };
+}
+
+/** Where a work item stands: { state, done }. A removed item counts as done: nothing may bring it back. */
+async function getProgress({ cfg, adoId }) {
+  const item   = await adoFetch(cfg, `workitems/${toNumericId(adoId)}?fields=System.WorkItemType,System.State&api-version=7.1`);
+  const state  = item.fields['System.State'];
+  const known  = (await validStates(cfg, item.fields['System.WorkItemType'])).find(s => s.name === state);
+  return { state, done: !!known && ['Completed', 'Removed'].includes(known.category) };
+}
+
+/** Show a branch of an Azure Repos repository on the work item. `project` is the repository's own, which may differ from the board's. */
+async function linkBranch({ cfg: given, adoId, project, repo, branch }) {
+  const cfg = given || await loadConfig();
+  if (cfg.dryRun) return { dryRun: true };
+  const found = await adoFetch(cfg, `${orgUrl(cfg)}/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repo)}?api-version=7.1`);
+  // "GB" + the branch name is how Azure marks a branch; there is no separator between the two.
+  const url   = `vstfs:///Git/Ref/${found.project.id}%2F${found.id}%2FGB${encodeURIComponent(branch)}`;
+  try {
+    await adoFetch(cfg, `workitems/${toNumericId(adoId)}?api-version=7.1`, {
+      method: 'PATCH', body: [{ op: 'add', path: '/relations/-', value: { rel: 'ArtifactLink', url, attributes: { name: 'Branch' } } }],
+    });
+  } catch (e) {
+    if (!/already exists/i.test(e.message)) throw e;
+  }
+  return { linked: true };
+}
+
 // CLI
 function parseArgs(argv) {
   const out = { _: [] };
@@ -603,5 +643,5 @@ if (require.main === module) {
 
 module.exports = {
   findEpic, createEpic, createStory, createSubtasks, setState, getWorkItem, createBug,
-  listBoard, getItems, findByEvyaIds, upsertWorkItem, linkDependency, addComment,
+  listBoard, getItems, findByEvyaIds, upsertWorkItem, linkDependency, addComment, setAssignee, getProgress, linkBranch,
 };

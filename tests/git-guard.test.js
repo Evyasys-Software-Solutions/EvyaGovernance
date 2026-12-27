@@ -13,7 +13,7 @@ const blocked = (command, branch, upstream, extra) => verdict(command, branch, u
 
 test('protected branches: the built-ins always apply, case-insensitively, and projects can only add', () => {
   for (const name of ['main', 'master', 'develop', 'release', 'release/4.1', 'releases/1', 'Main', 'refs/heads/main', 'production']) assert.ok(guard.isProtectedBranch(name), name);
-  for (const name of ['feature/main', 'evya/EVYA-1-login', 'maintenance', 'releasenotes', 'my-develop', null, '']) assert.ok(!guard.isProtectedBranch(name), String(name));
+  for (const name of ['feature/main', 'evya/EVYA-1-login', 'maintenance', 'my-release', 'my-develop', null, '']) assert.ok(!guard.isProtectedBranch(name), String(name));
   assert.ok(guard.isProtectedBranch('staging', ['staging']));
   assert.ok(guard.isProtectedBranch('main', ['staging']));
 });
@@ -163,4 +163,38 @@ test('the policy file never silently turns the rules off: BOM, string lists and 
   fsx.writeFileSync(file, '{"blocked_operations": ["pull"],}');
   assert.deepEqual(guard.loadBlockedOperations(repo), ['push'], 'unreadable policy fails closed for push');
   assert.ok(guard.loadPolicy(repo).includes('main'), 'the built-in list still applies');
+});
+
+test('shortened options, other spellings of a branch, settings through variables and shell keywords do not get around the guard', () => {
+  for (const cmd of [
+    'git commit --no-verif -m x', 'git push --no-ver origin feature/x', 'git push --al', 'git push --mirr origin', 'git push --branches origin', 'git push --rep=origin main',
+    'git push origin heads/main', 'git push origin x:heads/develop', 'git branch --forc main x', 'git branch --del main', 'git branch -C x main', 'git checkout -Bmain x', 'git switch --force-c main x', 'git switch -Cmain',
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x', 'env GIT_CONFIG_PARAMETERS="x" git commit -m x', 'export GIT_CONFIG_COUNT=1; git commit -m x',
+    '$env:GIT_CONFIG_COUNT = 1; git commit -m x', 'GIT_CONFIG_GLOBAL=/tmp/mine git commit -m x', 'git -c include.path=/tmp/x commit -m x', 'git config --remove-section core',
+    'if true; then git push origin main; fi', 'for i in 1; do git push origin main; done', 'if ! git push origin main; then :; fi', '{ git push origin main; }', 'while git push origin main; do :; done',
+    'if false; then :; else git push origin main; fi', 'if ($true) {git push origin main}', 'function f { git push origin main; }',
+  ]) assert.ok(blocked(cmd), cmd);
+  for (const cmd of ['git reset --har HEAD~1', 'if true; then git commit -m x; fi', '! git commit -m x']) {
+    assert.ok(blocked(cmd, 'main'), cmd);
+    assert.ok(!blocked(cmd), `${cmd} on a feature branch`);
+  }
+  for (const cmd of ['git push --no-verbose origin feature/x', 'git push --atomic origin feature/x', 'git commit --amend --no-edit', 'git branch -c main copy', 'git branch --format=x', 'git branch --merged main',
+    'grep GIT_CONFIG_COUNT src', 'GIT_CONFIG_NOSYSTEM=1 git status', 'GIT_CONFIG_GLOBAL=/dev/null git status', 'git log heads/main', 'if git diff --quiet main; then echo same; fi', 'git stash list stash@{0}',
+  ]) assert.ok(!blocked(cmd), cmd);
+});
+
+test('the folder a command works in decides: cd, git -C, --git-dir, parentheses, another shell and both ways to write a path', () => {
+  const root  = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'evya-dirs-')));
+  const other = path.join(root, 'other repo');
+  ['.git', 'src'].forEach(d => fs.mkdirSync(path.join(root, d)));
+  fs.mkdirSync(path.join(other, '.git'), { recursive: true });
+  const on = (home, away) => command => guard.analyzeGitCommand(command, { cwd: root, branch: dir => (dir.startsWith(other) ? away : home), upstream: () => null }).blocked;
+  const posix = other.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
+  const toOther = [`cd "${other}" && git commit -m x`, `git -C "${other}" commit -m x`, 'git -C "other repo" commit -m x', 'cd other\\ repo && git commit -m x', `git --git-dir="${path.join(other, '.git')}" commit -m x`,
+    `cd "${posix}"; git commit -m x`, `Set-Location -Path "${other}"; git commit -m x`, 'eval "cd \'other repo\'"; git commit -m x', 'cd src && cd "../other repo" && git commit -m x', 'cd "other repo" && cd ../src && cd - && git commit -m x'];
+  const stays = ['git commit -m x', 'cd src && git commit -m x', '(cd "other repo" && git status); git commit -m x', 'bash -c "cd \'other repo\'"; git commit -m x', 'git -C "other repo" status; git commit -m x', 'cd nowhere; git commit -m x',
+    'pushd "other repo"; popd; git commit -m x'];
+  for (const cmd of toOther) { assert.ok(on('feature/x', 'main')(cmd), cmd); assert.ok(!on('main', 'feature/x')(cmd), `${cmd} (only here is protected)`); }
+  for (const cmd of stays)   { assert.ok(on('main', 'feature/x')(cmd), cmd); assert.ok(!on('feature/x', 'main')(cmd), `${cmd} (only there is protected)`); }
+  assert.ok(on('feature/x', 'feature/y')('git checkout main && cd src && git commit -m x'), 'one working copy has one branch');
 });

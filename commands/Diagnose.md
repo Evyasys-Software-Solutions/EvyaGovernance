@@ -1,5 +1,5 @@
 ---
-description: Run a 20-point health check across the plugin install, project config, PM/notification reachability, docs freshness, board consistency, and git state. Read-only — never changes state. Reports each check as PASS/WARN/FAIL/SKIP with an actionable fix. Target under 15 seconds end-to-end. Use before demos, after a plugin update, or when a command is behaving unexpectedly.
+description: Run a 21-point health check across the plugin install, project config, PM/notification reachability, docs freshness, board consistency, and git state. Read-only — never changes state. Reports each check as PASS/WARN/FAIL/SKIP with an actionable fix. Target under 15 seconds end-to-end. Use before demos, after a plugin update, or when a command is behaving unexpectedly.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
 argument-hint: (no arguments)
 skill: evyasys-diagnose
@@ -22,7 +22,7 @@ node -e "const f=require('fs'),p=require('path'),h=process.env.CLAUDE_CONFIG_DIR
 
 Then load these files from `<plugin-ai>/workflows/diagnose/` (fall back to `.ai/workflows/diagnose/` if not found at the plugin path):
 1. `AGENT.md` — the diagnostician role
-2. `PROMPT.md` — the 20 checks
+2. `PROMPT.md` — the 21 checks
 3. `CHECKLIST.md` — the self-review
 
 Follow `PROMPT.md` exactly. Run every check in parallel where possible. Emit the human-readable report and the structured `<!-- EVYADIAGNOSE ... -->` tail.

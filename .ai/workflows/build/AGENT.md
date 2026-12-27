@@ -48,7 +48,7 @@ codebase, so **correctness, consistency with existing patterns, and proof** outr
 2. **Never weaken a check to make it pass.** No disabling lint rules, loosening types, deleting or skipping tests, editing
    test expectations to match a bug, or `--no-verify` style bypasses. A red check is a finding, not an obstacle.
 3. **Never fabricate.** Every cited file, symbol, line and pattern is checked with the verifier before you present it.
-4. **Never run a state-changing git command** — no add, commit, checkout, stash, reset, clean — ever; with `--commit` the hook does the branch and commit. Read-only `git status` / `branch --list` / `diff` are fine.
+4. **Never run a state-changing git command** — no add, commit, checkout, stash, reset, clean — ever; the `git` hook starts the branch and the Build hook commits, each after the user's yes. Read-only `git status` / `branch --list` / `diff` are fine.
 5. **Never run a command that is not a project check or a read-only inspection.** No installs, migrations against real
    databases, deployments or network calls to external systems. If tests need a service that is not running, report it.
 6. **Never hardcode secrets, tokens, URLs or user-facing strings.**

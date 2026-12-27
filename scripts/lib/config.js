@@ -10,15 +10,20 @@
  * Supported PM tools:   local | devops | jira | github
  * Supported notify tools: none | teams | slack | whatsapp | email
  *
- * Sensitive credentials (PAT, API tokens, auth tokens) are stored encrypted in
- * ~/.evyasys/credentials using AES-256-CBC with a machine-derived key.
- * Non-sensitive config (tool selection, org names, webhook URLs) lives in project.yaml.
+ * Sensitive credentials (PAT, API tokens, auth tokens, Teams / Slack webhook URLs) are stored encrypted in
+ * ~/.evyasys/credentials using AES-256-GCM with a machine-derived key. A webhook belongs to one project, so its key
+ * carries the project (webhookKey). A webhook an older Setup saved in project.yaml still works.
+ * Non-sensitive config (tool selection, org names) lives in project.yaml.
  */
 const fs      = require('fs');
 const os      = require('os');
 const path    = require('path');
 const readline = require('readline');
-const { encrypt, decrypt } = require('./encrypt');
+const crypto  = require('crypto');
+const { encrypt, decrypt }     = require('./encrypt');
+const { mergeYamlFile }        = require('./yaml-merge');
+const { projectKey, readRole, readDeclined } = require('./user-settings');
+const { parseTypes }           = require('./git-naming');
 
 function findPluginRoot(start) {
   let cur = start;
@@ -100,6 +105,71 @@ function writeUserCreds(updates) {
   return file;
 }
 
+/** Credential name of a webhook for THIS project — a computer-wide one would post one project's cards into another's channel. */
+function webhookKey(tool, repoRoot) {
+  return `${tool.toUpperCase()}_WEBHOOK_${crypto.createHash('sha256').update(projectKey(repoRoot)).digest('hex').slice(0, 12).toUpperCase()}`;
+}
+
+/** The `git:` section with its defaults — every project-specific Git value comes from here. Also used by Setup on settings it is about to save. */
+function gitConfig(section) {
+  // `enabled: "false"` records the answer "this project does not use Git", so nobody is asked again.
+  const g          = section || {};
+  const gitEnabled = !!section && g.enabled !== 'false';
+  const automation = g.automation || 'off';
+  return {
+    configured:        !!section,
+    enabled:           gitEnabled,
+    remote:            g.remote || 'origin',
+    baseBranch:        g.base_branch || '',
+    protectedBranches: String(g.protected_branches || '').split(',').map(s => s.trim()).filter(Boolean),
+    productionBranch:  g.production_branch || '',
+    alias:             g.alias || '',
+    branchPattern:     g.branch_pattern || '',
+    types:             parseTypes(g.branch_types),
+    typesSaved:        !!g.branch_types,
+    branchPrefix:      g.branch_prefix || 'feature/',
+    commitStyle:       g.commit_style || 'conventional',
+    prEnabled:         gitEnabled && g.pr_enabled !== 'false',
+    draft:             g.draft === 'true',
+    draftFirst:        g.draft_first !== 'false',
+    stateAfterFirstCommit: g.state_after_first_commit || 'In Progress',
+    // With the server automation the merge makes a story ready for QA; until then its pull request is still being reviewed.
+    stateAfterPr:      g.state_after_pr || (automation === 'off' ? 'Ready for QA' : 'In Review'),
+    taskState:         g.task_state || 'Done',
+    // The next two and the two people are used by the server automation (scripts/automation/on-merge.js).
+    stateAfterIntegration: g.state_after_dev_merge || 'Ready for QA',
+    stateAfterProduction:  g.state_after_main_merge || 'Done',
+    automation,
+    // Asked only where one branch is both: does a merge into it reach the users at once?
+    mainIsLive:        g.main_is_live === 'true',
+    qaAssignee:        process.env.EVYASYS_QA_ASSIGNEE || g.qa_assignee || '',
+    owner:             process.env.EVYASYS_OWNER || g.owner || '',
+    // Workflows for pull requests (pr-checks-install.js); switched on by Setup only.
+    prChecks:          g.pr_checks === 'true',
+    aikidoScan:        g.aikido_scan === 'true',
+    reviewEnabled:     g.review !== 'false',
+    blockedOperations: String(g.blocked_operations || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+    raw:               g,
+  };
+}
+
+/** What the chosen board and channel still lack ON THIS COMPUTER, in words a person can act on. Empty lists: nothing is missing. */
+function setupGaps({ pmTool, notificationTool, azure, jira, github, teams, slack, whatsapp, email }) {
+  const lacking = pairs => pairs.filter(([value]) => !value).map(([, what]) => what);
+  const board = {
+    devops: () => lacking([[azure.org, 'the Azure DevOps organisation'], [azure.project, 'the Azure DevOps project'], [azure.pat || azure.accessToken, 'your Azure DevOps access token (PAT)']]),
+    jira:   () => lacking([[jira.domain, 'the Jira address'], [jira.projectKey, 'the Jira project key'], [jira.email, 'your Jira email address'], [jira.apiToken, 'your Jira API token']]),
+    github: () => lacking([[github.owner, 'the GitHub owner'], [github.repo, 'the GitHub repository'], [github.token, 'your GitHub access token']]),
+  };
+  const messages = {
+    teams:    () => lacking([[teams.webhook, 'the Teams webhook address']]),
+    slack:    () => lacking([[slack.webhook, 'the Slack webhook address']]),
+    whatsapp: () => lacking([[whatsapp.accountSid, 'the Twilio account SID'], [whatsapp.authToken, 'the Twilio auth token'], [whatsapp.from, 'the sending number'], [whatsapp.to, 'the receiving number']]),
+    email:    () => lacking([[email.smtpHost, 'the mail server'], [email.smtpUser, 'the mail user name'], [email.smtpPassword, 'the mail password'], [email.to, 'the receiving address']]),
+  };
+  return { board: board[pmTool] ? board[pmTool]() : [], messages: messages[notificationTool] ? messages[notificationTool]() : [] };
+}
+
 /** The project the command runs against: EVYASYS_REPO_ROOT, else EVYA_REPO_ROOT, else the working directory. */
 function resolveRepoRoot() {
   return process.env.EVYASYS_REPO_ROOT || process.env.EVYA_REPO_ROOT || process.cwd();
@@ -120,14 +190,16 @@ async function loadConfig({ ctx } = {}) {
     : dryRunRaw === '1';
 
   // ── PM tool — backward compat: if azure_devops is configured and no pm_tool set, default to devops ──
+  // A key without a value ("pm_tool:") is read as an empty section; it means "not chosen", not an error.
+  const chosenIn  = key => (typeof project[key] === 'string' ? project[key] : '');
   const pmToolRaw = process.env.EVYASYS_PM_TOOL
-    || project.pm_tool
+    || chosenIn('pm_tool')
     || (project.azure_devops && (project.azure_devops.org || project.azure_devops.project) ? 'devops' : 'local');
   const pmTool = pmToolRaw.toLowerCase();
 
   // ── Notification tool — backward compat: if teams webhook present and no notification_tool set, default to teams ──
   const notifyToolRaw = process.env.EVYASYS_NOTIFY_TOOL
-    || project.notification_tool
+    || chosenIn('notification_tool')
     || ((project.teams && project.teams.webhook) || process.env.TEAMS_WEBHOOK || userCreds.TEAMS_WEBHOOK ? 'teams' : 'none');
   const notificationTool = notifyToolRaw.toLowerCase();
 
@@ -136,11 +208,14 @@ async function loadConfig({ ctx } = {}) {
     org:     process.env.AZURE_ORG     || userCreds.AZURE_ORG     || (project.azure_devops && project.azure_devops.org)     || '',
     project: process.env.AZURE_PROJECT || userCreds.AZURE_PROJECT || (project.azure_devops && project.azure_devops.project) || '',
     pat:     process.env.AZURE_PAT     || userCreds.AZURE_PAT     || '',
+    // Only a running Azure Pipelines job has one (azure-auth.js).
+    accessToken: process.env.SYSTEM_ACCESSTOKEN || '',
   };
 
   // ── Teams ─────────────────────────────────────────────────────────────────────
   const teams = {
     webhook: process.env.TEAMS_WEBHOOK
+          || userCreds[webhookKey('teams', repoRoot)]
           || (project.teams && project.teams.webhook)
           || userCreds.TEAMS_WEBHOOK
           || '',
@@ -165,6 +240,7 @@ async function loadConfig({ ctx } = {}) {
   // ── Slack ─────────────────────────────────────────────────────────────────────
   const slack = {
     webhook: process.env.SLACK_WEBHOOK
+          || userCreds[webhookKey('slack', repoRoot)]
           || (project.slack && project.slack.webhook)
           || userCreds.SLACK_WEBHOOK
           || '',
@@ -199,20 +275,14 @@ async function loadConfig({ ctx } = {}) {
   };
 
   // ── Git — only a project that ran /evyasys:Setup's git step opts in to pull requests; others keep the older behaviour ──
-  const g = project.git || {};
-  const git = {
-    configured:        !!project.git,
-    remote:            g.remote || 'origin',
-    baseBranch:        g.base_branch || '',
-    protectedBranches: String(g.protected_branches || '').split(',').map(s => s.trim()).filter(Boolean),
-    branchPrefix:      g.branch_prefix || 'feature/',
-    prEnabled:         !!project.git && g.pr_enabled !== 'false',
-    draft:             g.draft === 'true',
-    stateAfterPr:      g.state_after_pr || 'Ready for QA',
-    taskState:         g.task_state || 'Done',
-    reviewEnabled:     g.review !== 'false',
-    blockedOperations: String(g.blocked_operations || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
-  };
+  const git = gitConfig(project.git);
+
+  // ── What this person said no to — an incomplete feature they declined behaves as switched off, for them only ──
+  const declined = readDeclined(repoRoot);
+  const gaps     = setupGaps({ pmTool, notificationTool, azure, jira, github, teams, slack, whatsapp, email });
+  const off      = feature => !!declined[feature] && gaps[feature].length > 0;
+  // No sign-in for pull requests: the work is still saved and sent, only opening the request is left to the person.
+  if (declined['pull-requests'] && git.prEnabled) Object.assign(git, { prEnabled: false, prDeclined: true });
 
   const wit = project.work_item_types || {};
 
@@ -222,14 +292,18 @@ async function loadConfig({ ctx } = {}) {
   const hasProjectYaml = fs.existsSync(projectFile);
   const hasDocs       = fs.existsSync(path.join(evyasysDir, 'docs'));
   // True only if project.yaml has an explicit pm_tool or legacy azure_devops block.
-  const isConfigured  = !!(project.pm_tool || project.azure_devops || project.jira || project.github);
+  const isConfigured  = !!(chosenIn('pm_tool') || project.azure_devops || project.jira || project.github);
 
   return {
     pluginRoot,
     repoRoot,
     dryRun,
-    pmTool,
-    notificationTool,
+    pmTool:           off('board') ? 'local' : pmTool,
+    notificationTool: off('messages') ? 'none' : notificationTool,
+    // As chosen for the project, also while a "no" of this person switches it off for them.
+    chosen: { pmTool, notificationTool },
+    declined,
+    gaps,
     compress: {
       enabled: process.env.EVYASYS_COMPRESS !== '0',
     },
@@ -258,6 +332,8 @@ async function loadConfig({ ctx } = {}) {
       task:  process.env.ADO_TYPE_TASK  || wit.task  || 'Task',
     },
     userCreds: { file: userCredsPath() },
+    webhookInProjectFile: !!((project.teams && project.teams.webhook) || (project.slack && project.slack.webhook)),
+    user: { role: readRole(repoRoot) },
     _ctx: ctx,
   };
 }
@@ -268,7 +344,7 @@ async function ensurePat(cfg) {
   if (cfg.azure.pat) return cfg.azure.pat;
   if (cfg.dryRun) return '';
   console.log('\nAzure DevOps PAT is required.');
-  console.log('Generate one at: https://dev.azure.com/<org>/_usersSettings/tokens (scope: Work Items Read & write).');
+  console.log('Generate one at: https://dev.azure.com/<org>/_usersSettings/tokens (scope: Work Items Read & write; add Code Read & write when the code is in Azure Repos).');
   const pat = await prompt('Paste your PAT (saved encrypted to ~/.evyasys/credentials): ');
   if (!pat) throw new Error('No PAT provided.');
   writeUserCreds({ AZURE_PAT: pat });
@@ -313,9 +389,9 @@ async function ensureSlackWebhook(cfg) {
   if (cfg.slack.webhook) return;
   if (cfg.dryRun) return;
   console.log('Create an incoming webhook at: https://api.slack.com/messaging/webhooks');
-  const url = await prompt('Slack webhook URL (will be saved to .evyasys/project.yaml): ');
+  const url = await prompt('Slack webhook URL (saved encrypted to ~/.evyasys/credentials): ');
   if (!url) throw new Error('No Slack webhook provided.');
-  _writeProjectYaml(cfg, { slack: { webhook: url } });
+  writeUserCreds({ [webhookKey('slack', cfg.repoRoot)]: url });
   cfg.slack.webhook = url;
 }
 
@@ -324,9 +400,9 @@ async function ensureTeamsWebhook(cfg) {
   if (cfg.dryRun) return;
   console.log(`\nNo Teams webhook found for project "${cfg.project.name || cfg.repoRoot}".`);
   console.log('Channel → Connectors → Incoming Webhook → copy the URL.');
-  const url = await prompt('Paste the Teams webhook URL (will be saved to .evyasys/project.yaml): ');
+  const url = await prompt('Paste the Teams webhook URL (saved encrypted to ~/.evyasys/credentials): ');
   if (!url) throw new Error('No webhook provided.');
-  _writeProjectYaml(cfg, { teams: { webhook: url } });
+  writeUserCreds({ [webhookKey('teams', cfg.repoRoot)]: url });
   cfg.teams.webhook = url;
 }
 
@@ -398,37 +474,16 @@ async function ensureEmailCreds(cfg) {
     cfg.email.smtpPassword = pass;
   }
   if (Object.keys(yamlUpdates.email).length > 0) {
-    _writeProjectYaml(cfg, yamlUpdates);
+    mergeYamlFile(cfg.project.file, yamlUpdates);
   }
-}
-
-/** Write one or more section.key values into project.yaml without clobbering unrelated content. */
-function _writeProjectYaml(cfg, updates) {
-  const projFile = cfg.project.file;
-  fs.mkdirSync(path.dirname(projFile), { recursive: true });
-  let body = fs.existsSync(projFile) ? fs.readFileSync(projFile, 'utf8') : '';
-  for (const [section, keys] of Object.entries(updates)) {
-    for (const [key, value] of Object.entries(keys)) {
-      const quoted = `"${value}"`;
-      const sectionRe = new RegExp(`^(${section}\\s*:\\s*$)`, 'm');
-      const keyRe     = new RegExp(`^(\\s+${key}\\s*:\\s*).*$`, 'm');
-      if (sectionRe.test(body)) {
-        if (keyRe.test(body)) {
-          body = body.replace(keyRe, `$1${quoted}`);
-        } else {
-          body = body.replace(sectionRe, `$1\n  ${key}: ${quoted}`);
-        }
-      } else {
-        body += (body.endsWith('\n') ? '' : '\n') + `\n${section}:\n  ${key}: ${quoted}\n`;
-      }
-    }
-  }
-  fs.writeFileSync(projFile, body);
 }
 
 module.exports = {
   loadConfig,
   resolveRepoRoot,
+  webhookKey,
+  gitConfig,
+  readSimpleYaml,
   writeUserCreds,
   readUserCreds,
   prompt,

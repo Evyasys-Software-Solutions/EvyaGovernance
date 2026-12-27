@@ -1,0 +1,58 @@
+# evyasys-automation — written by /evyasys:Setup. Guide: docs/GIT_WORKFLOW.md in the Evyasys plugin.
+# After a pull request was merged: update the stories, tell the team, write the release note.
+# It starts only after a merge, never for an open pull request, and runs no code of this project.
+# You may edit this file (for example runs-on); Setup then leaves it alone and says so.
+name: Evyasys delivery
+
+on:
+  push:
+    branches: __BRANCHES__
+
+permissions: {}
+
+concurrency:
+  group: evyasys-delivery-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  # __RELEASE_BEGIN__
+  release:
+    if: github.ref_name == '__PRODUCTION__'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # publish the release note
+      pull-requests: write   # remember on the pull request what is done
+    steps:
+      - uses: actions/checkout@__CHECKOUT__
+        with:
+          persist-credentials: false
+          sparse-checkout: __FOLDER__
+      - run: node __FOLDER__/automation/scripts/automation/on-merge.js --host github --step release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # __RELEASE_END__
+  deliver:
+    # __RELEASE_BEGIN__
+    needs: release
+    if: ${{ !cancelled() }}
+    # __RELEASE_END__
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: __ENVIRONMENT__   # keeps the secrets for these branches only, once you limit it to them
+    permissions:
+      contents: read
+      pull-requests: write   # remember on the pull request what is done
+      checks: read           # show the result of a security check, if there is one
+      statuses: read
+      __ISSUES__
+    steps:
+      - uses: actions/checkout@__CHECKOUT__
+        with:
+          persist-credentials: false
+          sparse-checkout: __FOLDER__
+      - run: node __FOLDER__/automation/scripts/automation/on-merge.js --host github --step deliver
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          __ENV__

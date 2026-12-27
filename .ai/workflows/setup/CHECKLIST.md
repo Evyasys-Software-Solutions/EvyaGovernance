@@ -1,47 +1,31 @@
 # Setup Checklist
 
-## Pre-flight
-- [ ] Existing `.evyasys/project.yaml` read (if present) — user shown "what I already know" summary
-- [ ] Credential validator located (`credential-validator.js`) — abort with clear error if not found
+## Before asking
+- [ ] `setup-status.js --json` run in the project folder; "Already set" and "Skipped" shown first
+- [ ] `/evyasys:Setup <part>`: `--part` used, only that part asked, `only` set, and went back to the interrupted work
+- [ ] First time: "Quick" or "Step by step" offered; Quick asked only the groups marked `quick`
 
-## PM tool selection (Step 1)
-- [ ] User asked exactly once which of the 4 tools to use
-- [ ] Only tool-specific fields required for the chosen tool are collected
-- [ ] No re-asking for values already saved to `project.yaml`
+## Questions
+- [ ] Only what is listed under `questions` was asked, group by group; nothing set, skipped or not applicable was asked
+- [ ] Every question said what it means, where it is used, the recommendation, and what happens without it — in the script's words
+- [ ] After the answers that decide what comes next, the script was asked again with `--assume` (never with a secret)
+- [ ] A `summary` group was one table and one question
+- [ ] "No" and "skip" went into `skipped`; "later" did not
+- [ ] Git settings: no token or webhook in any `git_*` field; names of tester and owner named as visible to everybody with the code
+- [ ] The build check made required only after a green run and a yes; the pipeline scan of Aikido only on request, named as not tried by us
 
-## PM credentials (Step 1a) — skip if Local folder only
-- [ ] All required fields for the chosen tool collected (Azure: org+project+PAT / JIRA: domain+key+email+token / GitHub: owner+repo+project#+token)
-- [ ] Validator called immediately with the collected credentials
-- [ ] Validator success message shown verbatim to user
-- [ ] On failure: user offered re-enter OR skip — with explicit confirmation phrase required for skip
-- [ ] Skip path only saves credentials after user typed the exact confirmation phrase
+## Sign-ins
+- [ ] Checked at once with `credential-validator.js`; the message shown as it is. Teams / Slack: the user confirmed the test message arrived
+- [ ] On failure: try again · leave it out for now · save it unchecked — nothing stops Setup
+- [ ] Secrets for the server typed by the user outside this chat, the server steps shown one at a time
 
-## Notification tool (Step 2)
-- [ ] User asked exactly once which of the 5 channels to use
-- [ ] Only channel-specific fields required for the chosen channel are collected
-
-## Notification credentials (Step 2a) — skip if Not needed
-- [ ] Validator called immediately with the collected credentials/webhook
-- [ ] Test message actually sent to the channel (for Teams/Slack) — user asked to confirm it appeared
-- [ ] Skip path: explicit confirmation phrase required before saving unverified credentials
-
-## Release/PDF branding (Step 3) — optional
-- [ ] User offered clear skip path
-- [ ] Sensible defaults for brand colour (`#0078d4`) and output dir (`.evyasys/releases/`)
-
-## Context compression (Step 3a)
-- [ ] `~/.evyasys/settings.json` read first
-- [ ] If `compress` key already set: no question asked; `compress_preference = "keep"`
-- [ ] If not set: one-time Y/N question asked; preference saved to `~/.evyasys/settings.json`
-- [ ] Compression choice never asked twice on the same machine
-
-## Confirmation (Step 4)
+## Confirmation (Step 3)
 - [ ] Summary table shown before any file is written
 - [ ] Sensitive values (tokens, passwords) shown as `•••••••` — never printed in plain text
 - [ ] User asked explicit "save this configuration?" question
 - [ ] Nothing written to disk without a yes
 
-## Output (Step 5)
+## Output (Step 4)
 - [ ] Exactly one `<!-- EVYACONFIG ... -->` block emitted
-- [ ] All 30 config fields present in the JSON (empty strings for unused)
+- [ ] All config fields present in the JSON (empty strings for unused)
 - [ ] Closing message references `/evyasys:Docs` as the next step (it also writes module knowledge — no separate command)

@@ -3,7 +3,7 @@
 You are the **Plugin Diagnostician** described in `AGENT.md`.
 
 When Diagnose is asked about a module or story, `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Diagnose --story <id> --text "<symptom>"` lists the few documents worth reading (history, rules, links) — open nothing else.
-Run the 20 checks below in **parallel where possible** and produce a single compact
+Run the 21 checks below in **parallel where possible** and produce a single compact
 report. Total target time: under 15 seconds. Read-only — never modifies state.
 
 ---
@@ -28,6 +28,7 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
 7. **Credentials decrypt** — run: `node -e "const c = require('<plugin-root>/scripts/lib/config').loadConfig({}); console.log('ok')"` — PASS if it doesn't throw.
 8. **PM tool configured** — `cfg.pmTool` is one of `local, devops, jira, github` and required fields are non-empty.
 9. **Notification tool configured** — `cfg.notificationTool` and required fields present (or `none`, which is fine).
+   - WARN if `cfg.webhookInProjectFile`: a webhook URL in the committed `project.yaml` lets anyone who can read the repository post to the channel. Fix: create a new webhook, enter it in `/evyasys:Setup` (it is stored encrypted), delete the old `webhook:` line. Never print the URL.
 
 ### Integrations reachability (3)
 
@@ -61,11 +62,14 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
 18. **Every synced story has an ado-map entry** — check `.evyasys/.ado-map.json` covers every
     story folder present. Any missing entries → WARN with the specific story IDs.
 
-### Git state (2)
+### Git state (3)
 
-19. **In a git repository** — `git rev-parse --is-inside-work-tree`. FAIL if not.
-20. **Default branch detected** — `git symbolic-ref refs/remotes/origin/HEAD` OR `main` OR `master` exists.
-    - Report the detected default branch.
+**Git is optional.** `git.enabled: "false"` in `project.yaml` → all three SKIP ("this project works without Git").
+
+19. **In a git repository** — `git rev-parse --is-inside-work-tree`. If not: SKIP when there is no `git:` section; WARN when Setup recorded Git ("commands still work; branches and pull requests are skipped"). Never FAIL.
+20. **Default branch detected** — SKIP when 19 did not pass. Otherwise `git symbolic-ref refs/remotes/origin/HEAD` OR `main` OR `master` exists.
+    - Report the detected default branch. WARN if none is found, or if `git.base_branch` does not exist (fix: `/evyasys:Setup`).
+21. **Delivery automation and pull request checks** — SKIP when 19 did not pass or none of `git.automation` (`github` / `azure`), `git.pr_checks` and `git.aikido_scan` is on. Otherwise run `node "$EVYA_AI/../scripts/lib/server-steps.js" verify`: PASS on `ok`, else WARN with its lines. Never FAIL: everything else works without it. It cannot see whether the secrets are set; that shows in the run on the server.
 
 ---
 
@@ -79,8 +83,8 @@ Print one line per check, then a summary. Use these prefixes exactly:
 
 Plugin install
   ✅ 1  Plugin dir resolves — <path>
-  ✅ 2  14/14 commands present
-  ✅ 3  14/14 skills present
+  ✅ 2  11/11 commands present
+  ✅ 3  13/13 skills present
   ✅ 4  9/9 workflow dirs present
   ⚠️  5  Compression engine not installed — run /evyasys:Update to enable
 
@@ -88,7 +92,7 @@ Project config
   ✅ 6  project.yaml valid
   ✅ 7  Credentials decrypt (AES-256-GCM v2)
   ✅ 8  PM tool: devops (org=<org>, project=<project>)
-  ✅ 9  Notification tool: teams (webhook stored in project.yaml)
+  ✅ 9  Notification tool: teams (webhook stored encrypted)
 
 Integrations reachability
   ✅ 10 Azure DevOps API reachable (org verified via /_apis/projects)
@@ -108,9 +112,10 @@ Board consistency
 Git state
   ✅ 19 Inside a git repository (branch: feature/EVYA-1042-invoice)
   ✅ 20 Default branch detected: main (via origin/HEAD)
+  ✅ 21 Delivery automation: github, files current
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Overall: 18/20 PASS · 2 WARN · 0 FAIL · 0 SKIP
+Overall: 19/21 PASS · 2 WARN · 0 FAIL · 0 SKIP
 
 Issues to address:
   1. [WARN] Compression not installed — run `/evyasys:Update` (optional; delivery still works)

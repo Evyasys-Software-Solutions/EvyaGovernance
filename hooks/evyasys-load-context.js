@@ -6,13 +6,13 @@
  *   2. Project overlay  (.evyasys/{project.yaml, rules, memory, workflows, inputs})
  *   3. User credentials (~/.evyasys/credentials)
  *
- * Also runs onboarding checks and guides the user through setup if anything is
- * missing — so every command can safely assume the context is ready.
+ * Also says where the project stands. Setup is optional: a project without it hears once per session what it could have, never that it must.
  */
 const fs   = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { loadConfig } = require('../scripts/lib/config');
+const gitInstall = require('../scripts/lib/git-install');
 
 const PM_LABELS = {
   local:  'Local folder only',
@@ -39,76 +39,52 @@ function readDir(dir, exts = ['.md', '.json', '.yaml', '.yml']) {
   return out;
 }
 
-/** Returns a list of missing-credential descriptions for the configured tools. */
-function detectCredGaps(cfg) {
-  const gaps = [];
-  if (cfg.pmTool === 'devops' && !cfg.azure.pat)
-    gaps.push('Azure DevOps PAT (`AZURE_PAT`)');
-  if (cfg.pmTool === 'jira' && (!cfg.jira.email || !cfg.jira.apiToken))
-    gaps.push('JIRA email / API token');
-  if (cfg.pmTool === 'github' && !cfg.github.token)
-    gaps.push('GitHub personal access token');
-  if (cfg.notificationTool === 'teams' && !cfg.teams.webhook)
-    gaps.push('Teams webhook URL');
-  if (cfg.notificationTool === 'slack' && !cfg.slack.webhook)
-    gaps.push('Slack webhook URL');
-  if (cfg.notificationTool === 'whatsapp' && (!cfg.whatsapp.accountSid || !cfg.whatsapp.authToken))
-    gaps.push('Twilio Account SID / Auth Token');
-  if (cfg.notificationTool === 'email' && (!cfg.email.smtpHost || !cfg.email.smtpUser || !cfg.email.smtpPassword || !cfg.email.to))
-    gaps.push('Email SMTP credentials (host, username, password, recipient)');
-  return gaps;
-}
-
 module.exports = async function (ctx) {
   const cfg = await loadConfig({ ctx });
 
   // ── Onboarding check ─────────────────────────────────────────────────────────
   // Run before context injection so the user sees guidance even if nothing is set up.
-  if (typeof ctx.send === 'function') {
+  // Someone who answered "no" to an offer (setup-needs.js) is not reminded of it in every session.
+  // Choosing only the Git part is a finished setup too: what else a command could use, it offers itself.
+  const isSetUp = cfg.isConfigured || cfg.git.configured;
+  if (typeof ctx.send === 'function' && (isSetUp || !cfg.declined.board)) {
     if (!cfg.hasEvyasysDir) {
       // Brand-new project — nothing exists yet.
       ctx.send(
-        `Welcome to Evyasys!\n\n` +
-        `This project has no Evyasys setup yet. To get started:\n\n` +
-        `  **Step 1:** \`/evyasys:Setup\`\n` +
-        `    Choose your Project Management tool (Local / Azure DevOps / JIRA / GitHub)\n` +
-        `    and notification channel (Not needed / Teams / Slack / WhatsApp).\n\n` +
-        `  **Step 2:** \`/evyasys:Docs\`\n` +
-        `    Scan your codebase and generate 37 quality-gate documents.\n` +
-        `    All delivery commands (Plan → Build → Qa) depend on these.\n\n` +
-        `Both steps together take under 5 minutes.`
+        `Welcome to Evyasys! Nothing has to be set up first — say what you want to do, for example "I have an idea for …" or "plan this requirement".\n\n` +
+        `Two things make it better, whenever you like:\n` +
+        `  • \`/evyasys:Setup\` connects your team's board, messages and Git.\n` +
+        `  • \`/evyasys:Docs\` learns this project, so the work follows its rules.\n\n` +
+        `If something is missing when it would help, you are asked once.`
       );
     } else if (!cfg.hasProjectYaml) {
       // .evyasys/ folder exists (e.g. committed by teammate) but user hasn't configured locally.
       ctx.send(
-        `Evyasys folder found but \`project.yaml\` is missing.\n` +
-        `Run \`/evyasys:Setup\` to configure your PM tool and notification channel for this project.`
+        `Evyasys works in this project folder. No board or team channel is connected yet; that is optional, and \`/evyasys:Setup\` adds them.`
       );
-    } else if (!cfg.isConfigured) {
+    } else if (!isSetUp) {
       // project.yaml exists but has only default/empty values — Setup was never completed.
       ctx.send(
-        `Evyasys project file found but not configured.\n` +
-        `Run \`/evyasys:Setup\` to choose your PM tool and notification channel.`
+        `Evyasys works in this project folder. No board or team channel is chosen yet; that is optional, and \`/evyasys:Setup\` adds them.`
       );
     } else {
       // Configured — check for credential gaps and missing docs.
       const pmLabel     = PM_LABELS[cfg.pmTool]     || cfg.pmTool;
       const notifLabel  = N_LABELS[cfg.notificationTool] || cfg.notificationTool;
-      const gaps        = detectCredGaps(cfg);
+      const gaps        = [...(cfg.declined.board ? [] : cfg.gaps.board), ...(cfg.declined.messages ? [] : cfg.gaps.messages)];
       const projName    = cfg.project.name || path.basename(cfg.repoRoot);
 
       if (gaps.length > 0) {
         ctx.send(
           `Evyasys — **${projName}** | PM: ${pmLabel} | Notifications: ${notifLabel}\n\n` +
-          `⚠️  Credentials missing for the configured tools:\n` +
+          `Not set up on this computer yet:\n` +
           gaps.map(g => `  • ${g}`).join('\n') + '\n\n' +
-          `Run \`/evyasys:Setup\` to enter the missing credentials (saved encrypted, per-machine).`
+          `Everything works without them; only that part is left out. \`/evyasys:Setup\` adds them (saved encrypted, on this computer).`
         );
-      } else if (!cfg.hasDocs) {
+      } else if (!cfg.hasDocs && !cfg.declined.docs) {
         ctx.send(
           `Evyasys — **${projName}** | PM: ${pmLabel} | Notifications: ${notifLabel}\n\n` +
-          `📚 Quality-gate documents not generated yet.\n` +
-          `Run \`/evyasys:Docs\` to scan your codebase and generate the documentation that all delivery commands depend on.`
+          `📚 This project is not described yet. \`/evyasys:Docs\` learns it once, so the work follows its rules; until then they are read from the code each time.`
         );
       } else {
         // Everything is ready — normal status line.
@@ -118,6 +94,10 @@ module.exports = async function (ctx) {
         );
       }
     }
+  }
+
+  if (typeof ctx.send === 'function' && cfg.hasEvyasysDir && gitInstall.brokenAsModule(cfg.repoRoot)) {
+    ctx.send('The branch protection in this project is from an older version and cannot run here, so saving with Git may fail. Run `/evyasys:Setup` once to replace it.');
   }
 
   // The Claude Code SessionStart adapter only wants the status line above; the rest is a full read of every rule file and a repo scan.

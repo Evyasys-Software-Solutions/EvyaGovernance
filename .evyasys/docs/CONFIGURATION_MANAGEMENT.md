@@ -32,7 +32,7 @@ Implemented in `scripts/lib/config.js:loadConfig()`. All hooks must call `loadCo
 | `ADO_TYPE_EPIC` | Override ADO Epic work item type name | No | `Epic` | env |
 | `ADO_TYPE_STORY` | Override ADO Story work item type name | No | `User Story` | env |
 | `ADO_TYPE_TASK` | Override ADO Task work item type name | No | `Task` | env |
-| `TEAMS_WEBHOOK` | Microsoft Teams channel incoming webhook URL | If notification_tool=teams | — | project.yaml |
+| `TEAMS_WEBHOOK` | Microsoft Teams channel incoming webhook URL | If notification_tool=teams | — | ~/.evyasys/credentials (encrypted, per project) |
 | `JIRA_DOMAIN` | JIRA instance domain (e.g. `your-org.atlassian.net`) | If pm_tool=jira | — | project.yaml |
 | `JIRA_PROJECT_KEY` | JIRA project key (e.g. `PORTAL`) | If pm_tool=jira | — | project.yaml |
 | `JIRA_EMAIL` | JIRA account email address | If pm_tool=jira | — | credentials (encrypted) |
@@ -41,7 +41,7 @@ Implemented in `scripts/lib/config.js:loadConfig()`. All hooks must call `loadCo
 | `GITHUB_REPO` | GitHub repository name | If pm_tool=github | — | project.yaml |
 | `GITHUB_PROJECT_NUMBER` | GitHub Projects board number | If pm_tool=github | — | project.yaml |
 | `GITHUB_TOKEN` | GitHub personal access token (scope: repo, project) | If pm_tool=github | — | credentials (encrypted) |
-| `SLACK_WEBHOOK` | Slack incoming webhook URL | If notification_tool=slack | — | project.yaml |
+| `SLACK_WEBHOOK` | Slack incoming webhook URL | If notification_tool=slack | — | ~/.evyasys/credentials (encrypted, per project) |
 | `TWILIO_ACCOUNT_SID` | Twilio account SID | If notification_tool=whatsapp | — | credentials (encrypted) |
 | `TWILIO_AUTH_TOKEN` | Twilio auth token | If notification_tool=whatsapp | — | credentials (encrypted) |
 | `WHATSAPP_FROM` | Twilio WhatsApp sender number (e.g. `+14155238886`) | If notification_tool=whatsapp | — | project.yaml |
@@ -126,7 +126,7 @@ work_item_types:
 
 notification_tool: "teams"       # none | teams | slack | whatsapp | email
 teams:
-  webhook: ""                    # Channel webhook — safe to commit (not a personal token)
+  webhook: ""                    # Older projects only: still read, but anyone who can read the repo can post. Setup now stores it encrypted
 ```
 
 ---

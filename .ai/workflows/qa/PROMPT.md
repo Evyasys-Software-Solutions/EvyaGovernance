@@ -36,7 +36,7 @@ Modes combine: "plan and run" is a plan block plus a results block in one output
 
 ## Step 2 — Load what already exists (once)
 
-0. **Context pack (free, one call, before anything else):** `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Qa [--story <id>] [--design <id>] [--files <changed files>] --text "<scope>"` — it lists, in order, the project context, memory, the touched modules' documents (only the ones Qa needs), the story / design already recorded and the person's inputs folder, with sizes and the module decision. Read what `read` names, as far as the work needs; do not open anything under `skip`; act on `notes`. If `fingerprint` equals the one you already saw this session, nothing changed — do not re-read. The steps below are what to do *with* it; they never re-hunt for the same sources. The workbook and environment checks below are not in the pack and still run.
+0. **Context pack (free, one call, before anything else):** `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Qa [--story <id>] [--design <id>] [--files <changed files>] --text "<scope>"` — it lists, in order, the project context, memory, the touched modules' documents (only the ones Qa needs), the story / design already recorded and the person's inputs folder, with sizes and the module decision. Read what `read` names, as far as the work needs; do not open anything under `skip`; act on `notes`. If `fingerprint` equals the one you already saw this session, nothing changed — do not re-read. The steps below are what to do *with* it; they never re-hunt for the same sources. **Not set up yet:** when the pack lists something under `setup`, offer it once as `<plugin-ai>/core/setup-needs.md` says — a "no" is remembered, and nothing waits for it. The workbook and environment checks below are not in the pack and still run.
 
 1. `node "$EVYA_AI/../scripts/lib/qa-workbook.js" summary` — is there a workbook, which modules and results does it hold, when was the last run?
    `node "$EVYA_AI/../scripts/lib/qa-workbook.js" cases --module "<name>"` lists existing case IDs for the modules you will extend.
@@ -132,7 +132,8 @@ docs that are out of date. This is part of the job, not an extra.
 
 Run `CHECKLIST.md`; fix silently anything that fails. Show the user a short summary: scope, environment (kind and write policy), number of
 modules / cases / by basis, what was run, failures grouped by cause, suggestions. **The hook asks for confirmation before any PM-tool or
-notification action**; you never touch the PM tool or Teams. Bugs: you do not file them — the hook offers each grouped defect for approval.
+notification action**; you never touch the PM tool or Teams. Bugs: you do not file them — the hook offers each grouped defect for approval. In a project with Git it also asks once whether to save the results (on the current branch, or on one of their own when that is a shared one).
+Release notes are not offered; the user can say "save" (`git-flow.md`).
 
 ## Output
 

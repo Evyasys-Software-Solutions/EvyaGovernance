@@ -73,7 +73,7 @@ Check `.evyasys/docs/` and `.evyasys/knowledge/modules/` first and report what e
 
 1. **Read the existing document first.** It is the result of an earlier scan — a baseline, not something to discard.
 2. Compare with the current code: keep what the code confirms, add what it extends, correct only what it contradicts.
-3. **Never remove a rule the code still enforces. Never reduce the number of rules, scenarios or catalogue entries.** The hook flags any rewrite that becomes much shorter.
+3. **Never remove a rule the code still enforces. Never reduce the number of rules, scenarios or catalogue entries.** The hook flags any rewrite that becomes much shorter, and it merges by `## ` heading: what a person changed stays, so keep existing headings word for word — a renamed heading looks like a new section.
 4. Carry forward every `> Not applicable — …` decision while the project still has no evidence for the section.
 5. Add `> Updated: YYYY-MM-DD — what changed` to each section you modified.
 
@@ -170,7 +170,7 @@ Present:
 
 Ask: "Retrain these N documents?" — wait for confirmation.
 Generate only the listed documents. Use `=== EVYA_DOC: <path> ===` blocks as normal.
-The hook overwrites only the regenerated documents; all other docs are untouched.
+The hook updates only the regenerated documents and keeps what a person changed in them; all other docs are untouched.
 
 ---
 
@@ -538,7 +538,7 @@ After this, `/evyasys:Build` keeps the documents current on its own: it updates 
 Before you preview, spawn `evyasys-claim-checker` with the drafted documents; fix every WRONG and UNVERIFIED item once, then re-run it.
 
 Run `CHECKLIST.md`. Then show a table of what you will write (path · action · what it captures) and ask:
-**"Write these N documents to `.evyasys/`?"** Wait for explicit confirmation — the hook asks again and shows any document that would become shorter.
+**"Write these N documents to `.evyasys/`?"** Wait for explicit confirmation — the hook asks again and shows any document that would become shorter. It may ask a second question, about documents from before changes were recorded; put it to the user as it is.
 
 ## Output
 

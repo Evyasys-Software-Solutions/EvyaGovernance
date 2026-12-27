@@ -6,8 +6,14 @@
 - [ ] The same job is done the same way as on existing screens (list behaviour, forms, dialogs, feedback — `docs/ui/INTERACTION_PATTERNS.md`)
 - [ ] Nothing in "must not break" (the app map's invariants) is contradicted
 
+- [ ] The look came from `design-ui.js brief` (the real theme values), not from memory or a generic style
+- [ ] `matched` names what was taken (theme, components, layout), each with a real project file; the user saw it as a short "What I matched" list
+- [ ] No colour, font or spacing that the project's theme does not have; a project without screens was told so plainly
+
 ## Certainty
 - [ ] Every applicable baseline item has a decision with status `in`, `out` or `default`; every `out` has a reason
+- [ ] About eight questions at most, each about a real choice of this feature; nothing technical and nothing the code answers was asked
+- [ ] Each decision says who made it (`from`), and `code` names its file
 - [ ] Domain questions beyond the checklist were asked or consciously dropped
 - [ ] Every business rule has an example; every calculation has a worked value
 - [ ] No open question remains — or each is in `openQuestions` with a recommended default and the status is `draft`
@@ -21,6 +27,10 @@
 - [ ] One complete, self-contained HTML document: no external links, fonts, images, scripts or network calls
 - [ ] Every state in the contract can be switched on in the page (empty, loading, error, no permission, populated)
 - [ ] On a revision, only the requested change differs from the previous version, and the changelog says what changed
+
+## Boundary
+- [ ] The output holds the design only: no epic, story or task, and no other command was started
+- [ ] Complete → one suggested next step in plain words, then stop. Not complete → what is still open, and no next command
 
 ## Output contract
 - [ ] One `EVYADESIGN` manifest with `id`, `title`, `module`, `featureTypes`, `status`, `review`, `decisions`, `openQuestions`

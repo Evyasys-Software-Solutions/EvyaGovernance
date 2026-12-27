@@ -4,7 +4,11 @@
  *
  * API:
  *   renderProblems(result)            → why a round was rejected, nothing was written
- *   renderRound({ prepared, saved })  → what was saved, coverage, readiness and the next step
+ *   renderRound({ prepared, saved })  → what was saved, what the mock-up matches, coverage and readiness
+ *   renderFinalPrompt({ title, notifyLabel }) → "is this the final version?" with what a yes does
+ *   renderFinal(done)                 → what happened to the earlier versions; done = the result of finalise, null when the mock-up could not be read
+ *   renderSuggestion({ id, stories })  → what could come next once the design is final; stories = those that name it (design-stories.js)
+ *   finalMessage({ id, title, module, stories, git, plain }) → the notification about a final design (facts for cards, one sentence for the other channels)
  */
 const MAX_LISTED = 12;
 
@@ -15,6 +19,11 @@ function renderProblems({ problems, warnings }) {
   return lines.join('\n');
 }
 
+function renderLook({ look }) {
+  if (look.matched.length > 0) return ['   What I matched from your project:', ...look.matched.slice(0, MAX_LISTED).map(m => `     - ${m.what} (${m.source})`)];
+  return look.hasUi === false ? ['   This project has no screens yet, so there was no look to match: the mockup uses a plain, neutral style. Tell me your colours, or show me an example, and I will follow it.'] : [];
+}
+
 function renderRound({ prepared, saved }) {
   const { coverage, readiness, manifest } = prepared;
   const lines = [
@@ -22,12 +31,63 @@ function renderRound({ prepared, saved }) {
     `   ${saved.changed ? `Written: ${saved.files.join(', ')}` : 'No content changes since the last round — only the status was refreshed.'}`,
     `   Baseline questions answered: ${coverage.answered} of ${coverage.applicable}${coverage.missing.length > 0 ? ` — missing: ${coverage.missing.slice(0, MAX_LISTED).join(', ')}${coverage.missing.length > MAX_LISTED ? ', …' : ''}` : ''}`,
     `   Consistency review: ${manifest.review || 'none'} · open questions: ${prepared.openQuestions.length}`,
+    ...renderLook(prepared),
+    ...(coverage.assumed.length > 0 ? ['   Chosen for you — say so if one is wrong:', ...coverage.assumed.map(a => `     - ${a.decision} (${a.id})`)] : []),
   ];
+  if (saved.version && saved.round > 1) lines.push(`   To compare: every version so far is in ${saved.dir}/rounds (this one is ${saved.version.replace('rounds/', '')}).`);
   if (prepared.warnings.length > 0) lines.push(...prepared.warnings.map(w => `⚠️  ${w}`));
   lines.push(saved.status === 'ready'
-    ? `✅ Ready for planning. Run /evyasys:Plan with design "${manifest.id}" — it will derive the stories from this contract.`
-    : `➡️  Not ready yet: ${readiness.unmet.join('; ')}. Tell me what to change, or say "ready" when you are happy.`);
+    ? '✅ Everything is answered and checked.'
+    : readiness.unmet.length > 0
+      ? `➡️  Not ready yet: ${readiness.unmet.join('; ')}. Tell me what to change, or say "ready" when you are happy.`
+      : '➡️  Everything is answered. Tell me what to change, or say "this is final".');
   return lines.join('\n');
 }
 
-module.exports = { renderProblems, renderRound };
+function renderFinalPrompt({ title, notifyLabel }) {
+  return `Is this the final version of "${title}"?\n\n` +
+    `Yes: this version is kept as the agreed one, and the earlier tries of the mockup are removed from your folder.${notifyLabel ? ` The team gets one message (${notifyLabel}).` : ''} You can still change the design later.\n` +
+    'No: everything stays, and we go on changing it.';
+}
+
+function renderFinal(done) {
+  if (!done) return '⚠️  The mockup file cannot be read any more, so this is not marked as final. Nothing was removed, saved or sent. Close it in other programs, or tell me which version counts, and we try again.';
+  const { removed, kept } = done;
+  return ['✅ This is now the final version.',
+    ...(removed > 0 ? [`   Earlier tries removed: ${removed}.`] : []),
+    ...(kept.length > 0 ? [`   Kept beside it, because they are older or were changed by hand (Git ignores them): ${kept.slice(0, MAX_LISTED).join(', ')}${kept.length > MAX_LISTED ? ', …' : ''}`] : []),
+  ].join('\n');
+}
+
+/** The one command that fits: a design without stories, a story that still needs its tasks, or work that is planned already. */
+function nextStep({ id, stories }) {
+  const open = stories.filter(s => !s.hasTasks).map(s => s.storyId);
+  if (stories.length === 0) return { command: `/evyasys:Plan with design "${id}"`, effect: 'It creates the story (or several, for something bigger) and the tasks a developer needs from this design. You see them before anything reaches your team\'s board.' };
+  if (open.length > 0)      return { command: `/evyasys:Plan ${open.join(' ')}`, effect: `It adds the tasks a developer needs to ${open.join(', ')}, made for this design.` };
+  return { command: `/evyasys:Build ${stories[0].storyId}`, effect: `It builds ${stories[0].storyId}, which is already planned for this design. If the design now asks for something new, update the story first: /evyasys:Plan with design "${id}".` };
+}
+
+function renderSuggestion(work) {
+  const { command, effect } = nextStep(work);
+  return ['🎉 The design is complete, and my part ends here. I wrote no stories or tasks, and your team\'s board is unchanged.',
+    `   Suggested next step, whenever you are ready: ${command}`,
+    `   ${effect}`,
+  ].join('\n');
+}
+
+function finalMessage({ id, title, module, stories, git, plain }) {
+  const { branch, pr } = git || {};
+  const files  = ['DESIGN_CONTRACT.md', 'mockup.html'].map(f => `.evyasys/knowledge/design/${id}/${f}`);
+  const next   = nextStep({ id, stories }).command;
+  return {
+    event: 'design-final', title: plain(title), module: module ? plain(module) : null, files, next,
+    stories: stories.map(s => ({ storyId: s.storyId, title: plain(s.title), pmId: s.pmId || null })),
+    branch: branch || null, prUrl: pr ? pr.url : null, prNumber: pr ? pr.number : null,
+    summary: [
+      stories.length > 0 ? `Story: ${stories.map(s => `${s.storyId} ${plain(s.title)}${s.pmId ? ` (board ${s.pmId})` : ''}`).join(', ')}.` : 'No story yet.',
+      branch ? `Saved on ${branch}.` : '', `Next: ${next}.`, pr ? pr.url : '',
+    ].filter(Boolean).join(' '),
+  };
+}
+
+module.exports = { renderProblems, renderRound, renderFinalPrompt, renderFinal, renderSuggestion, finalMessage };

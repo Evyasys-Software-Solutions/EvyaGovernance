@@ -60,8 +60,12 @@ function subtasksCreated({ storyId, count }) {
   return post(buildMessage('🗂️', `Subtasks Ready: ${storyId}`, `${countStr} created — ready for development.`));
 }
 
-function devKickoff({ storyId }) {
-  return post(buildMessage('🚀', `Dev Started: ${storyId}`, 'In Progress — technical approach agreed.'));
+function designFinal({ title, summary }) {
+  return post(buildMessage('🎨', `Design final: ${title}`, summary));
+}
+
+function devKickoff({ storyId, summary }) {
+  return post(buildMessage('🚀', `Dev Started: ${storyId}`, summary || 'In Progress — technical approach agreed.'));
 }
 
 function reviewPassed({ storyId }) {
@@ -86,6 +90,14 @@ function prBlocked({ storyId, summary }) {
 
 function prReviewed({ storyId, decision, summary }) {
   return post(buildMessage('🔎', `PR review: ${storyId} — ${decision || 'reviewed'}`, summary || 'See the pull request and the story for the findings.'));
+}
+
+function prMerged({ storyId, summary }) {
+  return post(buildMessage('🧪', `Merged, ready to test: ${storyId}`, summary));
+}
+
+function released({ storyId, summary }) {
+  return post(buildMessage('🚀', `Released: ${storyId}`, summary));
 }
 
 function qaStarted({ storyId }) {
@@ -208,13 +220,16 @@ const EVENT_MAP = {
   'stories-batch-created': ({ stories, projectName })                       => storiesBatchCreated({ stories, projectName }),
   'subtasks-created':      ({ storyId, count })                             => subtasksCreated({ storyId, count }),
   'subtasks-batch-created': ({ stories, sharedTasks, crossStoryFlags, projectName }) => subtasksBatchCreated({ stories, sharedTasks, crossStoryFlags, projectName }),
-  'dev-kickoff':           ({ storyId })                                    => devKickoff({ storyId }),
+  'design-final':          (p)                                              => designFinal(p),
+  'dev-kickoff':           (p)                                              => devKickoff(p),
   'review-passed':         ({ storyId })                                    => reviewPassed({ storyId }),
   'review-no-go':          ({ storyId })                                    => reviewNoGo({ storyId }),
   'dev-finished':          ({ storyId })                                    => devFinished({ storyId }),
   'pr-raised':             (p)                                              => prRaised(p),
   'pr-blocked':            (p)                                              => prBlocked(p),
   'pr-reviewed':           (p)                                              => prReviewed(p),
+  'pr-merged':             (p)                                              => prMerged(p),
+  'released':              (p)                                              => released(p),
   'qa-started':            ({ storyId })                                    => qaStarted({ storyId }),
   'qa-finished':           ({ storyId })                                    => qaFinished({ storyId }),
   'bug-found':             ({ storyId, count, criticalCount })              => bugFound({ storyId, count, criticalCount }),
@@ -265,4 +280,4 @@ if (require.main === module) {
     .catch(e => { console.error(e); process.exit(1); });
 }
 
-module.exports = { send, prRaised, prBlocked, prReviewed, storyCreated, epicsCreated, storiesBatchCreated, subtasksCreated, subtasksBatchCreated, devKickoff, reviewPassed, reviewNoGo, devFinished, qaStarted, qaFinished, bugFound, releaseGenerated };
+module.exports = { send, prRaised, prBlocked, prReviewed, storyCreated, epicsCreated, storiesBatchCreated, subtasksCreated, subtasksBatchCreated, designFinal, devKickoff, reviewPassed, reviewNoGo, devFinished, qaStarted, qaFinished, bugFound, releaseGenerated };

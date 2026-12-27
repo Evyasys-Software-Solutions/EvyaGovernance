@@ -59,8 +59,12 @@ function subtasksCreated({ storyId, count }) {
   return sendMessage(`🗂️ Evyasys: Subtasks Ready — ${storyId}. ${countStr} created and ready for development.`);
 }
 
-function devKickoff({ storyId }) {
-  return sendMessage(`🚀 Evyasys: Dev Started — ${storyId}. In Progress, technical approach agreed.`);
+function designFinal({ title, summary }) {
+  return sendMessage(`🎨 Evyasys: Design final — ${title}. ${summary}`);
+}
+
+function devKickoff({ storyId, summary }) {
+  return sendMessage(`🚀 Evyasys: Dev Started — ${storyId}. ${summary || 'In Progress, technical approach agreed.'}`);
 }
 
 function reviewPassed({ storyId }) {
@@ -85,6 +89,14 @@ function prBlocked({ storyId, summary }) {
 
 function prReviewed({ storyId, decision, summary }) {
   return sendMessage(`🔎 Evyasys: PR review — ${storyId} — ${decision || 'reviewed'}. ${summary || 'See the pull request and the story.'}`);
+}
+
+function prMerged({ storyId, summary }) {
+  return sendMessage(`🧪 Evyasys: Merged, ready to test — ${storyId}. ${summary}`);
+}
+
+function released({ storyId, summary }) {
+  return sendMessage(`🚀 Evyasys: Released — ${storyId}. ${summary}`);
 }
 
 function qaStarted({ storyId }) {
@@ -188,13 +200,16 @@ const EVENT_MAP = {
   'stories-batch-created': ({ stories, projectName })                       => storiesBatchCreated({ stories, projectName }),
   'subtasks-created':      ({ storyId, count })                             => subtasksCreated({ storyId, count }),
   'subtasks-batch-created': ({ stories, sharedTasks, crossStoryFlags, projectName }) => subtasksBatchCreated({ stories, sharedTasks, crossStoryFlags, projectName }),
-  'dev-kickoff':           ({ storyId })                                    => devKickoff({ storyId }),
+  'design-final':          (p)                                              => designFinal(p),
+  'dev-kickoff':           (p)                                              => devKickoff(p),
   'review-passed':         ({ storyId })                                    => reviewPassed({ storyId }),
   'review-no-go':          ({ storyId })                                    => reviewNoGo({ storyId }),
   'dev-finished':          ({ storyId })                                    => devFinished({ storyId }),
   'pr-raised':             (p)                                              => prRaised(p),
   'pr-blocked':            (p)                                              => prBlocked(p),
   'pr-reviewed':           (p)                                              => prReviewed(p),
+  'pr-merged':             (p)                                              => prMerged(p),
+  'released':              (p)                                              => released(p),
   'qa-started':            ({ storyId })                                    => qaStarted({ storyId }),
   'qa-finished':           ({ storyId })                                    => qaFinished({ storyId }),
   'bug-found':             ({ storyId, count, criticalCount })              => bugFound({ storyId, count, criticalCount }),

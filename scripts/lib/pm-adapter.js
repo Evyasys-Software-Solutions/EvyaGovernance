@@ -147,13 +147,43 @@ async function linkDependency(cfg, params) {
   return require('../integrations/azure_devops').linkDependency({ cfg, ...params });
 }
 
-/** Add a history comment to a work item. */
+/** Add a comment to a work item ({ adoId, text }). */
 async function addComment(cfg, params) {
-  if (!supportsUpsert(cfg)) return null;
-  return require('../integrations/azure_devops').addComment({ cfg, ...params });
+  if (cfg.pmTool === 'devops') return require('../integrations/azure_devops').addComment({ cfg, ...params });
+  if (cfg.pmTool === 'jira')   return require('../integrations/jira').addComment({ cfg, ...params });
+  if (cfg.pmTool === 'github') return require('../integrations/github_board').addComment({ cfg, ...params });
+  return null;
+}
+
+/** Give a work item to a person ({ adoId, assignee }): an email or name for Azure DevOps, an account id for Jira, a login for GitHub. */
+async function setAssignee(cfg, params) {
+  if (cfg.pmTool === 'devops') return require('../integrations/azure_devops').setAssignee({ cfg, ...params });
+  if (cfg.pmTool === 'jira')   return require('../integrations/jira').setAssignee({ cfg, ...params });
+  if (cfg.pmTool === 'github') return require('../integrations/github_board').setAssignee({ cfg, ...params });
+  return null;
+}
+
+/** Where a work item stands ({ adoId }) → { state, done }, null for local. */
+async function getProgress(cfg, params) {
+  if (cfg.pmTool === 'devops') return require('../integrations/azure_devops').getProgress({ cfg, ...params });
+  if (cfg.pmTool === 'jira')   return require('../integrations/jira').getProgress({ cfg, ...params });
+  if (cfg.pmTool === 'github') return require('../integrations/github_board').getProgress({ cfg, ...params });
+  return null;
+}
+
+/** Can the board show this branch by itself? Only Azure DevOps, for a repository in the same organisation (`host` from git-remote.parseRemote). */
+function supportsBranchLink(cfg, host) {
+  return cfg.pmTool === 'devops' && !!host && host.provider === 'azure' && host.org.toLowerCase() === String(cfg.azure.org || '').toLowerCase();
+}
+
+/** Show a branch on a work item ({ adoId, host, branch }). */
+async function linkBranch(cfg, { adoId, host, branch }) {
+  if (!supportsBranchLink(cfg, host)) return null;
+  return require('../integrations/azure_devops').linkBranch({ cfg, adoId, project: host.project, repo: host.repo, branch });
 }
 
 module.exports = {
   toolLabel, ensureCredentials, findEpic, createEpic, createStory, createSubtasks, setState, createBug,
   supportsUpsert, listBoard, getItems, findByEvyaIds, upsertWorkItem, linkDependency, addComment,
+  setAssignee, getProgress, supportsBranchLink, linkBranch,
 };

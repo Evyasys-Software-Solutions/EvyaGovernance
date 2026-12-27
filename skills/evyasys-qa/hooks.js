@@ -15,6 +15,7 @@
  *  6. Story sign-off / app-level notification
  *  7. Bug filing: one work item per approved cluster; nothing is filed otherwise
  *  8. Status report
+ *  9. Save the results when the project uses Git (current branch, or their own when that is protected) — asked with the other questions (step 5), done last
  *
  * Release mode (an EVYARELEASE block instead of an EVYAQA manifest) is handled first: confirm, write Markdown + PDF, update the
  * release history, notify — see scripts/lib/qa-release.js.
@@ -23,13 +24,14 @@
  * become work items.
  */
 const { loadConfig }  = require('../../scripts/lib/config');
-const { reject } = require('../../scripts/lib/hook-ctx');
+const { reject, available } = require('../../scripts/lib/hook-ctx');
 const pm              = require('../../scripts/lib/pm-adapter');
 const notify          = require('../../scripts/lib/notify-adapter');
 const report          = require('../../scripts/lib/qa-report');
 const pipeline        = require('../../scripts/lib/qa-pipeline');
 const story           = require('../../scripts/lib/qa-story');
 const release         = require('../../scripts/lib/qa-release');
+const { offerSave, runSave } = require('../../scripts/lib/save-step');
 
 const MAX_BUG_PROMPTS = 10;
 
@@ -104,9 +106,12 @@ module.exports = async function (ctx) {
     ledgerPending: prepared.ledgerPending.length, docsToUpdate: docsToUpdate(collected, entries), filed: [], notified: false,
   };
 
+  const saveRequest = { kind: 'qa', ids: entries.map(e => e.story.storyId), title: entries.length > 0 ? '' : prepared.scope, message: `${prepared.manifest.mode} on ${prepared.env.name}: ${prepared.scope}` };
+
   // 4. Human confirmation gate — MUST come before any PM or notification action
   if (gated && !(await ctx.confirm(report.renderConfirm({ mode: prepared.manifest.mode, scope: prepared.scope, env: prepared.env, stats: prepared.state.stats, clusters: prepared.clusters, story: signoffOf(entries), labels })))) {
     ctx.send(`${report.renderFinal(finalInfo)}\nCancelled — nothing was changed in ${labels.pmLabel} or sent to ${labels.notifyLabel}. The workbook and drafts are saved.`);
+    await runSave(ctx, cfg, await offerSave(ctx, cfg, saveRequest));
     return;
   }
 
@@ -119,9 +124,11 @@ module.exports = async function (ctx) {
     }
   }
 
+  const keep = await offerSave(ctx, cfg, saveRequest);
+
   // 6. Story sign-off or app-level notification
-  if (gated && cfg.pmTool !== 'local') await pm.ensureCredentials(cfg);
-  if (gated && hasNotify) await notify.ensureCredentials(cfg);
+  if (gated && cfg.pmTool !== 'local') await available(ctx, `Updating ${labels.pmLabel}`, () => pm.ensureCredentials(cfg));
+  if (gated && hasNotify) await available(ctx, `The ${labels.notifyLabel} message`, () => notify.ensureCredentials(cfg));
   if (entries.length > 0) {
     const done = await story.finaliseStories({ cfg, entries, collected, prepared, labels });
     done.forEach(d => ctx.send(report.renderStoryLine(d, labels)));
@@ -133,8 +140,7 @@ module.exports = async function (ctx) {
 
   // 7. Bugs — grouped, one work item per approved cluster
   if (filing) {
-    if (approved.length > 0) {
-      await pm.ensureCredentials(cfg);
+    if (approved.length > 0 && await available(ctx, `Filing in ${labels.pmLabel}`, () => pm.ensureCredentials(cfg))) {
       const result = await pipeline.fileApproved({ cfg, prepared, approved, labels, storyId: entries.length === 1 ? entries[0].story.storyId : null });
       finalInfo.filed = result.filed;
       if (result.errors.length > 0) ctx.send(report.renderIssues('Bug filing problems', result.errors.map(message => ({ message }))));
@@ -144,4 +150,7 @@ module.exports = async function (ctx) {
 
   // 8. Status report
   ctx.send(report.renderFinal(finalInfo));
+
+  // 9. Save to Git
+  await runSave(ctx, cfg, keep);
 };

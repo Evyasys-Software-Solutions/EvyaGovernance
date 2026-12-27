@@ -23,6 +23,7 @@ const archRegistry   = require('../../scripts/lib/arch-registry');
 const archStories    = require('../../scripts/lib/arch-stories');
 const model          = require('../../scripts/lib/arch-model');
 const docsWire       = require('../../scripts/lib/docs-wire');
+const { renderKept } = require('../../scripts/lib/docs-report');
 const { scanProject } = require('../../scripts/lib/arch-scan');
 
 const hasEvyasysBlock = repoRoot => ['CLAUDE.md', 'AGENTS.md'].some(f => {
@@ -90,6 +91,7 @@ module.exports = async function (ctx) {
   else ctx.send(synced.skipped ? `ℹ️  Rules and registry were not regenerated: ${synced.skipped}.` : `🔄 Rules and registry regenerated from the code: ${synced.written.join(', ') || 'already current'}. From now on Build keeps them current by itself.`);
   if (wire && !synced.error && !synced.skipped) {
     const wired = attempt(ctx, 'Refreshing the CLAUDE.md / AGENTS.md block', () => docsWire.wire(cfg.repoRoot));
+    if (wired) [...wired.problems, renderKept(wired.kept)].filter(Boolean).forEach(note => ctx.send(`⚠️  ${note}`));
     if (wired) ctx.send(`🔗 Evyasys block ${wired.written.length > 0 ? 'refreshed — every AI tool is now pointed at the architecture rules' : 'already points at the architecture rules'}.`);
   }
   if (scan.truncated) ctx.send('ℹ️  The project is larger than the scan limit — part of it was not read; say which folders matter (or add `ignore:` for the rest in client/overrides.md).');

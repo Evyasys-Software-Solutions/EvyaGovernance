@@ -1052,6 +1052,8 @@ Quality bar: a designer and a developer can independently implement any new feat
 ## WORKFLOWS.md
 **Purpose:** Dev process — how work moves from a task to a merged PR.
 
+When the project uses Git (`git.enabled` in `.evyasys/project.yaml`), `.evyasys/GIT_WORKFLOW.md` already states branch names, commit format, pull requests and board states, and follows the settings. Link to it (`../GIT_WORKFLOW.md`) and do not repeat those sections; write only what it does not say: the review checklist, the merge strategy, releases and the hotfix process beyond the branch.
+
 Required sections:
 - **Branch naming** — convention with real examples: `feature/`, `fix/`, `chore/`, `hotfix/`
 - **Commit messages** — format, scope rules, tools (commitlint, husky), real examples
