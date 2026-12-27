@@ -14,20 +14,16 @@
  *   pending(cfg)          → { files: [], problems: [] }   what install would write; changes nothing
  *   install(cfg)          → the same, done
  *   verify(cfg)           → string[] of problems (empty: complete and current, or not in use)
- *   steps(cfg)            → [{ title, text }]             what is left for a person to do on the server, one at a time
+ *   steps(cfg)            → [{ title, text }]             what is left for a person to do on the server (shown by server-steps.js)
  *   isInstalled(repoRoot)
- *
- * CLI:
- *   node automation-install.js steps [N]     how many steps there are and step N (default 1)
- *   node automation-install.js verify
  */
 const fs     = require('fs');
 const path   = require('path');
-const crypto = require('crypto');
 const gitOps = require('./git-ops');
 const { parseRemote }      = require('./git-remote');
 const { deliveryBranches } = require('./merge-events');
 const { readJson }         = require('./fs-utils');
+const { unix, hash, current } = require('./workflow-files');
 
 const PLUGIN_ROOT  = path.resolve(__dirname, '..', '..');
 const ENTRY        = 'scripts/automation/on-merge.js';
@@ -51,11 +47,6 @@ const SECRETS = {
 };
 const PEOPLE = ['EVYASYS_QA_ASSIGNEE', 'EVYASYS_OWNER'];
 
-// Windows may check a file out with other line endings; that is no change.
-const unix    = text => text.replace(/\r\n/g, '\n');
-const hash    = text => crypto.createHash('sha256').update(unix(text)).digest('hex');
-const current = (root, rel) => { try { return unix(fs.readFileSync(path.join(root, rel), 'utf8')); } catch { return null; } };
-
 const secretsOf = cfg => [...(SECRETS[cfg.pmTool] || []), ...(SECRETS[cfg.notificationTool] || [])];
 
 // ── Where ─────────────────────────────────────────────────────────────────────
@@ -77,7 +68,7 @@ function gap(cfg) {
   const { host, prefix, integration, production } = whereabouts(cfg);
   if (!host) return 'the project has no GitHub or Azure Repos server connected';
   if (host.provider !== wanted) return `the code is on ${HOST_NAMES[host.provider]}, so choose "${host.provider}"`;
-  if (!integration) return 'no branch is known that finished work goes into (git.base_branch)';
+  if (!integration && !production) return 'no branch is known that finished work goes into (git.base_branch)';
   if ([integration, production].filter(Boolean).some(b => gitOps.validateBranchName(b))) return 'a branch name in the settings is not usable';
   if (!FOLDER_RE.test(prefix)) return 'the name of the project folder has characters a workflow cannot use safely';
   if (gitOps.dropIgnored(cfg.repoRoot, [MANIFEST]).length === 0) return `${HOME}/ is ignored by Git (.gitignore), so the server would never see it`;
@@ -195,13 +186,6 @@ const WHAT = {
 const PERSON = { devops: 'their email address in Azure DevOps', jira: 'their Jira account ID (open their profile; it is the last part of the address)', github: 'their GitHub name' };
 const PRIVATE = 'Type it there yourself. Do not paste it into this chat, do not run the command from here, and do not put it into a file.';
 
-function aikidoStep(host) {
-  const how = host === 'github'
-    ? 'In Aikido open Settings → Integrations, choose GitHub under CI gating, install the "Aikido PR Checks" app, select this repository and click "Setup PR Scans".'
-    : 'In Aikido open Integrations → PR Quality Gating and choose Azure DevOps; Aikido\'s own guide leads through the token it needs.';
-  return { title: 'Optional: a security check by Aikido', text: `Only if your team uses Aikido. ${how} Start with "Always Pass": it then reports without holding anything up. Nothing here depends on it; when it has checked a pull request, its result appears on the team's card.` };
-}
-
 function peopleStep(cfg, how) {
   const missing = [!cfg.git.qaAssignee && 'EVYASYS_QA_ASSIGNEE (who tests a merged story)', !cfg.git.owner && 'EVYASYS_OWNER (who gets a released story)'].filter(Boolean);
   if (cfg.pmTool === 'local' || missing.length === 0) return [];
@@ -249,24 +233,9 @@ function steps(cfg) {
   const branches = [integration, production].filter(Boolean);
   const github   = cfg.git.automation === 'github';
   return [
-    { title: 'Bring the files in', text: `Save them on a branch and merge them through a pull request, like any other change: ${HOME}/ and ${WORKFLOWS[cfg.git.automation]}. It starts working in ${branches.join(' and ')} once the files have arrived there.` },
     ...(github ? githubSteps(cfg, branches) : azureSteps(cfg, where)),
     { title: 'See it work', text: `After the next story was merged, open ${github ? 'Actions → "Evyasys delivery"' : 'the pipeline'} on the server. Anything that was missing is one plain line there; add it and choose "Re-run". What was already done is not repeated.` },
-    aikidoStep(cfg.git.automation),
   ];
 }
 
 module.exports = { gap, pending, install, verify, steps, isInstalled, WORKFLOWS, HOME };
-
-if (require.main === module) {
-  const [what, which = '1'] = process.argv.slice(2);
-  require('./config').loadConfig().then((cfg) => {
-    const out = text => process.stdout.write(`${text}\n`);
-    if (what === 'verify') { const found = verify(cfg); out(found.length > 0 ? found.join('\n') : 'ok'); return; }
-    if (what !== 'steps') { process.stderr.write('Usage: node automation-install.js steps [N] | verify\n'); process.exitCode = 2; return; }
-    if (cfg.git.automation === 'off' || gap(cfg)) { out(`Nothing to do: ${cfg.git.automation === 'off' ? 'the automation is off' : gap(cfg)}.`); return; }
-    const all  = steps(cfg);
-    const step = all[Number(which) - 1];
-    out(step ? `Step ${which} of ${all.length} — ${step.title}\n${step.text}` : `There are ${all.length} steps.`);
-  });
-}

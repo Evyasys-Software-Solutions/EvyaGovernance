@@ -127,8 +127,9 @@ function commitStory({ cfg, map, story, files, r, extraPaths = [] }) {
     }
 
     const type    = naming.typeOfBranch(cfg.git, branch.branch);
-    const subject = story.commitMessage || naming.commitSubject({ style: cfg.git.commitStyle, type, storyId: story.storyId, boardId: map.lookup(story.storyId), title: story.title || 'build' });
-    const message = messages.withTrailer(subject, messages.TRAILERS.story, [story.storyId]);
+    const message = messages.commitMessage(cfg.git.commitStyle, {
+      kind: 'story', ids: [story.storyId], boardId: map.lookup(story.storyId), type, title: story.title || 'build', ...messages.fromAgent(story.commitMessage),
+    });
     const paths   = [...files.map(f => f.path), ...gitOps.dropIgnored(cfg.repoRoot, extraPaths), ...storyRecords(cfg.repoRoot, story.storyId)];
     const commit  = gitOps.commitSourceChanges(cfg.repoRoot, [...new Set(paths)], message);
     if (commit.sha)   r.commitSha  = commit.sha;

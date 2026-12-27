@@ -3,7 +3,7 @@
  * every question before its first change and commit last, when everything it writes is on disk.
  *
  *   offerSave(ctx, cfg, request, { strict }) → the confirmed plan, or null when there is nothing to do or the person said no
- *   runSave(ctx, cfg, plan)                  → saves and reports; a null plan does nothing
+ *   runSave(ctx, cfg, plan)                  → saves and reports; the result of git-save.save, null when nothing was saved
  *
  * Saving is a convenience after finished work: outside evyasys-git (`strict`) a reason not to save is one line and never a failure, and a project
  * without Git hears nothing at all. Somebody who asked for the save itself always gets an answer.
@@ -34,10 +34,11 @@ async function offerSave(ctx, cfg, request, { strict = false } = {}) {
 }
 
 async function runSave(ctx, cfg, plan, { strict = false } = {}) {
-  if (!plan) return;
+  if (!plan) return null;
   const result = await gitSave.save(cfg, plan);
-  if (result.ok) { ctx.send(report.saved(plan, result, cfg.user.role)); return; }
+  if (result.ok) { ctx.send(report.saved(plan, result, cfg.user.role)); return result; }
   if (strict) reject(ctx, result.error); else ctx.send(`⚠️  ${result.error}`);
+  return null;
 }
 
 module.exports = { offerSave, runSave };

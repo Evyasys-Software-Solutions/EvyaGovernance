@@ -11,6 +11,8 @@
  *
  * API (`work` = { kind: 'story'|'plan'|'design'|'qa'|'setup', ids[], boardId?, title?, type?, message?, details?[] }):
  *   commitMessage(style, work)                      → subject, details, trailers
+ *   fromAgent(message)                              → { message, details } of a message somebody wrote freely; a prefix it already has is dropped, the
+ *                                                     template puts the project's own there
  *   withTrailer(message, name, ids)                 → the message with exactly our trailer (older or invented ones removed)
  *   pullRequestTitle(work)
  *   draftBody({ work, facts, commits, files, reference, stage?, room? })  → the WORK text. stage: 'draft' (default), 'ready' (Build proved it), 'after'
@@ -24,6 +26,8 @@ const naming = require('./git-naming');
 
 const TRAILERS     = { story: 'Evyasys-Story', plan: 'Evyasys-Plan', design: 'Evyasys-Design', qa: 'Evyasys-QA' };
 const TRAILER_RE   = /^[ \t]*Evyasys-[A-Za-z]+[ \t]*:.*$/gim;
+// `feat(EVYA-1): `, `fix: `, `[1042] `, `EVYA-1: ` in front of the words. An ordinary word before a colon is no prefix.
+const PREFIX_RE    = /^(?:(?:feat|fix|chore|docs|test|refactor|perf|style|build|ci|revert)(?:\([^)]*\))?!?:|\[[^\]]*\]|[A-Z][A-Z0-9]*-\d+\s*[:—-])\s*/i;
 const MARKER_RE    = /<!--\s*EVYASYS:[A-Z]+:(?:BEGIN|END)\s*-->/g;
 const JIRA_KEY_RE  = /^[A-Z][A-Z0-9_]*-\d+$/i;
 const MAX_SUBJECT  = 100;
@@ -57,6 +61,13 @@ function subject(style, { kind, ids, boardId, title, type, message }) {
   const label = { plan: 'Plan', design: 'Design', qa: 'Test results' }[kind];
   if (style === 'ticket') return `[${boardId || id || kind}] ${label}: ${text}`;
   return kind === 'qa' ? `test(${id || 'qa'}): ${text}` : `docs(${kind}): ${[kind === 'plan' && id, text].filter(Boolean).join(' ')}`;
+}
+
+function fromAgent(message) {
+  const [first, ...rest] = String(message || '').replace(TRAILER_RE, '').trim().split(/\r?\n/);
+  // A list entry or a paragraph is one detail, however its lines were wrapped.
+  const details = rest.join('\n').split(/\n\s*\n|\n(?=\s*[-*]\s)/).map(part => oneLine(part.replace(/^\s*[-*]\s+/, ''))).filter(Boolean);
+  return { message: oneLine(first).replace(PREFIX_RE, ''), details };
 }
 
 function commitMessage(style, work) {
@@ -160,4 +171,4 @@ function fit(description, limit) {
   return `${text.slice(0, limit - closing.length - SHORTENED.length).trimEnd()}${SHORTENED}${closing}`;
 }
 
-module.exports = { TRAILERS, commitMessage, withTrailer, pullRequestTitle, draftBody, referenceLine, block, mergeBlock, fit, quiet };
+module.exports = { TRAILERS, commitMessage, fromAgent, withTrailer, pullRequestTitle, draftBody, referenceLine, block, mergeBlock, fit, quiet };

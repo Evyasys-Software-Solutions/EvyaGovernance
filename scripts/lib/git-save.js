@@ -11,14 +11,16 @@
  *   · files that look like keys, and people's `inputs/` folders, are left out; a file with a real-looking password in a new line stops the save
  *     (git-secrets.js, which also reads every commit once more before it is pushed);
  *   · each step after the commit may fail on its own: what is done stays done, one plain line says what is missing, the next save finishes it;
+ *   · the first save of a story tells the team once, after everything else, and only where a channel is set up; without one nothing is said;
  *   · a pull request stays a draft here — only /evyasys:Build, with its proof, marks it ready and moves the story on.
  *
  * API (cfg from loadConfig, map from adoMap.snapshot):
  *   inspectSave(cfg, map, request) → plan     request = { kind?: 'story'|'plan'|'design'|'qa'|'setup', storyId?, ids?, title?, message?, details?, type?, base?,
- *                                                         withoutPlan?, identity?, stories? }     ids = epic, story or design ids for the other kinds;
- *                                                         stories = the stories written from a design, saved with it
+ *                                                         withoutPlan?, identity?, stories?, upcoming? }     ids = epic, story or design ids for the other kinds;
+ *                                                         stories = the stories written from a design, saved with it;
+ *                                                         upcoming = files the caller changes between the question and the save
  *        plan.status: off | current | stop | choose | ready     (stop and choose carry `message`; nothing has changed)
- *   save(cfg, plan)                → { ok, error?, sha, pushed, pr?, state?, kept?, notes[] }   (async)
+ *   save(cfg, plan)                → { ok, error?, sha, pushed, pr?, state?, told?, kept?, notes[] }   (async)
  */
 const gitOps   = require('./git-ops');
 const gitTask  = require('./git-task');
@@ -26,11 +28,13 @@ const naming   = require('./git-naming');
 const messages = require('./git-messages');
 const publish  = require('./git-publish');
 const pm       = require('./pm-adapter');
+const notify   = require('./notify-adapter');
+const { plain } = require('./merge-events');
+const { runIntegration } = require('./dryrun');
 const taskText = require('./git-task-report');
 const text     = require('./git-save-report');
 const { findStoryDir } = require('./board-paths');
 const { SECRET_RE, credentialsIn } = require('./git-secrets');
-const { WORKFLOWS } = require('./automation-install');
 
 // What belongs to each kind of work, below the project folder; a story takes everything that is open.
 const BELONGS = {
@@ -45,6 +49,8 @@ const SETUP_BRANCH   = 'chore/evyasys-setup';
 const WITH_STORY     = ['.evyasys/.ado-map.json', '.evyasys/CONTEXT.md'];
 const KINDS          = ['story', ...Object.keys(BELONGS)];
 const INPUTS_RE      = /(?:^|\/)\.evyasys\/(?:[^/]+\/)*inputs\//;
+// A mock-up the designer is still writing; the design hook turns it into the saved one.
+const DRAFT_RE       = /(?:^|\/)\.evyasys\/knowledge\/design\/[^/]+\/draft-mockup\.html$/;
 const STORY_ID_RE    = /^[A-Za-z0-9][\w-]*$/;
 const TASK_KEY_RE    = /-T\d+$/;
 const QA_BRANCH_RE   = /-qa(?:-\d+)?$/i;
@@ -70,14 +76,13 @@ function belongs(rel, kind, stories) {
 function ownerOf(where, { kind, stories = [] }) {
   if (kind === 'story') return () => true;
   const project = where.recordsPrefix.slice(0, -'.evyasys/'.length);
-  // The workflow of GitHub lives at the top of the repository, also when the project is a folder below it.
-  return p => (kind === 'setup' && p === WORKFLOWS.github) || (p.startsWith(project) && belongs(p.slice(project.length), kind, stories));
+  return p => (kind === 'setup' && gitTask.TOP_FILES.includes(p)) || (p.startsWith(project) && belongs(p.slice(project.length), kind, stories));
 }
 
 function pickFiles(where, work) {
   const mine    = ownerOf(where, work);
   // A trailing slash is another repository inside this one; it is not ours to save.
-  const wanted  = where.entries.filter(e => mine(e.path) && !INPUTS_RE.test(e.path) && !e.path.endsWith('/'));
+  const wanted  = where.entries.filter(e => mine(e.path) && !INPUTS_RE.test(e.path) && !DRAFT_RE.test(e.path) && !e.path.endsWith('/'));
   const secrets = wanted.filter(e => SECRET_RE.test(e.path)).map(e => e.path);
   const entries = wanted.filter(e => !secrets.includes(e.path));
   return { entries, secrets, others: where.entries.length - wanted.length, credentials: credentialsIn(where.top, entries) };
@@ -174,13 +179,15 @@ function inspectSave(cfg, map, request) {
 
   const picked = pickFiles(where, work);
   if (picked.credentials.length > 0) return choose('credentials', text.credentials(picked.credentials));
-  const server = inPlace ? gitTask.refresh(cfg, where.top) : null;
-  if (picked.entries.length === 0 && !(inPlace && unshared(cfg, where.top, where.current))) {
+  const project = where.recordsPrefix.slice(0, -'.evyasys/'.length);
+  const files   = [...new Set([...picked.entries.map(e => e.path), ...(request.upcoming || []).map(f => `${project}${f}`)])];
+  const server  = inPlace ? gitTask.refresh(cfg, where.top) : null;
+  if (files.length === 0 && !(inPlace && unshared(cfg, where.top, where.current))) {
     const nothing = picked.others > 0 && work.kind !== 'story' ? text.nothingOfKind(work.kind, picked.others) : text.NOTHING_NEW;
     return { status: 'current', message: picked.secrets.length > 0 ? taskText.secrets(picked.secrets) : nothing };
   }
   if (!inPlace && work.kind === 'story' && !id) return stop(taskText.NEEDS_STORY);
-  if (picked.entries.length > 0 && !gitTask.hasIdentity(where.top) && !gitTask.isIdentity(request.identity)) return choose('identity', taskText.NEEDS_IDENTITY);
+  if (files.length > 0 && !gitTask.hasIdentity(where.top) && !gitTask.isIdentity(request.identity)) return choose('identity', taskText.NEEDS_IDENTITY);
 
   const start = inPlace ? null : gitTask.inspectStart(cfg, map, branchRequest(cfg, work, request));
   if (start && start.status !== 'ready') return start;
@@ -189,11 +196,12 @@ function inspectSave(cfg, map, request) {
   const first  = work.kind === 'story' && !!id && isFirstSave(cfg, where.top, { branch, base, start, id });
   const theirs = inPlace ? gitTask.serverCopy(where.top, server.remote, branch) : null;
   return {
-    status: 'ready', work, about: subjectOf(cfg, map, work), first, branch, base, start, current: where.current, files: picked.entries.map(e => e.path), secrets: picked.secrets, others: picked.others,
+    status: 'ready', work, about: subjectOf(cfg, map, work), first, branch, base, start, current: where.current, files, secrets: picked.secrets, others: picked.others,
     subject: messages.commitMessage(cfg.git.commitStyle, work).split('\n')[0],
     identity: gitTask.hasIdentity(where.top) ? null : request.identity || null,
     server: server || start.server, behind: theirs ? gitTask.distance(where.top, theirs).behind : 0,
     board: work.kind === 'story' && work.boardId && cfg.pmTool !== 'local' ? { id: work.boardId, label: pm.toolLabel(cfg), state: cfg.git.stateAfterFirstCommit } : null,
+    tell: first && notify.isReady(cfg) ? notify.toolLabel(cfg) : null,
     ...destination(cfg, branch, base),
   };
 }
@@ -213,6 +221,18 @@ async function requestReview(cfg, plan, notes) {
     if (updated.error) notes.push(text.updateFailed(updated.error));
   }
   return opened;
+}
+
+/** The one message of a story's first save. It is news, not a step of the work, so a channel that does not answer costs one line. */
+async function tellTeam(cfg, plan, result) {
+  const { work, branch } = plan;
+  const { url: prUrl = null, number: prNumber = null } = result.pr || {};
+  const title   = plain(work.title);
+  const summary = [title, `Saved for the first time on ${branch}`, result.state && `now ${result.state}`, prUrl && `draft pull request ${prUrl}`].filter(Boolean).join(' · ');
+  const payload = { event: 'dev-kickoff', storyId: work.ids[0], title, pmId: work.boardId, state: result.state, branch, prUrl, prNumber, summary };
+  const res     = await runIntegration({ name: `notify:dev-kickoff [${work.ids[0]}]`, cfg, args: payload, live: () => notify.send(cfg, payload) });
+  if (res.error) result.notes.push(text.notTold(plan.tell, res.error));
+  result.told = !res.error && !res.dryRun ? plan.tell : null;
 }
 
 async function share(cfg, top, plan, result) {
@@ -236,6 +256,7 @@ async function share(cfg, top, plan, result) {
     result.state = linked.state;
     result.notes.push(...linked.notes);
   }
+  if (plan.tell) await tellTeam(cfg, plan, result);
   gitOps.gitSafe(top, opened.error ? ['config', '--local', key, PENDING.later] : ['config', '--local', '--unset-all', key]);
 }
 

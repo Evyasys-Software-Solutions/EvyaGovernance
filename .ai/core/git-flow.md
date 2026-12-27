@@ -56,7 +56,7 @@ It always means the same: give the story its branch, nothing else. When that is 
 
 - **One question covers all of it**: which files, where they go, the push, the pull request and the board. Ask it as it is printed.
 - Work found on a protected branch moves to a branch of its own first; on any other branch it is saved where it is.
-- **The first save of a story** opens the draft pull request with a description (why, what it must do, saved changes, files), links it to the board item and sets the item to `git.state_after_first_commit` (default *In Progress*). Later saves refresh the description, only between Evyasys's own markers.
+- **The first save of a story** opens the draft pull request with a description (why, what it must do, saved changes, files), links it to the board item and sets the item to `git.state_after_first_commit` (default *In Progress*). The team gets one message about it when a channel is set up; without one, say nothing. Later saves refresh the description, only between Evyasys's own markers.
 - **It is never "ready" by itself.** Only `/evyasys:Build`, with its full proof, marks the pull request ready and moves the story on. Do not promise otherwise, and never mark one ready by hand.
 - Plan, Design and Qa ask about saving by themselves when they finish; do not run `save` right after them.
 - Files that look like keys and people's `inputs/` folders are left out and named. A real-looking password in a new line stops the save, and one in an earlier commit that is not on the server yet stops the sending: help the person take it out.

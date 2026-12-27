@@ -27,6 +27,7 @@ const MARKERS = {
 };
 const NOTES   = '\n## Team notes\n\nWrite what is special about your team here. This part is yours and is never changed.\n';
 const EXAMPLE = { storyId: 'EVYA-1042', boardId: null };
+const isLive  = git => git.mainIsLive && (!git.productionBranch || git.productionBranch === git.baseBranch || !git.baseBranch);
 const REPAIR  = 'run /evyasys:Setup git';
 
 /** A setting is text somebody typed; it must not break a table or our markers. */
@@ -60,6 +61,8 @@ function requestLines(git) {
     git.draftFirst ? '- The first save opens a **draft** pull request. Later saves bring its description up to date.' : '- `/evyasys:Build` opens the pull request when the story is finished.',
     `- ${git.draft ? 'It stays a draft; a person marks it ready.' : 'It is marked ready only when every check of `/evyasys:Build` has passed.'}`,
     `- ${git.reviewEnabled ? 'An independent review is written on it. ' : ''}**A person approves and merges.** No tool ever does.`,
+    ...(git.prChecks ? ['- Before the merge the server checks that the project still builds ("Evyasys build"). Red means: please do not merge yet.'] : []),
+    ...(git.aikidoScan ? ['- Aikido looks for new security problems ("Aikido security scan"). It skips itself while its key is not set.'] : []),
     '- Text you write in the description stays; only the part between our markers is updated.',
   ];
 }
@@ -68,7 +71,7 @@ function stateRows(git) {
   return [
     ...(git.draftFirst || git.prEnabled ? [`| the first save | ${clean(git.stateAfterFirstCommit)} |`] : []),
     ...(git.prEnabled ? [`| the pull request is proven and ready | ${clean(git.stateAfterPr)} |`] : []),
-    ...(git.automation === 'off' ? [] : [
+    ...(git.automation === 'off' ? [] : isLive(git) ? [`| the merge into ${git.baseBranch || git.productionBranch ? code(git.baseBranch || git.productionBranch) : 'the main branch'}, which is live | ${clean(git.stateAfterProduction)} |`] : [
       `| the merge into ${git.baseBranch ? code(git.baseBranch) : 'the integration branch'} | ${clean(git.stateAfterIntegration)} |`,
       ...(git.productionBranch && git.productionBranch !== git.baseBranch ? [`| the merge into ${code(git.productionBranch)} | ${clean(git.stateAfterProduction)} |`] : []),
     ]),

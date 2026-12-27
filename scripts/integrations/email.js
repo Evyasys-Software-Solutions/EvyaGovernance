@@ -28,6 +28,7 @@ const EVENT_META = {
   'stories-batch-created': { emoji: '📋', title: 'Stories Created'        },
   'subtasks-created':      { emoji: '📝', title: 'Subtasks Created'       },
   'subtasks-batch-created':{ emoji: '📝', title: 'Subtasks Created'       },
+  'design-final':          { emoji: '🎨', title: 'Design Final'           },
   'dev-kickoff':           { emoji: '🚀', title: 'Dev Started'            },
   'review-passed':         { emoji: '✅', title: 'Code Review Passed'     },
   'review-no-go':          { emoji: '🚫', title: 'Code Review NO-GO'      },
@@ -196,11 +197,17 @@ function buildReleaseGeneratedHtml(meta, { storyId, version, executiveSummary, e
   return wrapEmail(meta, bodyHtml);
 }
 
+const escapeHtml = value => String(value).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// These two say everything in one sentence; their single fields are there for cards.
+const SENTENCE_EVENTS = ['design-final', 'dev-kickoff'];
+
 function buildHtml(event, storyId, extras) {
   const meta    = EVENT_META[event] || { emoji: '📌', title: event };
-  const details = Object.entries(extras)
-    .filter(([, v]) => v !== undefined && v !== '')
-    .map(([k, v]) => `<tr><td style="padding:4px 8px;color:#666">${k}</td><td style="padding:4px 8px">${v}</td></tr>`)
+  const shown   = SENTENCE_EVENTS.includes(event) && extras.summary ? { [event === 'design-final' ? 'Design' : 'Title']: extras.title, Details: extras.summary } : extras;
+  const details = Object.entries(shown)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `<tr><td style="padding:4px 8px;color:#666">${k}</td><td style="padding:4px 8px">${escapeHtml(v)}</td></tr>`)
     .join('');
 
   return `<!DOCTYPE html>
@@ -212,7 +219,7 @@ function buildHtml(event, storyId, extras) {
       <span style="color:#fff;font-size:18px;font-weight:600;margin-left:8px">${meta.title}</span>
     </div>
     <div style="padding:20px">
-      <p style="margin:0 0 12px;font-size:15px">Story: <strong>${storyId}</strong></p>
+      ${storyId ? `<p style="margin:0 0 12px;font-size:15px">Story: <strong>${escapeHtml(storyId)}</strong></p>` : ''}
       ${details ? `<table style="border-collapse:collapse;width:100%">${details}</table>` : ''}
       <hr style="margin:16px 0;border:none;border-top:1px solid #eee">
       <p style="margin:0;font-size:12px;color:#999">Sent by Evyasys · <a href="https://github.com/Evyasys-Software-Solutions/EvyaGovernance" style="color:#0078d4;text-decoration:none">EvyaGovernance</a></p>
@@ -243,7 +250,7 @@ async function send(cfg, { event, storyId, ...extras }, log) {
     subject = `[Evyasys] 🚀 Release Notes: ${storyId}${vStr}`;
     html    = buildReleaseGeneratedHtml(meta, { storyId, ...extras });
   } else {
-    subject = `[Evyasys] ${meta.emoji} ${meta.title}: ${storyId}`;
+    subject = `[Evyasys] ${meta.emoji} ${meta.title}: ${storyId || extras.title || ''}`;
     html    = buildHtml(event, storyId, extras);
   }
 

@@ -33,6 +33,7 @@ function pushFailed(error) {
   return `${here} (${firstLine(error)}). When the connection is back, say "save" again.`;
 }
 const requestFailed = error => `Your work is on the server, but the pull request could not be opened: ${firstLine(error)} Say "save" again to retry, or open it by hand.`;
+const notTold       = (channel, error) => `The message to ${channel} could not be sent: ${firstLine(error)}. Everything else is done.`;
 const updateFailed  = error => `The pull request's description could not be updated: ${firstLine(error)}`;
 const BY_HAND       = 'Pull requests can only be opened from here on GitHub and Azure Repos — open this one by hand when you are ready.';
 
@@ -63,6 +64,7 @@ function confirmSave(plan, role) {
     ...(plan.behind > 0 ? [`First I add ${plural(plan.behind, 'newer change')} from the server, if nothing gets mixed up.`] : []),
     ...steps(plan, role),
     ...board(plan),
+    ...(plan.tell ? [`The team gets one message in ${plan.tell}.`] : []),
     ...leftOut(plan),
   ].join('\n');
 }
@@ -86,9 +88,10 @@ function saved(plan, result, role) {
     head,
     ...(request ? [`   ${request}: ${result.pr.url}`] : []),
     ...(result.state ? [`   ${plan.board.label} #${plan.board.id} is now "${result.state}".`] : []),
+    ...(result.told ? [`   The team was told in ${result.told}.`] : []),
     ...(result.kept ? [`   Changes that belonged to no branch are kept on \`${result.kept}\`.`] : []),
     ...result.notes.map(n => `   ℹ️  ${n}`),
   ].join('\n');
 }
 
-module.exports = { NOTHING_NEW, BY_HAND, credentials, otherStory, nothingOfKind, notSaved, pushFailed, requestFailed, updateFailed, confirmSave, saved };
+module.exports = { NOTHING_NEW, BY_HAND, credentials, otherStory, nothingOfKind, notSaved, pushFailed, requestFailed, updateFailed, notTold, confirmSave, saved };

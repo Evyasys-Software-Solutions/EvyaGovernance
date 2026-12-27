@@ -6,25 +6,17 @@
  * checked and saved. Tokens and webhooks never go into that file.
  *
  *   readAnswers(config)            → { settings, problems }   settings: the `git:` keys to write (null = remove); null when Git was not discussed
- *   applyGit({ ctx, cfg, config, git, before }) → installs the protected-branch guard (all three local layers), then — after its own confirmation —
- *                               applies server-side branch protection on GitHub or prints the steps for Azure Repos / others
- *                               (git = the settings as saved now, before = as they were)
- *   applyAutomation({ ctx, cfg })  → after its own confirmation, writes the delivery automation of the Git server (automation-install.js), or switches
- *                               the setting back off with the reason (cfg = as saved now)
+ *   applyGit({ ctx, cfg, git, before }) → installs the protected-branch guard, all three local layers (git = the settings as saved now, before = as they were)
+ *   protectedBy(git)               → branches this project protects besides the built-in list
  *   askPointer({ ctx, cfg })       → may CLAUDE.md / AGENTS.md point at the page about the Git workflow? Asked only while our part is not in them yet
  *   writeGuide({ ctx, cfg, pointer }) → writes that page from the settings as saved now (git-doc.js), or takes it away when Git is off
  *   summary(git)                   → one line for Setup's closing message
  *
- * Nothing here touches the PM tool or the notifier. The server call is the only external action; it is confirmed first and runs
- * through runIntegration (dry-run previews it).
+ * Nothing here leaves this computer; what concerns the Git server is setup-server.js.
  */
 const fs   = require('fs');
 const path = require('path');
-const { runIntegration } = require('./dryrun');
 const gitInstall = require('./git-install');
-const gitProtect = require('./git-protect');
-const automation = require('./automation-install');
-const { mergeYamlFile } = require('./yaml-merge');
 const gitOps     = require('./git-ops');
 const guard      = require('./git-guard');
 const naming     = require('./git-naming');
@@ -62,6 +54,7 @@ const ANSWERS = [
   { answer: 'git_branch_prefix',          key: 'branch_prefix',          read: text },
   { answer: 'git_base_branch',            key: 'base_branch',            read: branch },
   { answer: 'git_production_branch',      key: 'production_branch',      read: branch },
+  { answer: 'git_main_is_live',           key: 'main_is_live',           read: flag },
   { answer: 'git_protected_branches',     key: 'protected_branches',     read: branches },
   { answer: 'git_commit_style',           key: 'commit_style',           read: oneOf('conventional', 'ticket') },
   { answer: 'git_pr_enabled',             key: 'pr_enabled',             read: flag },
@@ -74,6 +67,8 @@ const ANSWERS = [
   { answer: 'git_state_after_main_merge', key: 'state_after_main_merge', read: text },
   { answer: 'git_task_state',             key: 'task_state',             read: text },
   { answer: 'git_automation',             key: 'automation',             read: oneOf('off', 'github', 'azure') },
+  { answer: 'git_pr_checks',              key: 'pr_checks',              read: flag },
+  { answer: 'git_aikido_scan',            key: 'aikido_scan',            read: flag },
   { answer: 'git_qa_assignee',            key: 'qa_assignee',            read: text },
   { answer: 'git_owner',                  key: 'owner',                  read: text },
   { answer: 'git_blocked_operations',     key: 'blocked_operations',     read: operations },
@@ -117,34 +112,7 @@ function switchedOff(repoRoot) {
     (left || active ? ` The protected-branch guard from an earlier Setup is still installed and keeps working. If you want it gone, run "git config --unset core.hooksPath" in your own terminal and delete ${[left, left && `${gitInstall.HOOKS_DIR}/`, active && shared].filter(Boolean).join(', ')}.` : '');
 }
 
-async function serverProtection({ ctx, cfg, config, git, extra }) {
-  const mode = String(config.git_server_protection || 'skip').toLowerCase();
-  if (mode === 'skip') return;
-  const { remote } = git;
-  const remoteUrl = gitOps.remoteUrl(cfg.repoRoot, remote);
-  const all       = [...new Set([...guard.DEFAULT_PROTECTED, ...extra])];
-  const reviews   = config.git_required_reviews;
-  const host      = remoteUrl ? parseRemote(remoteUrl) : null;
-
-  if (mode !== 'apply' || !host || host.provider !== 'github') {
-    ctx.send(`Branch protection on the server is the layer nobody can skip locally. Set it up once in the web UI:\n${gitProtect.manualSteps(remoteUrl, all, reviews).map(s => `  ${s}`).join('\n')}`);
-    return;
-  }
-  const branches = gitProtect.protectableBranches(cfg.repoRoot, remote, all);
-  if (branches.length === 0) { ctx.send('No protected branch exists on the remote yet — protect them once they do (re-run /evyasys:Setup).'); return; }
-  if (!(await ctx.confirm(`Protect ${branches.join(', ')} on GitHub (${host.owner}/${host.repo}) so they only change through a pull request with ${Number(reviews) || 0} approval(s) — administrators included, force pushes and deletion refused? Rules already set there, such as required checks, stay. This needs admin rights and the GitHub CLI logged in.`))) {
-    ctx.send('Server-side protection skipped — the local guards are active.');
-    return;
-  }
-  const res = await runIntegration({
-    name: `github:branch-protection ${branches.join(',')}`, cfg, args: { branches, reviews },
-    live: async () => gitProtect.applyGithub({ repoRoot: cfg.repoRoot, remoteUrl, branches, requiredReviews: reviews }),
-  });
-  if (res.error) { ctx.send(`⚠️  Could not apply branch protection: ${res.error}`); return; }
-  for (const r of res.result || []) ctx.send(r.ok ? `🔒 ${r.branch} ${r.unchanged ? 'was already protected' : 'is protected'} on GitHub` : `⚠️  ${r.branch}: ${r.error}\n${gitProtect.manualSteps(remoteUrl, [r.branch], reviews).join('\n')}`);
-}
-
-async function applyGit({ ctx, cfg, config, git, before }) {
+function applyGit({ ctx, cfg, git, before }) {
   if (!gitOps.isRepo(cfg.repoRoot)) {
     ctx.send('This folder is not connected to Git yet, so only the choices were saved. Run /evyasys:Setup again once it is, to switch on the branch guard.');
     return;
@@ -164,37 +132,6 @@ async function applyGit({ ctx, cfg, config, git, before }) {
     'These settings are for the whole team. Say "save my work" and I put them on a branch of their own, with a pull request (nothing goes straight into main):',
     `   ${files}`,
   ].join('\n'));
-  await serverProtection({ ctx, cfg, config, git, extra });
-}
-
-async function applyAutomation({ ctx, cfg }) {
-  if (cfg.git.automation === 'off') {
-    if (automation.isInstalled(cfg.repoRoot)) ctx.send(`ℹ️  The delivery automation is off. Its files are still there but do nothing; delete ${automation.HOME}/ and ${automation.WORKFLOWS.github} if you want them gone.`);
-    return;
-  }
-  // The setting also decides which state a finished pull request gives a story, so it must not say "on" when nothing runs.
-  const leaveOff = () => mergeYamlFile(cfg.project.file, { git: { automation: 'off' } });
-  const reason   = automation.gap(cfg);
-  if (reason) { leaveOff(); ctx.send(`ℹ️  The delivery automation stays off: ${reason}. Everything else works without it.`); return; }
-
-  const { files, problems } = automation.pending(cfg);
-  problems.forEach(p => ctx.send(`⚠️  ${p}`));
-  if (files.length === 0) {
-    ctx.send('⚙️  Delivery automation: already up to date. Say "show me the server steps" to see again what is set on the server.');
-    return;
-  }
-  const fresh    = !automation.isInstalled(cfg.repoRoot);
-  const server   = cfg.git.automation === 'github' ? 'GitHub Actions' : 'Azure Pipelines';
-  const workflow = automation.WORKFLOWS[cfg.git.automation];
-  if (!(await ctx.confirm(`${fresh ? 'Add' : 'Update'} the delivery automation for ${server}? It writes ${files.length} file(s) into ${automation.HOME}/${files.includes(workflow) ? ` and ${workflow}` : ''}. After a pull request was merged it moves the stories, gives them to the right person, tells the team and writes the release note. It never merges or pushes anything. No secret is stored in these files.`))) {
-    if (fresh) leaveOff();
-    ctx.send(fresh ? 'The delivery automation stays off. Run /evyasys:Setup again whenever you want it.' : 'The delivery automation was left as it is.');
-    return;
-  }
-  automation.install(cfg);
-  ctx.send(`⚙️  Delivery automation for ${server} ${fresh ? 'added' : 'updated'}: ${automation.HOME}/ · ${workflow}`);
-  const all = automation.steps(cfg);
-  ctx.send(`A few things are left to do on the server, ${all.length} short steps, some optional. First: ${all[0].title.toLowerCase()} — ${all[0].text}`);
 }
 
 /** The person's own files are touched for the first time only after a yes; from then on our part in them is simply kept up to date. */
@@ -218,4 +155,4 @@ function hostSupportsPullRequests(repoRoot, remote) {
   return !!url && !!parseRemote(url);
 }
 
-module.exports = { readAnswers, applyGit, applyAutomation, askPointer, writeGuide, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };
+module.exports = { readAnswers, applyGit, protectedBy, askPointer, writeGuide, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };

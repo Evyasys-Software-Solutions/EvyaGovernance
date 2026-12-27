@@ -34,6 +34,7 @@ const naming = require('./git-naming');
 const text   = require('./git-task-report');
 const { SECRET_RE, credentialsIn } = require('./git-secrets');
 const { WORKFLOWS } = require('./automation-install');
+const prChecks = require('./pr-checks-install');
 const { findStoryDir } = require('./board-paths');
 
 const STORY_ID_RE  = /^[A-Za-z0-9][\w-]*$/;
@@ -44,8 +45,10 @@ const TYPE_LINE_RE = /^Type:\s*(.+)$/im;
 const BUSY_FILES   = ['MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG'];
 const UNMERGED_RE  = /^(?:DD|AU|UD|UA|DU|AA|UU)$/;
 const RECORDS_DIR  = '.evyasys/';
+// Workflows of GitHub live at the top of the repository, also when the project is a folder below it.
+const TOP_FILES    = [WORKFLOWS.github, ...prChecks.FILES];
 // Everything /evyasys:Setup writes, below the project folder.
-const SETUP_FILES  = ['.evyasys/project.yaml', '.evyasys/git-policy.json', '.evyasys/GIT_WORKFLOW.md', '.evyasys/.docs-state/', 'CLAUDE.md', 'AGENTS.md', '.evyasys/automation/', '.claude/', '.githooks/', '.gitattributes', WORKFLOWS.github];
+const SETUP_FILES  = ['.evyasys/project.yaml', '.evyasys/git-policy.json', '.evyasys/GIT_WORKFLOW.md', '.evyasys/.docs-state/', 'CLAUDE.md', 'AGENTS.md', '.evyasys/automation/', '.claude/', '.githooks/', '.gitattributes', prChecks.HOME, ...TOP_FILES];
 const GUIDE_RE     = /(?:^|\/)(?:CLAUDE|AGENTS)\.md$/;
 
 const stop   = message => ({ status: 'stop', message });
@@ -157,7 +160,7 @@ function planStaysBehind(cfg, where, facts, ref) {
 /** Only plans, designs, settings and guides are saved on this branch, so whoever starts from it takes along nothing unfinished. */
 function holdsOnlyRecords(where, ref) {
   const project = where.recordsPrefix.slice(0, -RECORDS_DIR.length);
-  const own     = p => p === WORKFLOWS.github || GUIDE_RE.test(p) || [RECORDS_DIR, ...SETUP_FILES].some(f => p.startsWith(`${project}${f}`));
+  const own     = p => TOP_FILES.includes(p) || GUIDE_RE.test(p) || [RECORDS_DIR, ...SETUP_FILES].some(f => p.startsWith(`${project}${f}`));
   const res     = gitOps.gitSafe(where.top, ['diff', '--name-only', '-z', `${ref}...HEAD`]);
   return res.ok && res.out.split('\0').filter(Boolean).every(own);
 }
@@ -357,6 +360,7 @@ function describe(cfg) {
 }
 
 module.exports = {
+  TOP_FILES,
   inspectStart, start, inspectLatest, getLatest, describe, baseOf,
   unavailable, context, refresh, hasIdentity, setIdentity, isIdentity, catchUp, distance, serverCopy, saveFiles, storyFacts, SETUP_FILES,
 };

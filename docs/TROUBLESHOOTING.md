@@ -37,6 +37,8 @@ If you overrode a workflow in `.evyasys/workflows/<old-name>/`, move it to `plan
 | Build: "No pull request was raised" | Fix the numbered points it lists (usually a missing report section or a not-green full test run) and run Build again — nothing was changed on the board |
 | `require is not defined` on every `git commit` | The older protection file cannot run in a project with `"type": "module"`. Run `/evyasys:Setup` once; it replaces it |
 | A command no longer offers the board, messages or pull requests | You said no to it in this project. Run `/evyasys:Setup` (or `/evyasys:Setup board`) to switch it back on |
+| "Evyasys build" is red on every pull request | The server lacks something your computers have (a package source, a setting). Edit `.github/workflows/evyasys-pr-checks.yml`, or name the right `build` / `install` in `.evyasys/checks.json` and run `/evyasys:Setup git`. It stops nobody unless you made it required |
+| Design: earlier tries are missing for a colleague | Only the current mockup is shared. Tries are in `rounds/` on the computer they were made on, until the design is final |
 | Design: "not shown which of the project's own colours …" | The mockup must name the project files it follows. Ask: "match our theme and components and list what you matched" |
 | Build: "the protected-branch guard is not fully in place" | Run `/evyasys:Setup` (Git step) to repair it |
 | "Your work is saved on this computer, but not on the server yet" | Nothing is lost. Sign in to your Git server or get back online, then say "save" again. If the server has newer changes of the same work, a developer has to bring both together — Evyasys never overwrites them |

@@ -121,6 +121,15 @@ test('messages: the project\'s style, one trailer per kind, invented trailers re
   assert.doesNotMatch(messages.withTrailer('feat: x\n\nEvyasys-Story: OTHER-1', 'Evyasys-Story', ['EVYA-1']), /OTHER-1/);
 });
 
+test('messages: a message somebody wrote gets the project\'s own first line, once', () => {
+  const work = { kind: 'story', ids: ['EVYA-1'], boardId: 5679, title: 'Login page', type: 'bugfix' };
+  const say  = (style, text) => messages.commitMessage(style, { ...work, ...messages.fromAgent(text) });
+  assert.match(say('ticket', 'feat(EVYA-1): add the form\n\nFirst part\nwrapped.\n- one\n- two\n\nEvyasys-Story: X-9'), /^\[5679\] add the form\n\n- First part wrapped\.\n- one\n- two\n\nEvyasys-Story: EVYA-1$/);
+  for (const text of ['[1042] add the form', 'EVYA-1: add the form', 'fix: add the form', 'add the form']) assert.equal(say('conventional', text).split('\n')[0], 'fix(EVYA-1): add the form');
+  assert.equal(say('conventional', 'Form: add it').split('\n')[0], 'fix(EVYA-1): Form: add it');
+  assert.equal(say('conventional', undefined).split('\n')[0], 'fix(EVYA-1): Login page');
+});
+
 test('messages: only our own block changes, damaged markers are left alone, and a limit keeps the end marker', () => {
   const mine = `Hello from a person.\n\n${messages.block('WORK', 'old')}\n\nPS: keep me.`;
   const next = messages.mergeBlock(mine, 'WORK', 'new');
@@ -195,6 +204,36 @@ test('later saves only refresh our block, keep the draft and never move the boar
     assert.match(net.prs[0].body, /not checked yet\. Please do not merge/, 'work saved on a finished request says so');
     assert.doesNotMatch(net.prs[0].body, /Work in progress/);
   });
+});
+
+test('the first save tells the team once; without a channel nothing is said, and a channel that fails costs one line', async () => {
+  const HOOK   = 'https://hook.test/teams';
+  const teams  = { env: { TEAMS_WEBHOOK: HOOK } };
+  const cards  = net => net.calls.filter(c => c.url === HOOK).map(c => JSON.stringify(c.body));
+  const online = () => { const net = services(); const real = net.fetch; net.fetch = async (url, init) => (url === HOOK ? (net.calls.push({ url, method: 'POST', body: JSON.parse(init.body) }), { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => '1' }) : real(url, init)); return net; };
+  const { root } = project({ settings: `notification_tool: "teams"\n${yaml()}` });
+  write(root, 'a.txt', '1');
+  await inside(root, { net: online(), ...teams }, async (cfg, net) => {
+    const { plan, result } = await saveNow(cfg, { storyId: 'EVYA-1' });
+    assert.match(report.confirmSave(plan, 'developer'), /The team gets one message in Teams\./);
+    assert.match(report.saved(plan, result, 'developer'), /The team was told in Teams\./);
+    assert.equal(cards(net).length, 1);
+    assert.match(cards(net)[0], /Development started[\s\S]*EVYA-1 — Login page[\s\S]*feature-cp-5679[\s\S]*#1 \(draft\)[\s\S]*pull\/1/);
+    write(root, 'b.txt', '2');
+    const later = await saveNow(cfg, {});
+    assert.equal(later.plan.tell, null);
+    assert.equal(cards(net).length, 1);
+  });
+  const other = project({ settings: `notification_tool: "teams"\n${yaml()}` });
+  write(other.root, 'a.txt', '1');
+  await inside(other.root, { net: services(), ...teams }, async (cfg) => {
+    const { result } = await saveNow(cfg, { storyId: 'EVYA-1' });
+    assert.equal(result.told, null);
+    assert.match(result.notes.join('\n'), /message to Teams could not be sent[\s\S]*Everything else is done/);
+  });
+  const unset = project({ settings: `notification_tool: "teams"\n${yaml()}` });
+  write(unset.root, 'a.txt', '1');
+  await inside(unset.root, {}, async (cfg) => { const { plan, result } = await saveNow(cfg, { storyId: 'EVYA-1' }); assert.deepEqual([plan.tell, result.notes], [null, []]); });
 });
 
 test('Azure Repos: the pull request and the branch are linked to the work item through the API', async () => {

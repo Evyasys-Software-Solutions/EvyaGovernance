@@ -25,9 +25,9 @@ Nothing has to be set up first. If something would help (your team's board, for 
 | **1. Story** | "I have an idea for …" → `/evyasys:Design`, or `/evyasys:Plan` | Your idea becomes a short description of what people need, called a *story*, with a number such as EVYA-1042 |
 | **2. Branch** | "start EVYA-1042" | A separate copy to work on, so nobody else is disturbed. Then you are asked whether to build it now |
 | **3. Command** | `/evyasys:Build EVYA-1042` | Assistants write the change, check each other's work and run your tests |
-| **4. Save** | "save my work" | Your work is stored and sent to the team. Say it as often as you like |
-| **5. Pull request** | *(opens with the first save)* | A page where the team sees the change and can comment. It is marked ready only when the checks have passed |
-| **6. After the merge** | *a person approves it on GitHub or Azure* | The change goes to testing: `/evyasys:Qa`. When it goes live, the story is done |
+| **4. Save** | "save my work" | Your work is stored and sent to the team. The first time, the story becomes *In Progress* on the board and the team gets one message. Say it as often as you like |
+| **5. Pull request** | *(opens with the first save)* | A page where the team sees the change and can comment. It is marked ready only when the checks have passed. If you like, the server also checks that the project still builds |
+| **6. After the merge** | *a person approves it on GitHub or Azure* | The change goes to testing: `/evyasys:Qa`. When it goes live, the story is done, a release note is written and the team hears what is new |
 
 Evyasys never takes the last step for you: only a person can merge (accept) a change. Steps 2, 4 and 5 need Git; without it, the rest works the same in a plain folder. The whole way, and who does what: [Git workflow](docs/GIT_WORKFLOW.md).
 
@@ -35,7 +35,7 @@ Evyasys never takes the last step for you: only a person can merge (accept) a ch
 
 | You … | Start with | You get |
 |---|---|---|
-| have ideas or **design** screens | `/evyasys:Design` | Questions with suggestions, a clickable mockup in the look of your app, as many rounds as you like, then the story |
+| have ideas or **design** screens | `/evyasys:Design` | A few questions with suggestions, a clickable mockup in the look of your app, as many tries as you like. Say "this is final" and it is saved, the team is told, and planning can start |
 | **plan** the work | `/evyasys:Plan` | Stories and tasks, on your board after your yes |
 | **develop** | `/evyasys:Build EVYA-1042` | Code, reviews, real checks and a pull request |
 | **test** | `/evyasys:Qa guide`, then `/evyasys:Qa` | Test scenarios in Excel, safe test runs, grouped bugs, GO / NO-GO |
@@ -94,7 +94,7 @@ Then quit and reopen Claude Code; a message confirms the new version. Your proje
 /evyasys:Docs      # learn your code
 ```
 
-Credentials are checked live and stored encrypted on your machine (`~/.evyasys/credentials`). Settings go to `.evyasys/project.yaml`, which you commit. Teammates just `git pull` and run `/evyasys:Setup` for their own credentials.
+The first time, choose **Quick**: a few questions, and suggestions for the rest. Credentials are checked live and stored encrypted on your machine (`~/.evyasys/credentials`). Settings go to `.evyasys/project.yaml`, which you commit. Teammates just `git pull` and run `/evyasys:Setup` for their own credentials.
 
 You can skip any part, or do one at a time: `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`). A command that could use a missing part offers it once; a "no" is kept on your computer for this project, and running Setup switches it back on.
 
@@ -129,11 +129,11 @@ Every command explains itself: `/evyasys:<Command> --help` (for example `/evyasy
 
 | Command | What it does |
 |---|---|
-| `/evyasys:Setup` | Choose board, notifications, your role and Git rules (Git is optional); enter credentials |
+| `/evyasys:Setup` | Choose board, notifications, your role and Git rules (Git is optional); enter credentials; optionally let the server check that every pull request builds |
 | `/evyasys:Docs` | Generate docs, rules, guides and module knowledge; bring old module docs up to the standard |
 | `/evyasys:Architecture` | Scan the structure, write the architecture documents, advise generics, module layout, queries and theme, design a core where none exists. **Your `client/` folder always wins over ours** |
 | `/evyasys:Security` | Scan for what is proven (not for what is merely imaginable), find the security controls that exist and the ones missing, write the security documents, draft stories for gaps. Works with Architecture. **Your `client/` folder always wins over ours** |
-| `/evyasys:Design` | Understand the idea, ask every feature question up front, then produce a contract and a mockup in your app's own style; writes the story if there is none |
+| `/evyasys:Design` | Read your app's real theme and behaviour, ask only the choices that are yours, then produce a contract and a mockup in your app's own style; only the final one is kept and shared; writes the story if there is none |
 | `/evyasys:Plan` | Requirement → epic → stories → tasks, with no duplicates and a quality check before anything is published |
 | `/evyasys:Build` | Code (and only the tests the change needs), spec, quality and security review, real checks, module docs, pull request |
 | `/evyasys:Qa` | One Excel of test scenarios per module (a tab per feature), unit + integration + E2E runs with progress and coverage, safe runs (never production, never the live database), grouped bugs, GO / NO-GO, sign-off, release notes. `/evyasys:Qa guide` teaches as it asks |

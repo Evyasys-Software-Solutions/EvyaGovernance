@@ -8,23 +8,33 @@ How a change travels, who does what, and how to look after the automatic part. P
 |---|---|---|
 | 0. Story | You say "I have an idea for …" (`/evyasys:Design`), or `/evyasys:Plan` | The idea becomes a story with a number, for example EVYA-1042. No story means nothing to start yet |
 | 1. Start | You say "start EVYA-1042" | A branch (a separate copy to work on) is created for the story, after you agree. Then you are asked whether to build it now |
-| 2. Save | You say "save my work" | Your files are stored and sent to the server; a draft pull request (a request to take over your work) is opened; the story becomes *In Progress* |
+| 2. Save | You say "save my work" | Your files are stored and sent to the server; a draft pull request (a request to take over your work) is opened; the story becomes *In Progress* and is linked to your work. The first time, the team gets one message |
 | 3. Prove | `/evyasys:Build` | Tests, reviews and checks run. Only when they pass is the pull request marked ready; the story becomes *In Review* (with the automation) or *Ready for QA* (without) |
+| 3b. Build check (optional) | The server | It tries whether the project still builds with this change and shows the result on the pull request |
 | 4. Merge for testing | **A person** on GitHub / Azure | The work goes into the integration branch, for example `develop` |
 | 5. Test | The tester, `/evyasys:Qa` | The story is tested and signed off |
 | 6. Merge to live | **A person** on GitHub / Azure | The integration branch goes into the live branch, for example `main` |
 
-The design, the plan and the test results can be saved the same way ("save"), each on a branch of its own. Before your first start, save or build you are asked how your team uses Git, or to sign in for pull requests, if that is missing. You may say no: the work goes on without it, and you are not asked again until you run `/evyasys:Setup`.
+The design, the plan and the test results can be saved the same way ("save"), each on a branch of its own. A design is offered for saving when you say "this is final"; the team is told once, and planning can go on from it. Earlier tries of a mockup are never shared. Before your first start, save or build you are asked how your team uses Git, or to sign in for pull requests, if that is missing. You may say no: the work goes on without it, and you are not asked again until you run `/evyasys:Setup`.
 
 Evyasys never merges, never approves, and never sends anything straight into a protected branch. A hotfix starts from the live branch, goes back into it, and must then be brought into the integration branch too; the card reminds you.
 
-A project with only one main branch has steps 0 to 5. A merge there counts as "merged for testing".
+A project with only one main branch has steps 0 to 5. A merge there counts as "merged for testing". If it reaches your users at once, say so in `/evyasys:Setup git` (`main_is_live`): then it counts as live, with a release note.
 
 ## Your project's rules on one page
 
 Setup writes `.evyasys/GIT_WORKFLOW.md`: which branches are protected, how branches and commits are named, what happens on the board. It is made from your settings and follows them when they change (`/evyasys:Setup git`, or the next `/evyasys:Docs`). Write your team's own agreements under "Team notes"; they stay. Setup also asks whether `CLAUDE.md` and `AGENTS.md` may point to the page, so every AI tool follows the same rules.
 
 If Setup protects the branches on GitHub for you, rules that are already set there, such as required checks, stay.
+
+## The build check before a merge (optional)
+
+Setup offers it when it finds a build command (or a type check) in your project. The server then runs it for every pull request and shows **Evyasys build**: green or red. It only reads the code, has no secret, and stops nobody.
+
+- **GitHub:** nothing more to do once the file is merged. **Azure Repos:** choose the pipeline once under *Branch policies → Build validation*, as "Optional"; the steps are shown to you.
+- **Red although it builds on your computer?** The server usually lacks a private package source or a setting. Name the right commands as `build` and `install` in `.evyasys/checks.json` and run `/evyasys:Setup git`, or edit the workflow file yourself; it is then left alone.
+- **Make it required** once it has been green: run `/evyasys:Setup git` on GitHub, it offers that and asks first. On Azure Repos change "Optional" to "Required". From then on a change that does not build cannot be merged. We never do it earlier, because a check that does not work would stop every merge.
+- **Switch it off:** `/evyasys:Setup git`, and delete `.github/workflows/evyasys-pr-checks.yml` (or the pipeline). If it was required, remove the ruleset "Evyasys checks" first (*Settings → Rules*).
 
 ## The automatic part (optional)
 
@@ -33,7 +43,7 @@ Without it, somebody updates the board and tells the team after a merge. With it
 | After a merge into | The story becomes | It is given to | The team gets | Also |
 |---|---|---|---|---|
 | the integration branch | *Ready for QA* | the tester | a "Merged for testing" card | |
-| the live branch | *Done* | the owner | a "Live" card | a release note: a pre-release on GitHub, a file attached to the run on Azure |
+| the live branch | *Done* | the owner | a "Live" card with what is new in each story | a release note: a pre-release on GitHub, a file attached to the run on Azure |
 
 A story that is already further stays where it is. A second run repeats nothing: one comment on the pull request remembers what is done. Please leave that comment there.
 
@@ -63,6 +73,9 @@ In `.evyasys/project.yaml` under `git:`; change them with `/evyasys:Setup`.
 |---|---|
 | `automation` | `github`, `azure` or `off`. `off` stops everything at once |
 | `base_branch`, `production_branch` | the integration branch and the live branch |
+| `main_is_live` | only with one branch for both: `true` when a merge into it reaches your users at once (default `false`) |
+| `pr_checks` | `true`: the server checks that every pull request builds |
+| `aikido_scan` | `true`: Aikido's scanner in the pipeline (see below) |
 | `state_after_dev_merge`, `state_after_main_merge` | the two board states |
 | `qa_assignee`, `owner` | who gets the story. These are visible to everybody who can see the code; to avoid that, set `EVYASYS_QA_ASSIGNEE` and `EVYASYS_OWNER` on the server, which also win |
 
@@ -75,7 +88,7 @@ In `.evyasys/project.yaml` under `git:`; change them with `/evyasys:Setup`.
 - **You want to change the workflow file** (for example your own build machine): do so. Evyasys then leaves it alone and says so. To get the original back, delete it and run Setup.
 - **Do not edit `.evyasys/automation/scripts/`** — Setup replaces it.
 - **A token expired:** create a new one and type it in the same place. Then re-run the last run on the server.
-- **Protect the files.** They decide what runs with your secrets. If you use a `CODEOWNERS` file, add `.evyasys/automation/` and `.github/workflows/`, so changes need the right reviewer.
+- **Protect the files.** They decide what runs with your secrets. If you use a `CODEOWNERS` file, add `.evyasys/automation/`, `.evyasys/pipelines/` and `.github/workflows/`, so changes need the right reviewer.
 - **Switch it off:** `/evyasys:Setup` → automation off. The files stay and do nothing; delete `.evyasys/automation/` and the workflow file if you like.
 
 ## When something does not happen
@@ -92,13 +105,18 @@ Open the run: GitHub → *Actions* → *Evyasys delivery*; Azure → *Pipelines*
 | Nobody is set as … | Set the tester or owner, or leave it |
 | is already further | Nothing. Somebody moved it by hand |
 | could not be noted on the pull request (Azure) | Allow "Contribute to pull requests" for the build service |
+| No security scan: the secret AIKIDO_API_KEY is not set | Nothing, or type the key in (see below) |
 | there is no run at all | The files are not merged into that branch yet, or the pipeline was not created (Azure), or Actions are switched off (GitHub) |
 
 ## Optional: a security check by Aikido
 
-If your team uses [Aikido](https://www.aikido.dev), connect it in Aikido's own dashboard. Evyasys creates no workflow for it and needs nothing from it.
+If your team uses [Aikido](https://www.aikido.dev), connect it in Aikido's own dashboard. That is the way we recommend: no key, no file, and results on the pull request.
 
 - **GitHub:** Aikido → Settings → Integrations → GitHub under *CI gating* → install the "Aikido PR Checks" app → select the repository → *Setup PR Scans*.
 - **Azure Repos:** Aikido → Integrations → *PR Quality Gating* → Azure DevOps, and follow [Aikido's guide](https://www.aikido.dev/docs/pr-and-release-gating/azure-pipelines-ci-pr-gating-via-aikido-dashboard-with-a-personal-access-token).
 
 Start with "Always Pass": it reports without holding anything up. When it has checked a pull request, the card shows the result. A missing or unfinished check never stops the delivery.
+
+**In the pipeline instead.** For teams with an Aikido account for *local scanning* that want the scan to run on their own build server: say so in `/evyasys:Setup git` (`aikido_scan`). Setup writes one more workflow, `.github/workflows/evyasys-aikido.yml` or `.evyasys/pipelines/aikido.yml`, and shows where you type the key `AIKIDO_API_KEY`. Without the key, and for pull requests from a fork, it skips itself with one line. It turns red only for *new critical* problems, and it is never made required by us.
+
+> This workflow follows [Aikido's documentation](https://help.aikido.dev/code-scanning/local-code-scanning/github-action-setup-for-local-code-scanning.md), but we have not run it against a live Aikido account. Try it on one pull request first.

@@ -1,0 +1,46 @@
+# Written by /evyasys:Setup. Guide: docs/GIT_WORKFLOW.md in the Evyasys plugin.
+# Aikido looks for new security problems in a pull request. Without the secret variable AIKIDO_API_KEY nothing is scanned and nothing fails.
+# Azure Repos runs it for a pull request once it is chosen as "Build validation" in the branch policies.
+# After https://help.aikido.dev/code-scanning/local-code-scanning — it needs an Aikido account for local scanning.
+# You may edit this file (for example --fail-on); Setup then leaves it alone and says so.
+trigger: none
+
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: key
+    displayName: Is a security scan set up
+    timeoutInMinutes: 5
+    steps:
+      - checkout: none
+      - bash: |
+          case "$AIKIDO_API_KEY" in
+            ''|'$('*) echo "No security scan: the secret variable AIKIDO_API_KEY is not set." ;;
+            *) echo "##vso[task.setvariable variable=ready;isOutput=true]true" ;;
+          esac
+        name: look
+        env:
+          AIKIDO_API_KEY: $(AIKIDO_API_KEY)
+
+  - job: scan
+    displayName: Aikido security scan
+    dependsOn: key
+    condition: and(succeeded(), eq(dependencies.key.outputs['look.ready'], 'true'), eq(variables['Build.Reason'], 'PullRequest'))
+    timeoutInMinutes: 30
+    container:
+      image: __IMAGE__
+      options: --entrypoint=""
+    steps:
+      - checkout: self
+        clean: true
+        fetchDepth: 0
+      - bash: |
+          TARGET="${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
+          BASE="$(git merge-base HEAD "origin/$TARGET")"
+          aikido-local-scanner scan . --repositoryname "$BUILD_REPOSITORY_NAME" --branchname "${SYSTEM_PULLREQUEST_SOURCEBRANCH#refs/heads/}" --gating-mode pr --fail-on critical --git-based-pr-gating --base-commit-id "$BASE" --head-commit-id "$SYSTEM_PULLREQUEST_SOURCECOMMITID"
+        displayName: Scan what this pull request changes
+        env:
+          AIKIDO_API_KEY: $(AIKIDO_API_KEY)

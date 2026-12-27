@@ -580,4 +580,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { globToRegExp, summarise, kindsOf, isComment, listFiles, genericsCoverage, scanText, scanProject, scanChanged, brief, profileFor, detectLayers, detectModules, caseOf, RULES };
+module.exports = { globToRegExp, summarise, kindsOf, isComment, listFiles, genericsCoverage, scanText, scanProject, scanChanged, brief, profileFor, detectStack, detectLayers, detectModules, caseOf, RULES };

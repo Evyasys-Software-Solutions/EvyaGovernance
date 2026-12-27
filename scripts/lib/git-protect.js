@@ -10,20 +10,32 @@
  *   · Azure Repos — steps are printed; the policy is set in the portal (no credentials of the right scope are assumed).
  * Wildcard patterns (release/*) need a ruleset and are listed in the manual steps instead.
  *
+ * The build check of pull requests (pr-checks-install.js) can be made required too: in a ruleset of its own, on GitHub, and only on branches that already
+ * hold the workflow — elsewhere a check that never reports would stop every merge.
+ *
  * No shell is used. Branch names are validated before they reach an API path. Returns data; never logs.
  *
  * API:
  *   protectableBranches(repoRoot, remote, protectedList) → exact protected names that exist on the remote
  *   buildProtection(requiredReviews, existing?)         → the GitHub request body; existing = the answer of GitHub for that branch
  *   applyGithub({ repoRoot, remoteUrl, branches, requiredReviews, run? }) → [{ branch, ok, unchanged?, error? }]   run: tests pass a stand-in for `gh`
+ *   sharedBranches(cfg)                                 → the project's integration and production branch
+ *   checkStatus({ repoRoot, remoteUrl, branches, workflow, name, run? })  → { green, open: [branches where it is not required yet] }   read-only
+ *   requireCheck({ repoRoot, remoteUrl, branches, name, run? })           → { ok, error? }
  *   manualSteps(remoteUrl, protectedList, requiredReviews) → string[] of steps for the host's web UI
  */
 const { spawnSync } = require('child_process');
 const { parseRemote } = require('./git-remote');
+const { deliveryBranches } = require('./merge-events');
+const gitOps = require('./git-ops');
 
 const BRANCH_API_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const MAX_REVIEWS   = 6;
 const ANY_APP       = -1;
+const RULESET       = 'Evyasys checks';
+const STATUS_CHECKS = 'required_status_checks';
+// The app of GitHub Actions: a check with the same name from anybody else does not count.
+const ACTIONS_APP   = 15368;
 // GitHub's words for "no rules yet"; a plain "Not Found" also means "you may not see them".
 const UNPROTECTED_RE = /branch not protected/i;
 const SWITCHES      = ['required_linear_history', 'block_creations', 'required_conversation_resolution', 'lock_branch', 'allow_fork_syncing'];
@@ -112,6 +124,59 @@ function applyGithub({ repoRoot, remoteUrl, branches, requiredReviews, run = cal
   });
 }
 
+function sharedBranches(cfg) {
+  const { integration, production } = deliveryBranches(cfg.git, gitOps.detectDefaultBranch(cfg.repoRoot, cfg.git.remote) || '');
+  return [integration, production].filter(Boolean);
+}
+
+function readJsonFrom(call, address) {
+  const res = call([address]);
+  if (res.status !== 0) return null;
+  try { return JSON.parse(res.stdout); } catch { return null; }
+}
+
+/** Whatever cannot be read counts as "not green" or "not there": then nothing is offered. */
+function checkStatus({ repoRoot, remoteUrl, branches, workflow, name, run = callGh }) {
+  const repo = parseRemote(remoteUrl || '');
+  if (!repo || repo.provider !== 'github') return { green: false, open: [] };
+  const call = args => run(repoRoot, args);
+  const base = `repos/${repo.owner}/${repo.repo}`;
+  const runs = readJsonFrom(call, `${base}/actions/workflows/${workflow}/runs?event=pull_request&status=success&per_page=1`);
+  if (!runs || !(runs.total_count > 0)) return { green: false, open: [] };
+  const open = branches.filter(b => BRANCH_API_RE.test(b)).filter((branch) => {
+    if (!readJsonFrom(call, `${base}/contents/.github/workflows/${workflow}?ref=${branch}`)) return false;
+    const rules = readJsonFrom(call, `${base}/rules/branches/${branch}`);
+    return Array.isArray(rules) && !rules.some(r => r.type === STATUS_CHECKS && r.parameters[STATUS_CHECKS].some(c => c.context === name));
+  });
+  return { green: true, open };
+}
+
+function requireCheck({ repoRoot, remoteUrl, branches, name, run = callGh }) {
+  const repo = parseRemote(remoteUrl || '');
+  if (!repo || repo.provider !== 'github') return { ok: false, error: 'the remote is not a GitHub repository' };
+  const call  = (args, input) => run(repoRoot, args, input);
+  const base  = `repos/${repo.owner}/${repo.repo}/rulesets`;
+  const list  = readJsonFrom(call, `${base}?includes_parents=false`);
+  if (!Array.isArray(list)) return { ok: false, error: 'the rules it has now could not be read, so nothing was changed (is the GitHub CLI logged in with admin rights?)' };
+  const refs  = branches.filter(b => BRANCH_API_RE.test(b)).map(b => `refs/heads/${b}`);
+  const found = list.find(r => r.name === RULESET);
+  if (!found) {
+    const body = {
+      name: RULESET, target: 'branch', enforcement: 'active', conditions: { ref_name: { include: refs, exclude: [] } },
+      rules: [{ type: STATUS_CHECKS, parameters: { do_not_enforce_on_create: true, strict_required_status_checks_policy: false, [STATUS_CHECKS]: [{ context: name, integration_id: ACTIONS_APP }] } }],
+    };
+    return sent(call(['-X', 'POST', base, '--input', '-'], JSON.stringify(body)));
+  }
+  // People may have changed our ruleset; only the branches are added, and one that was switched off stays off.
+  const now = readJsonFrom(call, `${base}/${found.id}`);
+  if (!now || !now.conditions || !now.conditions.ref_name) return { ok: false, error: `the ruleset "${RULESET}" could not be read, so nothing was changed` };
+  if (now.enforcement !== 'active' || !(now.rules || []).some(r => r.type === STATUS_CHECKS)) return { ok: false, error: `somebody changed the ruleset "${RULESET}" on GitHub, so it stays as it is` };
+  const { include, exclude } = now.conditions.ref_name;
+  return sent(call(['-X', 'PUT', `${base}/${found.id}`, '--input', '-'], JSON.stringify({ conditions: { ...now.conditions, ref_name: { include: [...new Set([...include, ...refs])], exclude } } })));
+}
+
+const sent = res => (res.status === 0 ? { ok: true } : { ok: false, error: reason(res) || 'gh api failed — is the GitHub CLI installed and logged in with admin rights?' });
+
 function manualSteps(remoteUrl, protectedList, requiredReviews) {
   const repo   = parseRemote(remoteUrl);
   const names  = protectedList.join(', ');
@@ -129,4 +194,4 @@ function manualSteps(remoteUrl, protectedList, requiredReviews) {
   ];
 }
 
-module.exports = { protectableBranches, buildProtection, applyGithub, manualSteps };
+module.exports = { protectableBranches, buildProtection, applyGithub, sharedBranches, checkStatus, requireCheck, manualSteps };

@@ -69,7 +69,7 @@ report. Total target time: under 15 seconds. Read-only — never modifies state.
 19. **In a git repository** — `git rev-parse --is-inside-work-tree`. If not: SKIP when there is no `git:` section; WARN when Setup recorded Git ("commands still work; branches and pull requests are skipped"). Never FAIL.
 20. **Default branch detected** — SKIP when 19 did not pass. Otherwise `git symbolic-ref refs/remotes/origin/HEAD` OR `main` OR `master` exists.
     - Report the detected default branch. WARN if none is found, or if `git.base_branch` does not exist (fix: `/evyasys:Setup`).
-21. **Delivery automation** — SKIP when 19 did not pass or `git.automation` is not `github` / `azure`. Otherwise run `node "$EVYA_AI/../scripts/lib/automation-install.js" verify`: PASS on `ok`, else WARN with its lines. Never FAIL: everything else works without it. It cannot see whether the secrets are set; that shows in the run on the server.
+21. **Delivery automation and pull request checks** — SKIP when 19 did not pass or none of `git.automation` (`github` / `azure`), `git.pr_checks` and `git.aikido_scan` is on. Otherwise run `node "$EVYA_AI/../scripts/lib/server-steps.js" verify`: PASS on `ok`, else WARN with its lines. Never FAIL: everything else works without it. It cannot see whether the secrets are set; that shows in the run on the server.
 
 ---
 

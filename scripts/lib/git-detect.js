@@ -8,8 +8,9 @@
  *   node git-detect.js [--board-name "<board project, Jira key or repository name>"]      → JSON (see detect)
  *
  * API:
- *   detect(cfg, { boardName })        → { git, repo, commits, remote, host, integration, production, alias, pattern, types, commitStyle, example, saved }
+ *   detect(cfg, { boardName })        → { git, repo, commits, remote, host, integration, production, oneBranch, alias, pattern, types, commitStyle, example, buildCheck, saved }
  *                                       alias / pattern: { value, from }; from = saved | branches | board | default | none
+ *                                       buildCheck: { command } the server could run for a pull request, or { gap } why there is none
  *                                       saved: every Git setting already in project.yaml, so a re-run can show and change each one
  *   readConvention(branches)          → { pattern, alias, types } | null      (pure)
  *   readCommitStyle(subjects)         → 'ticket' | 'conventional'      (pure)
@@ -19,6 +20,7 @@ const { spawnSync } = require('child_process');
 const gitOps = require('./git-ops');
 const naming = require('./git-naming');
 const { parseRemote } = require('./git-remote');
+const { recipe } = require('./pr-checks-recipe');
 
 const SERVER_TIMEOUT_MS = 20_000;
 const INTEGRATION = ['develop', 'development', 'dev', 'release'];
@@ -93,6 +95,11 @@ function chooseAlias({ saved, convention, boardName, host }) {
   return suggestion ? { value: suggestion, from: 'board' } : { value: '', from: 'none' };
 }
 
+function buildCheckOf(repoRoot) {
+  const { gap, command } = recipe(repoRoot);
+  return gap ? { gap } : { command };
+}
+
 function detect(cfg, { boardName } = {}) {
   const { repoRoot, git: saved } = cfg;
   const installed = spawnSync('git', ['--version'], { windowsHide: true }).status === 0;
@@ -113,9 +120,10 @@ function detect(cfg, { boardName } = {}) {
   return {
     git: true, repo: true, commits: gitOps.hasCommits(repoRoot),
     remote, serverReached: !!server, host: host ? host.provider : (remote ? 'other' : 'none'), pullRequests: !!host,
-    ...picked, alias, pattern, types,
+    ...picked, oneBranch: picked.integration === picked.production, alias, pattern, types,
     commitStyle: readCommitStyle(tip ? lines(repoRoot, ['log', '-n', SUBJECTS_READ, '--no-merges', '--format=%s', tip.ref, '--']) : []),
     example: naming.branchName({ ...saved, branchPattern: pattern.value, alias: alias.value, types: naming.parseTypes(types) }, { storyId: '1042' }),
+    buildCheck: buildCheckOf(repoRoot),
     saved: saved.configured ? saved.raw : null,
   };
 }

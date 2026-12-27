@@ -9,17 +9,19 @@
  *
  *  1. Load config; parse and guard the agent output (nothing is written until it is known complete and valid)
  *  2. Validate — manifest, baseline coverage, mockup safety, match with the project's look, readiness
- *  3. Save the round — contract (earlier ones archived), versioned mockup, changelog, machine-readable state
+ *  3. Save the round — contract, mockup (every try is kept in a folder Git ignores), changelog, machine-readable state
  *  4. Save the story, when there is one, with Plan's own checks and files; a story that fails them does not undo the round
- *  5. Status report with the next step
- *  6. When the design is ready: ask whether the story goes to the board, then (project uses Git) whether to save. Both are asked before either
- *     is done; saving runs last so the board number is in it
+ *  5. Not ready: say what is missing. Ready: ask everything first — is it final, does the story go to the board, save it, plan it now? "Not final"
+ *     asks nothing more
+ *  6. Then act: mark the final version and remove the tries before it, publish the story, save (last, so the board number is in it), tell the team
+ *     once, and name the next command
  *
- * Deviation from the §4 template, deliberate: the design and the story are written to local files without a confirmation gate — mockups are
- * versioned, earlier contracts are archived, and a story that already has tasks is refused. The board and the team are only reached after one.
+ * Deviation from the §4 template, deliberate: the design and the story are written to local files without a confirmation gate — no try is
+ * overwritten before the person has called one final, and a story that already has tasks is refused. The board, Git and the team are only reached
+ * after one.
  */
 const { loadConfig } = require('../../scripts/lib/config');
-const { reject }     = require('../../scripts/lib/hook-ctx');
+const { reject, available } = require('../../scripts/lib/hook-ctx');
 const adoMap         = require('../../scripts/lib/ado-map');
 const pm             = require('../../scripts/lib/pm-adapter');
 const notify         = require('../../scripts/lib/notify-adapter');
@@ -30,6 +32,8 @@ const { savePlan }    = require('../../scripts/lib/plan-pipeline');
 const { previewSync } = require('../../scripts/lib/plan-payloads');
 const { publishPlan } = require('../../scripts/lib/plan-publish');
 const { offerSave, runSave } = require('../../scripts/lib/save-step');
+const { runIntegration } = require('../../scripts/lib/dryrun');
+const { plain }          = require('../../scripts/lib/merge-events');
 
 module.exports = async function (ctx) {
   // 1. Load config + parse + guard
@@ -59,21 +63,42 @@ module.exports = async function (ctx) {
   }
   const plan = check ? savePlan({ cfg, collected: check.collected, map }).plan : null;
 
-  // 5. Next step
-  const ready = saved.status === 'ready';
-  const next  = report.renderNext({ id, ready, stories: designStory.storiesOf(cfg.repoRoot, id), justSaved: plan ? plan.stories : [], storyDeclined: prepared.manifest.story === 'no' });
-  if (next) ctx.send(next);
-  if (!ready) return;
+  // 5. Ask
+  const ready     = saved.status === 'ready';
+  const declined  = prepared.manifest.story === 'no';
+  const stories   = designStory.storiesOf(cfg.repoRoot, id);
+  const justSaved = plan ? plan.stories : [];
+  const next      = report.renderNext({ id, ready, stories, justSaved, storyDeclined: declined });
+  if (!ready) { if (next) ctx.send(next); return; }
 
-  // 6. Ask, then publish the story, then save to Git
+  const tell      = notify.isReady(cfg) ? notify.toolLabel(cfg) : null;
+  const finalNow  = !saved.final;
+  if (finalNow && !(await ctx.confirm(report.renderFinalPrompt({ title, notifyLabel: tell })))) {
+    ctx.send(`${report.savedStories(justSaved)}Not final yet: everything stays as it is. Tell me what to change.`);
+    return;
+  }
   const pmLabel   = pm.toolLabel(cfg);
   const hasNotify = cfg.notificationTool !== 'none';
   const preview   = plan && cfg.pmTool !== 'local' ? previewSync({ cfg, plan, map }) : null;
   const wanted    = !!preview && preview.stories.create + preview.stories.update > 0;
-  const publish   = wanted && await ctx.confirm(report.renderStoryPrompt({ stories: plan.stories, pmLabel, notifyLabel: hasNotify ? notify.toolLabel(cfg) : null }));
-  const keep      = await offerSave(ctx, cfg, { kind: 'design', ids: [id], title, stories: plan ? plan.stories.map(s => s.storyId) : [] });
+  const publish   = wanted && await ctx.confirm(report.renderStoryPrompt({ stories: plan.stories, pmLabel, notifyLabel: hasNotify && !finalNow ? notify.toolLabel(cfg) : null }));
+  const keep      = await offerSave(ctx, cfg, { kind: 'design', ids: [id], title, stories: stories.map(s => s.storyId), upcoming: finalNow ? pipeline.finalFiles(id) : [] });
+  const planning  = finalNow ? report.renderPlanPrompt({ id, stories }) : null;
+  const goOn      = !!planning && await ctx.confirm(planning);
+
+  // 6. Act
+  if (finalNow) ctx.send(report.renderFinal(pipeline.finalise({ repoRoot: cfg.repoRoot, id, today })));
   if (publish) {
-    await publishPlan({ ctx, cfg, map, manifest: check.collected.manifest, plan, known: check.known, preview, pmLabel, hasNotify, later: '/evyasys:Plan publishes the story together with its tasks.' });
+    await publishPlan({ ctx, cfg, map, manifest: check.collected.manifest, plan, known: check.known, preview, pmLabel, hasNotify: hasNotify && !finalNow, later: '/evyasys:Plan publishes the story together with its tasks.' });
   } else if (wanted) ctx.send('The story stays in the project folder; /evyasys:Plan can put it on the board later.');
-  await runSave(ctx, cfg, keep);
+  const kept = await runSave(ctx, cfg, keep);
+
+  if (finalNow && tell && await available(ctx, `The ${tell} message`, () => notify.ensureCredentials(cfg))) {
+    const onBoard = stories.map(s => ({ ...s, pmId: adoMap.lookup(cfg.repoRoot, s.storyId) }));
+    const git     = kept && kept.pushed ? { branch: keep.branch, pr: kept.pr } : null;
+    const payload = report.finalMessage({ id, title, module: prepared.manifest.module, stories: onBoard, git, plain });
+    const sent    = await runIntegration({ name: `${cfg.notificationTool}:design-final`, cfg, args: { design: id }, live: () => notify.send(cfg, payload) });
+    if (sent.error) ctx.send(`⚠ The team could not be told: ${sent.error}`);
+  }
+  ctx.send(goOn ? report.renderHandOff({ id, stories, justSaved }) : next);
 };

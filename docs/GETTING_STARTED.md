@@ -67,6 +67,10 @@ git:
   state_after_dev_merge: "Ready for QA"
   state_after_main_merge: "Done"
   automation: "off"               # off | github | azure
+  main_is_live: "false"           # only one branch for everything: "true" when a merge into it reaches your users at once
+  # Checks the server runs for every pull request, before a merge:
+  pr_checks: "false"              # does the project still build?
+  aikido_scan: "false"            # Aikido's scanner in the pipeline (needs its key; the dashboard needs neither)
   qa_assignee: ""                 # committed with the project; EVYASYS_QA_ASSIGNEE wins
   owner: ""                       # committed with the project; EVYASYS_OWNER wins
 ```
@@ -93,7 +97,7 @@ git add .evyasys CLAUDE.md .claude .githooks .gitattributes && git commit -m "Ad
 ## Your first feature
 
 ```
-/evyasys:Design "your idea"      # optional: questions, clickable mockup, and the story if there is none
+/evyasys:Design "your idea"      # optional: a few questions, clickable mockup, and the story if there is none; say "this is final" when it is
 /evyasys:Plan                    # describe the feature → epic, stories and tasks appear on your board (after you approve)
 /evyasys:Build EVYA-1042         # code, optional unit tests, review, your real checks → Ready for QA
 /evyasys:Qa signoff EVYA-1042    # test plan → In QA … then Done when every gate passes, plus release notes

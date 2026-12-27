@@ -4,7 +4,7 @@
 > Every delivery command ends its messages with a footer — the command, phase, agents working, time taken, a near-by estimate of the time left and what is next.
 
 ## `/evyasys:Setup`
-First-run wizard described in [Set up your project](../README.md#set-up-your-project-once). Safe to re-run — it remembers earlier answers and only asks for changes. `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`) sets up one part only. Nothing is compulsory: a command that could use a missing part offers it once, says what happens without it, and remembers a "no" on your computer, for that project and that part. Running Setup switches it back on. It also offers optional context compression (see [Configuration](CONFIGURATION.md)).
+First-run wizard described in [Set up your project](../README.md#set-up-your-project-once). Safe to re-run — it remembers earlier answers and only asks for changes. `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`) sets up one part only. Nothing is compulsory: a command that could use a missing part offers it once, says what happens without it, and remembers a "no" on your computer, for that project and that part. Running Setup switches it back on. The first time it offers **Quick**: a few questions, suggestions for the rest. It also offers optional context compression (see [Configuration](CONFIGURATION.md)).
 
 ## `/evyasys:Docs`
 **Builds the knowledge every other command works from.** It scans your code and writes, under `.evyasys/`:
@@ -80,11 +80,12 @@ The step before Plan, for a feature with a screen or a workflow. Usually one per
 
 0. **Asks where your documents go.** Everything for a design lives in `.evyasys/knowledge/design/<id>/`. When you start, it creates that folder's `inputs/` sub-folder (with a short README) and asks you to drop requirement documents, wireframes, screenshots, specs or sample data there — or say "none". It reads what you put there before asking questions, so you answer less. The generated `.evyasys/knowledge/design/README.md` lists every design grouped by module.
 1. **Maps what exists** — screens, workflow, rules and roles of the module, and what the code already answers.
-2. **Asks every question in one batch**, each with a default — including the standard behaviour that is easy to forget: sorting, search, filters, paging, export, validation, empty / loading / error states, permissions, data lifecycle, QA needs and what is out of scope. Add your own domain questions in `.evyasys/knowledge/design/baseline.json`.
-3. **Builds a design contract and a clickable mockup** using only your application's own tokens and components (from `/evyasys:Docs`), so it looks and behaves like the real app. You see a short *What I matched* list with the files it came from; the hook checks they exist and points out colours your theme does not have. A project without screens is told so, and asked for its colours.
-4. **Iterates with you** — at real choices it recommends one way and asks for your idea; as many rounds as you like. Change what you want, only that changes; every mockup version and contract is kept in `.evyasys/knowledge/design/<id>/`. An independent reviewer checks it against the existing UI and rules.
+2. **Asks only what is yours to decide** — in one batch, about eight real choices at most, each with a suggestion. Standard behaviour that is easy to forget (sorting, search, filters, paging, validation, empty / loading / error states, permissions) is read from your similar screens and rules, not asked; technical questions are never asked here. You see who decided what: you, the code, or a standard. Add your own domain questions in `.evyasys/knowledge/design/baseline.json`.
+3. **Builds a design contract and a clickable mockup** using the theme and components read from your code, so it looks and behaves like the real app. You see a short *What I matched* list with the files it came from; the hook checks they exist and points out colours your theme does not have. A project without screens is told so, and asked for its colours.
+4. **Iterates with you** — at real choices it recommends one way and asks for your idea; as many tries as you like. Change what you want, only that changes. In `.evyasys/knowledge/design/<id>/` you find the current `mockup.html`, the contract, the decisions and a change log. Earlier tries are in `rounds/`, on your computer only, so you can compare. An independent reviewer checks it against the existing UI and rules.
 5. **Ready is computed**: the reviewer says READY, every question has a decision (in scope / out of scope with a reason / default) and nothing is open. Then `/evyasys:Plan` derives the acceptance criteria from the contract, Build checks the diff against it and Qa derives test cases from it.
 6. **Writes the story, if there is none** — in business language, from the contract. It is saved in the project folder, goes to the board only after your yes, and is linked to the design. `/evyasys:Plan <StoryID>` then adds the developer tasks. A bigger design goes to `/evyasys:Plan` directly, which splits it into several stories.
+7. **Final is your word.** Once it is ready you are asked: is it final, shall the story go on the board, shall it be saved, shall we plan now? All questions come first, then everything happens: earlier tries are removed (never a file you changed by hand), the design is saved on a branch of its own, the team gets one message, and Plan goes on from these documents. Not final yet? Nothing else is asked. Change a final design and it is open again. Designs from earlier versions keep working.
 
 ### Memory
 
@@ -166,6 +167,8 @@ Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section),
 - Files that look like keys and your `inputs/` folders are left out; a real-looking password in a new line stops the save.
 - No server, no sign-in, another host, or the board does not answer: your work is still saved on your computer, one line says what is missing, and the next "save" finishes it. Pull requests can be opened on GitHub and Azure Repos.
 - Board links: Azure DevOps (branch and pull request on the item, `AB#` from GitHub), Jira (a comment with the link), GitHub Issues (`Refs #`).
+
+**Before the merge.** Setup can add a check that the project still builds (`git.pr_checks`) and, for teams with an Aikido account for local scanning, a security scan in the pipeline (`git.aikido_scan`). Both only report. On GitHub Setup offers to make the build check required once it was green.
 
 **After the merge.** With the delivery automation on (`/evyasys:Setup`, GitHub or Azure Repos) the server moves the story, gives it to the tester or owner, tells the team and writes the release note. See the [Git workflow guide](GIT_WORKFLOW.md).
 

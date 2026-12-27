@@ -32,6 +32,14 @@ Read `.evyasys/project.yaml` from the current working directory (not the plugin 
 
 If everything is already configured and credentials are present, confirm with the user and offer to update a specific section if they want to change something.
 
+**First time in this project** (nothing saved yet) — ask once how much they want to decide:
+
+> **Quick** (recommended, a few questions, I suggest the rest) · **Step by step** (every setting)
+
+- **Quick** = Step 1 (board), Step 2 (messages), Step 3b with question 1, question 2, the one summary (3) and 4b. Leave out Step 3, Step 3a and question 4: their fields stay `""` and `compress_preference` stays `"keep"`. Say at the end, in one line, that `/evyasys:Setup` offers them later.
+- "Your suggestions are fine" at any point accepts every remaining default; still ask for what cannot be guessed (the board's name, a token) and still show Step 4.
+- Before a question that needs something they may not have at hand (a token, a webhook), say so and offer "later" first, so nobody gets stuck half-way.
+
 ---
 
 ## Step 1 — Project Management Tool
@@ -260,6 +268,7 @@ node "<plugin>/scripts/lib/git-detect.js" --board-name "<Azure DevOps project / 
 |---|---|---|
 | Finished work comes together in | `git_base_branch` | `integration` from the detection, else the main branch |
 | What is live | `git_production_branch` | `production` from the detection, else `main` |
+| Only when the two branches above are the same: does a merge into it reach your users at once? | `git_main_is_live` | `no`: a merge there counts as "merged for testing". `yes`: it counts as live, with *Done*, the owner and a release note |
 | Kinds of work, and where each starts | `git_branch_types` | `feature=integration,bugfix=integration,feedback=integration,hotfix=production` (`integration` / `production` mean the two branches above; any other word is a branch name) |
 | Short name of the project | `git_alias` | `alias.value`; **ask when `alias.from` is `none`** and say what it is for: "used in branch names, e.g. `feature-cp-1042`". No answer → leave it out, names simply have none |
 | Branch names look like | `git_branch_pattern` | `pattern.value`, shown as the `example` |
@@ -287,15 +296,33 @@ Say with the last two: *"These names are saved in the project and committed with
 | Protection on the server | `git_server_protection` | `skip`. "The local guard stops mistakes; only the server can stop a determined push." `apply` (GitHub, needs admin rights and the GitHub CLI; rules already set there stay) · `manual` (show the steps) |
 | Approvals a pull request needs | `git_required_reviews` | 1 (0 when working alone) |
 
-**4b. Delivery automation** — ask everyone once when the code is on GitHub or Azure Repos (skip it for other servers, and when `git.automation` is already `github` or `azure`; a saved `off` is asked again):
+**4b. What the server does** — only when the code is on GitHub or Azure Repos (skip it for other servers). Show both offers in one message, answered together ("yes to both" is enough). Leave out what is already on, and a check that was answered no (`pr_checks: "false"`); a saved automation `off` is asked again.
+
+**After a merge**
 
 > **After somebody merges a pull request, shall the server do the follow-up by itself?** Merged for testing: the story moves on, the tester gets it, the team is told. Live: the story is done, its owner gets it, the team is told and a release note is written. It never merges, approves or pushes anything. Yes · No (you can switch it on later)
 
 → `git_automation` = `github` or `azure` (where the **code** is, not the board) / `off`. The hook asks again before it writes the files; when it is not possible, it says why in one line and keeps it off.
 
+**Before a merge** — only when `buildCheck.command` came with the detection. With `buildCheck.gap` and somebody technical, mention the reason in one line; otherwise say nothing.
+
+> **Shall the server check, for every pull request, that the project still builds?** It runs `<buildCheck.command>`, only reads the code, and stops nobody from merging. Yes (recommended) · No
+
+→ `git_pr_checks` = `yes` / `no`.
+
+**Aikido** — do not ask. Only when they use Aikido or ask for a security check: connecting it in Aikido's own dashboard is the usual way (the last server step explains it; no file, no key). Only when they want it **in the pipeline** → `git_aikido_scan` = `yes`: it needs an Aikido account for local scanning and its key, and skips itself until the key is set. Say that this scan follows Aikido's documentation but has not been tried by us on a live account.
+
+**Making the build check required** — on GitHub, when `git.pr_checks` is already on, look first (reads only):
+
+```
+node "<plugin>/scripts/lib/server-steps.js" required
+```
+
+Only with `"green": true` and a branch in `open`, ask: "The build check has passed on a pull request. Shall it become required for <open>? Then a change that does not build cannot be merged." Yes → `git_require_checks` = `"yes"`; the hook asks once more before it changes GitHub. Anything else → say nothing and leave it empty. Never suggest it before it was green once: a check that does not work would stop every merge.
+
 What the guard does, in one line: nobody — not Claude, not a mistake — commits or pushes straight into the protected branches; an unusual branch name is only questioned, never refused.
 
-**Filling the fields:** `""` keeps what is saved, `"none"` clears a setting back to its default, anything else is checked and saved. Set `git_enabled = "yes"` with the accepted values; when Git was not discussed on a re-run leave `git_enabled` empty. **Never put a token, password or webhook into a `git_*` field**, and never run a state-changing git command yourself.
+**Filling the fields:** `""` keeps what is saved, `"none"` clears a setting back to its default, anything else is checked and saved. Set `git_enabled = "yes"` with the accepted values; when Git was not discussed on a re-run leave `git_enabled` empty. For the yes / no fields (`git_main_is_live`, `git_pr_checks`, `git_aikido_scan`) write `"yes"` or `"no"`. **Never put a token, password or webhook into a `git_*` field**, and never run a state-changing git command yourself.
 
 ---
 
@@ -313,7 +340,7 @@ Show a summary table before saving anything:
 | [Teams / Slack webhook] | ••••••• | `~/.evyasys/credentials` (encrypted) |
 | [Notification auth token if applicable] | ••••••• | `~/.evyasys/credentials` (encrypted) |
 | Your role | [role] | `~/.evyasys/settings.json` (this computer only) |
-| Git | [not used] or [branches, name pattern with its example, commit style, states, names, pull requests on/off, extra protected / switched-off] | `project.yaml` (`git:`) + `.claude/` · `.githooks/` · `.evyasys/git-policy.json` |
+| Git | [not used] or [branches, name pattern with its example, commit style, states, names, pull requests on/off, checks for pull requests, extra protected / switched-off] | `project.yaml` (`git:`) + `.claude/` · `.githooks/` · `.evyasys/git-policy.json` |
 | Context Compression | [only include this row if compress_preference is "enable" or "disable"] Enable / Disable | `~/.evyasys/settings.json` (this machine only) |
 
 Omit the Context Compression row entirely when `compress_preference` is `"keep"` — the user made no change to it.
@@ -374,6 +401,7 @@ Output **exactly one** block in this format. All fields are required even if emp
   "git_branch_pattern": "",
   "git_base_branch": "",
   "git_production_branch": "",
+  "git_main_is_live": "",
   "git_protected_branches": "",
   "git_commit_style": "",
   "git_pr_enabled": "",
@@ -386,11 +414,14 @@ Output **exactly one** block in this format. All fields are required even if emp
   "git_state_after_main_merge": "",
   "git_task_state": "",
   "git_automation": "",
+  "git_pr_checks": "",
+  "git_aikido_scan": "",
   "git_qa_assignee": "",
   "git_owner": "",
   "git_blocked_operations": "",
   "git_server_protection": "skip",
-  "git_required_reviews": ""
+  "git_required_reviews": "",
+  "git_require_checks": ""
 }
 -->
 ```
@@ -411,16 +442,16 @@ After outputting the block, tell the user:
 
 ---
 
-## Step 6 — What is left on the server (when the hook added or updated the delivery automation, or the user asks for the steps)
+## Step 6 — What is left on the server (when the hook added or updated files for the server, or the user asks for the steps)
 
 Nothing changed and nobody asked → skip this step without a word. "Show me the server steps" works at any time, without running Setup again. Lead through it **one step at a time**. Show one step, wait for "done" or "skip", then the next:
 
 ```
-node "<plugin>/scripts/lib/automation-install.js" steps <N>
+node "<plugin>/scripts/lib/server-steps.js" <N>
 ```
 
-- Show the step's text in the user's language, nothing more. Every step may be skipped or done later; the automation then leaves out just that part.
+- Show the step's text in the user's language, nothing more. Every step may be skipped or done later; only that part is then left out.
 - **Secrets are typed by the user, on the server or in their own terminal.** Never ask for a secret here, never run `gh secret set` yourself or suggest running it with `!`, never write one to a file. If one is pasted into the chat, do not use it: say it should be replaced with a new one.
 - To see what is set: `gh secret list --env evyasys-delivery` (names only) — offer it, do not insist.
-- The Aikido step is optional advice. Write no workflow for it, and never make its check required.
+- The Aikido step is optional advice; with "Always Pass" it holds nothing up. Never write a workflow yourself: the hook writes the only ones we have. Never make Aikido's check required.
 - Saving the new files: "save my work" right after Setup is enough. No story is needed; the settings go on a branch of their own (`chore/evyasys-setup`) with a pull request.

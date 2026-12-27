@@ -1,0 +1,20 @@
+# Written by /evyasys:Setup. Guide: docs/GIT_WORKFLOW.md in the Evyasys plugin.
+# Does the project still build with this change? Azure Repos runs it for a pull request once it is chosen as "Build validation" in the branch policies.
+# It needs no secret.
+# You may edit this file (for example the pool); Setup then leaves it alone and says so.
+trigger: none
+
+pr: none
+
+pool:
+  vmImage: __RUNNER__
+
+jobs:
+  - job: build
+    displayName: __NAME__
+    timeoutInMinutes: 30
+    steps:
+      - checkout: self
+        fetchDepth: 1
+        persistCredentials: false
+      __STEPS__

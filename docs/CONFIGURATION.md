@@ -11,12 +11,13 @@ your-project/
 ├── .githooks/                    ← shared copy of the git hooks that protect main / release / develop (Setup → Git; Git runs the copy in .git/evyasys/)
 └── .evyasys/                     ← commit all of this (except .cache and qa/runs, git-ignored automatically)
     ├── project.yaml              ← board + notification + git settings
+    ├── pipelines/                ← checks for pull requests on Azure Repos (optional, written by Setup)
     ├── automation/               ← delivery automation (optional, written by Setup; do not edit)
     ├── git-policy.json           ← extra protected branches (the built-in list always applies)
     ├── CONTEXT.md                ← always-loaded project summary (generated)
     ├── board/epics/EP-001/stories/EVYA-1042/   ← UserStory · TechBrainstorm · DevSummary · CodeReview · TestPlan · ReleaseNotes · BuildReport · subtasks/
     ├── docs/                     ← core docs · rules/ · digests/ · architecture/ · directories/ · versions/
-    ├── knowledge/                ← modules/<m>/ (nine documents each; shared/ for cross-module code) · epics/ · design/<id>/ (contract, mockups, `inputs/` for your documents) · inputs/<slug>/ (a requirement with no design yet) · qa/ · data-model · api-contracts · decisions
+    ├── knowledge/                ← modules/<m>/ (nine documents each; shared/ for cross-module code) · epics/ · design/<id>/ (contract, mockup, `inputs/` for your documents) · inputs/<slug>/ (a requirement with no design yet) · qa/ · data-model · api-contracts · decisions
     ├── memory/                   ← modules-registry.md · release-notes.json
     ├── qa/                       ← QA_TestPlan.xlsx · environments.json · ledger.json · defects/ · runs/
     ├── releases/                 ← Release_v1.2.0_2026-05-21.md / .pdf
@@ -30,7 +31,7 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 | To… | Do this |
 |---|---|
 | Preview without side effects | `EVYASYS_DRY_RUN=1` — Plan, Build, Qa and Docs show what they would send or write and change nothing external (PowerShell: `$env:EVYASYS_DRY_RUN = "1"`) |
-| Choose which checks Build runs | `.evyasys/checks.json`, e.g. `{ "lint": "npm run lint:ci", "test": "npm test", "skip": ["build"] }` |
+| Choose which checks Build runs | `.evyasys/checks.json`, e.g. `{ "lint": "npm run lint:ci", "test": "npm test", "skip": ["build"] }`. The build check for pull requests uses `build` (else `typecheck`) and `install` from it; run `/evyasys:Setup git` after a change |
 | Override a workflow | Same-named file under `.evyasys/workflows/<plan\|build\|qa\|docs>/…` — project files win over plugin defaults |
 | Override rules | `.evyasys/rules/naming.md`, `.evyasys/rules/definition-of-ready.md` |
 | Give extra context | Drop briefs, ADRs, API specs in `.evyasys/inputs/` |
@@ -44,12 +45,14 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 
 | After | Card | Shows |
 |---|---|---|
+| A design you called final | The design is final | Title, module, stories, files, branch and pull request, what comes next |
 | `/evyasys:Plan` | Epics ready · Plan published | Epics and stories with their board IDs (linked), task counts, the first `Build` command |
+| The first "save my work" of a story | Development started | Story, board number, branch, draft pull request |
 | `/evyasys:Build` | Ready for QA · Pull request ready · PR review · No pull request yet | Verdict, each check ✅/❌, unit tests, files changed, review findings, commit — or, with Git set up, the PR link, test pass %, what to do before any environment, risks, skipped / not done; or the numbered fixes that block the PR |
 | `/evyasys:Qa signoff` | QA started · Done | Cases and acceptance criteria passed, gates, open defects |
 | `/evyasys:Qa run` | GO / CONDITIONAL / NO-GO · Defect candidates | Readiness with reasons; grouped defects with severity |
 | `/evyasys:Qa release` | Release | Version, stories, gates, what changed, known issues |
-| A merge on the server (delivery automation, optional) | Merged for testing · Live | The stories, the pull request, who has them now, the security check if there is one, the release note |
+| A merge on the server (delivery automation, optional) | Merged for testing · Live | The stories, the pull request, who has them now, the security check if there is one; when live also what is new and the release note |
 
 **What the commands change on the board:** `Plan` creates or updates the Epic → Story → Task hierarchy with parent links and dependency links (each item tagged `evya:<ID>`, so re-runs never duplicate) and records the Evyasys ID ↔ board ID map in `.evyasys/.ado-map.json`, which is written back into the story files. `Build` moves a story to *In Progress* (when you approve the approach) and *Ready for QA* — with Git set up only once its pull request is open, together with its tasks (*Done*) and a comment carrying the full report. `Qa signoff` moves it to *In QA* and *Done*, and each bug you approve is created as one work item linked to its story.
 

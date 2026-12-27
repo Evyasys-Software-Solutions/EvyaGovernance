@@ -8,18 +8,21 @@
  *
  * API (`git` is cfg.git):
  *   eventFor(git, branch)                       → 'integration' | 'production' | null
- *   deliveryBranches(git, fallback)             → { integration, production }   production '' when both are the same branch
+ *   deliveryBranches(git, fallback)             → { integration, production }   one branch for both: it is the integration branch, or the
+ *                                                 production branch when the project says that a merge into it is live (git.main_is_live)
  *   storyIds(messages) / knownStories(ids, map) → IDs named by `Evyasys-Story:` lines / the ones that are stories of this project
  *   isPast(progress, target)                    → has the work item already moved beyond `target`?
  *   isHotfix(git, branch)                       → was this branch started from the live version?
  *   securityCheck(checks)                       → 'passed' | 'found problems' | 'has not finished' | null (no Aikido on this project)
  *   MARKER, parseLedger(body) → Set of steps    renderComment({ … }) → the one comment that remembers them
+ *   releaseNews(note)                           → what is new, in one short plain line, '' when the note does not say
  *   releaseTag(mergedAt, sha), releaseDay(mergedAt), releaseNote({ stories, pullRequest })
  *   summary({ … })                              → one line for channels without cards
  *   plain(text), logSafe(text)
  */
 const naming = require('./git-naming');
 const { TRAILERS, quiet } = require('./git-messages');
+const { splitSections } = require('./md-sections');
 
 const STORY_ID_RE  = /^[A-Z][A-Z0-9]{0,19}-\d{1,9}$/;
 const TRAILER_RE   = new RegExp(`^[ \\t]*${TRAILERS.story}[ \\t]*:[ \\t]*(\\S+)[ \\t]*$`, 'gim');
@@ -27,12 +30,14 @@ const MARKER       = '<!-- EVYASYS:DELIVERY ';
 const LEDGER_RE    = /<!-- EVYASYS:DELIVERY (\{[^\r\n]*?\}) -->/;
 const STEP_RE      = /^(?:card|release|(?:state|assign):[A-Z][A-Z0-9]{0,19}-\d{1,9})$/;
 const SECURITY_RE  = /aikido/i;
-const PASSED       = ['success', 'succeeded', 'neutral', 'skipped', 'notApplicable'];
+const PASSED       = ['success', 'succeeded', 'neutral', 'notApplicable'];
 const RUNNING      = ['queued', 'in_progress', 'pending', 'waiting', 'requested', 'notSet'];
 const MAX_PLAIN    = 200;
 const MAX_NOTE     = 8000;
 const MAX_RELEASE  = 60000;
 const SHA_LENGTH   = 7;
+const MAX_NEWS     = 3;
+const NEWS_RE      = [/^what.{0,2}s new/i, /^new\b/i, /^changelog/i];
 
 // The order a story moves in. A project may use other names; those are compared by "done" only.
 const ORDER = ['in progress', 'in review', 'ready for qa', 'in qa', 'done'];
@@ -42,7 +47,8 @@ const rank  = state => ORDER.indexOf(String(state || '').trim().toLowerCase());
 
 function deliveryBranches(git, fallback = '') {
   const integration = git.baseBranch || git.productionBranch || fallback;
-  return { integration, production: git.productionBranch && git.productionBranch !== integration ? git.productionBranch : '' };
+  if (git.productionBranch && git.productionBranch !== integration) return { integration, production: git.productionBranch };
+  return git.mainIsLive ? { integration: '', production: integration } : { integration, production: '' };
 }
 
 function eventFor(git, branch) {
@@ -73,7 +79,8 @@ function isHotfix(git, branch) {
 }
 
 function securityCheck(checks) {
-  const results = checks.filter(c => SECURITY_RE.test(`${c.name} ${c.app}`)).map(c => c.result);
+  // A scan that skipped itself (no key) looked at nothing, so it says nothing.
+  const results = checks.filter(c => SECURITY_RE.test(`${c.name} ${c.app}`)).map(c => c.result).filter(r => r !== 'skipped');
   if (results.length === 0) return null;
   if (results.some(r => !PASSED.includes(r) && !RUNNING.includes(r))) return 'found problems';
   return results.some(r => RUNNING.includes(r)) ? 'has not finished' : 'passed';
@@ -139,10 +146,18 @@ function releaseNote({ stories, pullRequest }) {
   return cut([`Pull request: ${pullRequest.url}`, ...parts].join('\n\n'), MAX_RELEASE);
 }
 
+/** The people who read a card want one sentence; the whole note is behind the link. */
+function releaseNews(note) {
+  const { sections } = splitSections(note);
+  const found = NEWS_RE.map(re => sections.find(s => re.test(s.heading) && s.body)).find(Boolean);
+  return found ? plain(found.body.split(/\n\s*\n|\n(?=\s*[-*]\s)/)[0].replace(/^\s*[-*]\s+/, '')) : '';
+}
+
 function summary({ event, stories, branch, state, prUrl, unsigned = [], bringBackTo, releaseUrl }) {
   return [
     `${stories.map(s => [s.storyId, plain(s.title)].filter(Boolean).join(' ')).join(' · ')}`,
     `${event === 'production' ? 'Live' : 'Merged'} in ${branch}${state ? `, now ${plain(state)}` : ''}.`,
+    ...stories.filter(s => s.news).slice(0, MAX_NEWS).map(s => `${s.storyId}: ${s.news}`),
     unsigned.length > 0 ? `Released without a QA sign-off: ${unsigned.join(', ')}.` : '',
     bringBackTo ? `Bring this hotfix into ${bringBackTo} too.` : '',
     releaseUrl || '', prUrl,
@@ -151,5 +166,5 @@ function summary({ event, stories, branch, state, prUrl, unsigned = [], bringBac
 
 module.exports = {
   MARKER, eventFor, deliveryBranches, storyIds, knownStories, isPast, isHotfix, securityCheck, plain, logSafe,
-  parseLedger, renderComment, releaseDay, releaseTag, releaseNote, summary,
+  parseLedger, renderComment, releaseDay, releaseTag, releaseNote, releaseNews, summary,
 };

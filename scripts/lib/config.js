@@ -140,8 +140,13 @@ function gitConfig(section) {
     stateAfterIntegration: g.state_after_dev_merge || 'Ready for QA',
     stateAfterProduction:  g.state_after_main_merge || 'Done',
     automation,
+    // Asked only where one branch is both: does a merge into it reach the users at once?
+    mainIsLive:        g.main_is_live === 'true',
     qaAssignee:        process.env.EVYASYS_QA_ASSIGNEE || g.qa_assignee || '',
     owner:             process.env.EVYASYS_OWNER || g.owner || '',
+    // Workflows for pull requests (pr-checks-install.js); switched on by Setup only.
+    prChecks:          g.pr_checks === 'true',
+    aikidoScan:        g.aikido_scan === 'true',
     reviewEnabled:     g.review !== 'false',
     blockedOperations: String(g.blocked_operations || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
     raw:               g,

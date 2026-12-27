@@ -21,8 +21,8 @@ const HELP = {
     when: 'First thing in a project, or to change the board / channel, rotate a secret or change Git rules.',
     args: [['board | messages | git | pull-requests', 'set up only this part (default: everything)']],
     examples: ['/evyasys:Setup', '/evyasys:Setup board'],
-    writes: ['.evyasys/project.yaml', 'encrypted credentials on this machine', 'Git guard files, only if you choose the Git step'],
-    never: ['commits secrets', 'changes anything you decline', 'makes you finish it: whatever is missing is left out, and the command that needs it offers it again'],
+    writes: ['.evyasys/project.yaml', 'encrypted credentials on this machine', 'Git guard files, only if you choose the Git step', 'workflows for your Git server (build check for pull requests, follow-up after a merge), only after a yes'],
+    never: ['commits secrets', 'makes a check required before it has worked once', 'changes anything you decline', 'makes you finish it: whatever is missing is left out, and the command that needs it offers it again'],
     next: '/evyasys:Docs',
   },
   Docs: {
@@ -53,13 +53,13 @@ const HELP = {
     next: '/evyasys:Plan (it offers the story drafts first)',
   },
   Design: {
-    summary: 'Design before you plan: map the existing app, ask every feature question up front, then produce a contract and a clickable mockup in the look of your own app. No story yet? It can write one from the design.',
+    summary: 'Design before you plan: read the existing app and its real theme, ask only the choices that are yours, then produce a contract and a clickable mockup in the look of your own app. No story yet? It can write one from the design.',
     when: 'An idea, a concept, or a new or unclear feature; skip it for a small, clear change.',
     args: [['<feature or module> | <design-id>', 'what to design, or the design to continue'], ['--types list,form,detail,workflow,report,dashboard', 'which standard behaviour to cover']],
     examples: ['/evyasys:Design vendor onboarding', '/evyasys:Design vendor-onboarding'],
-    writes: ['.evyasys/knowledge/design/<id>/ (contract, versioned mockups, inputs/)', '.evyasys/board/ (the story, if you want one)', 'the board — only that story, and only after your yes'],
-    never: ['overwrites an earlier round', 'rewrites a story that already has tasks'],
-    next: '/evyasys:Plan <StoryID> (adds the tasks), or /evyasys:Plan with the design for a bigger feature',
+    writes: ['.evyasys/knowledge/design/<id>/ (the current mockup, contract, design.json, inputs/ — earlier tries stay on your computer until the design is final)', '.evyasys/board/ (the story, if you want one)', 'the board — only that story, and only after your yes'],
+    never: ['calls a design final by itself — only your yes does', 'deletes a file you changed by hand', 'rewrites a story that already has tasks'],
+    next: 'say "this is final", then /evyasys:Plan <StoryID> (adds the tasks), or /evyasys:Plan with the design for a bigger feature',
   },
   Plan: {
     summary: 'Turn a requirement into an epic, stories and tasks. The architect drafts enabler stories first, so nothing is built by working around a missing building block.',

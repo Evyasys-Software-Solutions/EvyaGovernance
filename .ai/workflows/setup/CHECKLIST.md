@@ -41,6 +41,9 @@
 - [ ] Detected values shown in one summary; anything not found has a default, nothing stops Setup
 - [ ] Technical questions only for Developer / All
 - [ ] User told that the QA and owner names are committed with the project; no token or webhook in any `git_*` field
+- [ ] First time: "Quick" or "Step by step" offered; Quick asked only board, messages, role, Git summary and the server offers
+- [ ] One branch for both: asked whether a merge into it is live (default no)
+- [ ] The build check offered only with a detected command; required only after a green run and a yes; the pipeline scan of Aikido only on request, named as not tried by us
 - [ ] Delivery automation offered only for GitHub / Azure Repos; its server steps shown one at a time; secrets typed by the user outside this chat
 
 ## Confirmation (Step 4)

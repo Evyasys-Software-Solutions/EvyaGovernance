@@ -1,5 +1,5 @@
 ---
-description: Design before you plan — maps the existing application, asks every design question up front (including the standard ones people forget — sorting, search, filters, paging, validation, empty/loading/error states, roles, data rules, boundaries), then builds a design contract and a clickable mockup made only from your application's own components and tokens, and iterates with you until you say it is ready. Multi-agent: app mapper, workflow designer, UI designer, independent consistency reviewer. Every round is versioned. When there is no story yet, it can write one from the design in business language and, after your yes, put it on the board. Plan, Build and Qa then work from the contract. Accepts a feature description, a module, a story ID or an existing design ID.
+description: Design before you plan — maps the existing application, reads the real theme and components from the code, asks only the real choices up front (about eight at most, each with a suggestion), then builds a design contract and a clickable mockup made only from your application's own components and tokens, and iterates with you until you say it is final. Multi-agent: app mapper, workflow designer, UI designer, independent consistency reviewer. Every try is kept while you iterate; only the final version stays in the project. When there is no story yet, it can write one from the design in business language and, after your yes, put it on the board. Plan, Build and Qa then work from the contract. Accepts a feature description, a module, a story ID or an existing design ID.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
 argument-hint: <feature or module> | <design-id>  [--types list,form,detail,workflow,report,dashboard]
 skill: evyasys-design
@@ -26,7 +26,7 @@ path (older install), fall back to the same path under `.ai/`. Project files und
 Load these from `<plugin-ai>/workflows/design/`:
 1. `AGENT.md` — your role, mandate and what you never do
 2. `PROMPT.md` — the phases, the two gates and the exact output contract
-3. `QUESTIONING.md` — how to ask every design question in one batch, with defaults
+3. `QUESTIONING.md` — how to ask only the real choices, in one batch, with suggestions
 4. `CHECKLIST.md` — the self-review gate
 5. `CONTRACT_TEMPLATE.md` — the design contract format (`baseline.json` is the question list; read it through `design-pipeline.js baseline`)
 
@@ -43,4 +43,4 @@ Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0,
 
 After **every round** (not only the last), persist the result by following `<plugin-ai>/core/run-the-hook.md` with skill `design`: write the complete output
 to `.evyasys/.cache/hook/design.md`, run `node "<plugin>/hooks/run-skill-hook.js" design --result .evyasys/.cache/hook/design.md -- $ARGUMENTS`,
-and show the user what it prints. Writing the design (and the story, if the user wanted one) asks no confirmation: both stay in the project folder. When the design is ready the hook may ask two things: whether to put the story on the board, and whether to save the work for the team (exit 3 each time: ask the user, then re-run with all answers so far in `--answers`).
+and show the user what it prints. Writing the design (and the story, if the user wanted one) asks no confirmation: both stay in the project folder. When the design is ready the hook asks, as far as they apply: is this the final version, put the story on the board, save it for the team, go on and plan now (exit 3 each time: ask the user, then re-run with all answers so far in `--answers`). When it ends with "Go on now: /evyasys:Plan …", continue with that command.

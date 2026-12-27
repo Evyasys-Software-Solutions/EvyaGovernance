@@ -104,6 +104,8 @@ test('which branch means what, also with one branch or none recorded', () => {
   assert.deepEqual(['develop', 'main', 'other'].map(b => events.eventFor(git, b)), ['integration', 'production', null]);
   assert.equal(events.eventFor(gitConfig({ base_branch: 'main', production_branch: 'main' }), 'main'), 'integration');
   assert.equal(events.eventFor(gitConfig({}), 'trunk'), 'integration');
+  for (const one of [{ base_branch: 'main', production_branch: 'main' }, { base_branch: 'main' }, { production_branch: 'main' }, {}]) assert.equal(events.eventFor(gitConfig({ ...one, main_is_live: 'true' }), 'main'), 'production');
+  assert.equal(events.eventFor(gitConfig({ ...GIT, main_is_live: 'true' }), 'develop'), 'integration', 'two branches: the setting has no meaning');
 });
 
 test('a story never moves backwards', () => {
@@ -158,7 +160,7 @@ test('merged for testing: state, tester, card and one comment; a second run repe
 
 test('live: every story behind the squashed commits, Done, owner, link to the note, a warning without sign-off', async () => {
   const root = project();
-  write(root, '.evyasys/board/stories/EVYA-1/EVYA-1_ReleaseNotes.md', '# Notes\n\n## New\nLog in, @team');
+  write(root, '.evyasys/board/stories/EVYA-1/EVYA-1_ReleaseNotes.md', '# Notes\n\n## What\'s new\nPeople log in, @team.\n\nMore.');
   const squash = { sha: 'd1', commit: { message: 'Vendor list (#5)' }, parents: [{}] };
   const server = () => world({ pulls: { [SHA]: [pull(8, 'main', { head: { ref: 'develop', sha: 'e'.repeat(40) } })], d1: [pull(5, 'develop')] }, commits: { 8: [STORY('EVYA-1'), squash], 5: [STORY('EVYA-2')] }, comments: shared });
   const shared = [];
@@ -167,7 +169,7 @@ test('live: every story behind the squashed commits, Done, owner, link to the no
   await merge(root, release, { branch: 'main', step: 'release' });
   const made = release.calls.find(c => c.method === 'POST' && c.url.endsWith('/releases')).body;
   assert.deepEqual([made.tag_name, made.target_commitish, made.prerelease], ['release-2026-12-20-aaaaaaa', SHA, true]);
-  assert.match(made.body, /EVYA-1 Vendor login[\s\S]*Log in[\s\S]*EVYA-2 Vendor list/);
+  assert.match(made.body, /EVYA-1 Vendor login[\s\S]*People log in[\s\S]*EVYA-2 Vendor list/);
   assert.doesNotMatch(made.body, /@team/);
   assert.equal(patches(release).length + cards(release).length, 0, 'the release job touches nothing else');
 
@@ -175,10 +177,24 @@ test('live: every story behind the squashed commits, Done, owner, link to the no
   await merge(root, deliver, { branch: 'main' });
   assert.deepEqual(patches(deliver).filter(p => p[1] === 'State'), [['101', 'State', 'Done'], ['102', 'State', 'Done']]);
   assert.equal(patches(deliver).filter(p => p[2] === 'boss@example.com').length, 2);
+  assert.match(cards(deliver)[0], /What is new:\\n• EVYA-1: People log in, @\u200bteam\."/);
   assert.match(cards(deliver)[0], /without a QA sign-off: EVYA-2"/);
   assert.match(cards(deliver)[0], /releases\/tag\/release-2026-12-20-aaaaaaa/);
   assert.doesNotMatch(cards(deliver)[0], /hotfix/);
   assert.equal(shared.length, 1, 'both jobs share one comment');
+});
+
+test('one branch whose merges are live: Done, owner, release note; the workflow gets the release job', async () => {
+  const git    = { base_branch: 'main', production_branch: 'main', main_is_live: 'true' };
+  const root   = project({ git });
+  const server = world({ pulls: { [SHA]: [pull(7, 'main')] }, commits: { 7: [STORY('EVYA-1'), { sha: 'x', commit: { message: 'tidy' }, parents: [{}] }] } });
+  await merge(root, server, { branch: 'main', step: 'all' });
+  assert.deepEqual(patches(server), [['101', 'State', 'Done'], ['101', 'AssignedTo', 'boss@example.com']]);
+  assert.ok(server.calls.some(c => c.method === 'POST' && c.url.endsWith('/releases')));
+  assert.match(cards(server)[0], /1 story live/);
+  const own = repo('https://github.com/o/r.git', git);
+  automation.install(await configOf(own));
+  assert.match(fs.readFileSync(path.join(own, automation.WORKFLOWS.github), 'utf8'), /branches: \["main"\][\s\S]*release:/);
 });
 
 test('a hotfix card asks to bring the change back; the way back moves nothing', async () => {
@@ -271,7 +287,7 @@ test('Azure: finds the request by its merge, reads cut-off messages in full, att
   });
   const out = await merge(root, server, { host: 'azure', step: 'all', env: {
     BUILD_SOURCEBRANCH: 'refs/heads/main', BUILD_SOURCEVERSION: SHA, BUILD_REASON: 'IndividualCI', SYSTEM_COLLECTIONURI: 'https://dev.azure.com/org/', SYSTEM_TEAMPROJECT: 'My Project',
-    BUILD_REPOSITORY_NAME: 'repo', BUILD_ARTIFACTSTAGINGDIRECTORY: staging, SYSTEM_ACCESSTOKEN: 'job-token', AZURE_PAT: '$(AZURE_PAT)', TEAMS_WEBHOOK: '$(TEAMS_WEBHOOK)',
+    BUILD_REPOSITORY_NAME: 'repo', BUILD_BUILDID: '77', BUILD_ARTIFACTSTAGINGDIRECTORY: staging, SYSTEM_ACCESSTOKEN: 'job-token', AZURE_PAT: '$(AZURE_PAT)', TEAMS_WEBHOOK: '$(TEAMS_WEBHOOK)',
   } });
   assert.match(server.calls[0].url, /dev\.azure\.com\/org\/My%20Project\/_apis\/git\/repositories\/repo\/pullrequestquery/);
   assert.ok(server.calls.every(c => c.auth === 'Bearer job-token'));
@@ -279,6 +295,9 @@ test('Azure: finds the request by its merge, reads cut-off messages in full, att
   assert.match(out, /##vso\[artifact\.upload containerfolder=release-note;artifactname=release-note\]/);
   assert.ok(fs.existsSync(path.join(staging, 'release-2026-12-21-aaaaaaa.md')));
   assert.match(out, /secret TEAMS_WEBHOOK is not set/);
+  const next = await merge(root, server, { host: 'azure', step: 'all', env: { BUILD_SOURCEBRANCH: 'refs/heads/main', BUILD_SOURCEVERSION: SHA, SYSTEM_COLLECTIONURI: 'https://dev.azure.com/org/', SYSTEM_TEAMPROJECT: 'My Project', BUILD_REPOSITORY_NAME: 'repo', BUILD_BUILDID: '77', BUILD_ARTIFACTSTAGINGDIRECTORY: staging, SYSTEM_ACCESSTOKEN: 'job-token' } });
+  assert.match(next, /The team was told/);
+  assert.match(cards(server)[0], /My%20Project\/_build\/results\?buildId=77&view=artifacts/);
   const note = server.calls.find(c => c.method === 'POST' && c.url.includes('/threads')).body;
   assert.equal(note.status, 4);
   assert.match(note.comments[0].content, /EVYASYS:DELIVERY[\s\S]*Release note/);
@@ -381,7 +400,7 @@ test('the steps name each secret once, tell the person to type it themselves, an
   assert.ok(secret.every(s => /Do not paste it into this chat/.test(s.text)));
   const azure = automation.steps(await configOf(repo('https://dev.azure.com/org/P/_git/r', { automation: 'azure' })));
   assert.ok(!azure.some(s => s.title.includes('AZURE_PAT')), 'the pipeline has its own right to a board in the same organisation');
-  assert.match(azure.at(-1).title, /Optional.*Aikido/);
+  assert.match(azure.at(-1).title, /See it work/);
 });
 
 test('Setup asks before it writes; no keeps it off, and a server that does not fit is one line', async () => {

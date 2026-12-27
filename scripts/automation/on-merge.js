@@ -139,8 +139,8 @@ async function storiesOf({ cfg, at, pullRequest, event, log }) {
   if (!complete) log.warn('This pull request has more commits than the server lists; stories in the oldest ones may be missing.');
   const messages = commits.map(c => c.message);
 
-  if (event === 'production') {
-    const { integration } = events.deliveryBranches(cfg.git);
+  const { integration } = events.deliveryBranches(cfg.git, at.branch);
+  if (event === 'production' && integration) {
     const silent = commits.filter(c => !c.merge && events.storyIds([c.message]).length === 0);
     if (silent.length > MAX_LOOKUPS) log.warn(`Only the newest ${MAX_LOOKUPS} of ${silent.length} commits without a story were looked up.`);
     const seen = new Set([pullRequest.number]);
@@ -168,7 +168,7 @@ function readStory(repoRoot, storyId, pmId) {
   const read = (artefact) => { try { return fs.readFileSync(path.join(dir, `${storyId}_${artefact}.md`), 'utf8'); } catch { return ''; } };
   const file = dir ? { story: read('UserStory'), note: read('ReleaseNotes') } : { story: '', note: '' };
   // QA writes the release notes when it signs a story off, and nobody else does.
-  return { storyId, pmId, title: ((file.story.match(TITLE_RE) || [])[1] || '').trim(), note: file.note, signedOff: file.note !== '' };
+  return { storyId, pmId, title: ((file.story.match(TITLE_RE) || [])[1] || '').trim(), note: file.note, news: events.releaseNews(file.note), signedOff: file.note !== '' };
 }
 
 // ── Doing ─────────────────────────────────────────────────────────────────────
@@ -221,8 +221,16 @@ async function act(cfg, log, name, failed, live) {
   return !why;
 }
 
+/** Azure Repos has no releases; the note is a file of this run. */
+function runPage(env) {
+  const base = String(env.SYSTEM_COLLECTIONURI || '').replace(/\/$/, '');
+  if (!/^https:\/\/[\w.-]+(?:\/[\w.%-]+)?$/.test(base) || !env.SYSTEM_TEAMPROJECT || !/^\d+$/.test(String(env.BUILD_BUILDID || ''))) return null;
+  return `${base}/${encodeURIComponent(env.SYSTEM_TEAMPROJECT)}/_build/results?buildId=${env.BUILD_BUILDID}&view=artifacts`;
+}
+
+/** Returns the address of a note this run wrote, when the server gives it one of its own only here. */
 async function publishRelease({ cfg, at, host, stories, pullRequest, done, log, env }) {
-  if (done.has('release')) return;
+  if (done.has('release')) return null;
   const tag  = events.releaseTag(pullRequest.mergedAt, at.sha);
   const body = events.releaseNote({ stories, pullRequest });
   const ok   = await act(cfg, log, `release-note:${tag}`, 'The release note could not be published', async () => {
@@ -232,7 +240,10 @@ async function publishRelease({ cfg, at, host, stories, pullRequest, done, log, 
     log.attach('release-note', file);
     return { file };
   });
-  if (ok) { done.add('release'); log.say(`Release note: ${tag}`); }
+  if (!ok) return null;
+  done.add('release');
+  log.say(`Release note: ${tag}`);
+  return host === 'azure' ? runPage(env) : null;
 }
 
 async function tellTeam({ cfg, log, done, payload }) {
@@ -258,11 +269,11 @@ async function deliver({ cfg, repo, at, event, stories, pullRequest, done, log, 
   const hotfix  = event === 'production' && events.isHotfix(cfg.git, pullRequest.head);
   const changed = moved.some(s => done.has(`state:${s.storyId}`));
   const facts   = {
-    event: card, storyId: moved.map(s => s.storyId).join(', '), stories: moved.map(({ storyId, title, pmId }) => ({ storyId, title: events.plain(title), pmId })),
+    event: card, storyId: moved.map(s => s.storyId).join(', '), stories: moved.map(({ storyId, title, pmId, news }) => ({ storyId, title: events.plain(title), pmId, news: event === 'production' ? news : '' })),
     prUrl: pullRequest.url, prNumber: pullRequest.number, branch: at.branch, state: changed ? target : null, assignee: assigned ? person : null,
     security: events.securityCheck(checks), releaseUrl,
     unsigned: event === 'production' ? moved.filter(s => !s.signedOff).map(s => s.storyId) : [],
-    bringBackTo: hotfix ? events.deliveryBranches(cfg.git).integration : null,
+    bringBackTo: hotfix ? events.deliveryBranches(cfg.git).integration || null : null,
   };
   await tellTeam({ cfg, log, done, payload: { ...facts, summary: events.summary({ ...facts, event }) } });
 }
@@ -292,8 +303,8 @@ async function handle({ host, step, env, log, pause, cfg }) {
   const before   = done.size;
   const url      = () => (done.has('release') ? prHost().releaseUrl({ remoteUrl: push.remoteUrl, tag: events.releaseTag(pullRequest.mergedAt, push.sha) }) : null);
   try {
-    if (step !== 'deliver' && event === 'production') await publishRelease({ cfg, at, host, stories, pullRequest, done, log, env });
-    if (step !== 'release') await deliver({ cfg, repo, at, event, stories, pullRequest, done, log, releaseUrl: url() });
+    const page = step !== 'deliver' && event === 'production' ? await publishRelease({ cfg, at, host, stories, pullRequest, done, log, env }) : null;
+    if (step !== 'release') await deliver({ cfg, repo, at, event, stories, pullRequest, done, log, releaseUrl: url() || page });
   } finally {
     if (done.size > before) {
       const text = events.renderComment({

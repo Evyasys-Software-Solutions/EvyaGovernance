@@ -27,7 +27,8 @@
  *   "role": "design|planner|developer|qa|all",      the person's own role — saved in ~/.evyasys/settings.json, never in the project
  *   "git_enabled": "yes|no|",           "yes" saves the git: settings and installs the guard, "no" records that Git is not used, "" leaves Git as it is
  *   "git_*": ""                         one field per git: setting (the list is ANSWERS in scripts/lib/setup-git.js): "" keeps, "none" clears
- *   "git_server_protection": "apply|manual|skip", "git_required_reviews": ""
+ *   "git_server_protection": "apply|manual|skip", "git_required_reviews": "",
+ *   "git_require_checks": "yes|"        offer to make the build check of pull requests required (only after it was green once)
  * }
  * -->
  *
@@ -44,6 +45,7 @@ const { mergeYamlFile } = require('../../scripts/lib/yaml-merge');
 const userSettings = require('../../scripts/lib/user-settings');
 const { ensureCompress, disableCompress, getCompressState } = require('../../scripts/lib/ensure-compress');
 const setupGit = require('../../scripts/lib/setup-git');
+const setupServer = require('../../scripts/lib/setup-server');
 
 function parseConfigBlock(text) {
   const m = text && text.match(/<!--\s*EVYACONFIG\s*([\s\S]*?)-->/i);
@@ -182,8 +184,16 @@ module.exports = async function (ctx) {
 
   // ── Git — the protected-branch guard and pull-request settings ───────────────
   const pointer = gitSettings && git.enabled ? await setupGit.askPointer({ ctx, cfg }) : false;
-  if (gitSettings && git.enabled)  await setupGit.applyGit({ ctx, cfg, config, git, before: cfg.git });
-  if (gitSettings && git.enabled)  await setupGit.applyAutomation({ ctx, cfg: { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } } });
+  if (gitSettings && git.enabled) {
+    const saved = { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } };
+    // Every question before the first change: a run repeated with the answers so far must meet the same questions in the same order.
+    const steps = [];
+    for (const ask of [setupServer.askProtection, setupServer.askAutomation, setupServer.askPrChecks, setupServer.askRequired]) steps.push(await ask({ ctx, cfg: saved, config }));
+    setupGit.applyGit({ ctx, cfg, git, before: cfg.git });
+    let written = false;
+    for (const act of steps) written = (await act()) || written;
+    if (written) setupServer.firstServerStep({ ctx, cfg: saved });
+  }
   if (gitSettings && !git.enabled) ctx.send(setupGit.switchedOff(cfg.repoRoot));
   // Last, because the automation above may have changed a setting the page describes.
   if (gitSettings) setupGit.writeGuide({ ctx, cfg, pointer });

@@ -92,7 +92,7 @@ Re-run with `--retrain` after major architecture changes, stack upgrades, or des
 ## The path — from idea to signed-off
 
 ```
-/evyasys:Design "your idea"   ← optional: questions, clickable mockup in your app's look, and the story if there is none
+/evyasys:Design "your idea"   ← optional: a few questions, clickable mockup in your app's look, the story if there is none; "this is final" saves it and goes on to Plan
 /evyasys:Plan                 ← epic decision → stories → expert tasks → published to your PM tool
 /evyasys:Build EVYA-1042      ← code (+ unit tests if you want) → review → your real lint/build/test → Ready for QA
 /evyasys:Qa plan | run | signoff | release   ← all of QA: workbook, runs, bug drafts, sign-off, PDF release notes

@@ -59,8 +59,12 @@ function subtasksCreated({ storyId, count }) {
   return sendMessage(`🗂️ Evyasys: Subtasks Ready — ${storyId}. ${countStr} created and ready for development.`);
 }
 
-function devKickoff({ storyId }) {
-  return sendMessage(`🚀 Evyasys: Dev Started — ${storyId}. In Progress, technical approach agreed.`);
+function designFinal({ title, summary }) {
+  return sendMessage(`🎨 Evyasys: Design final — ${title}. ${summary}`);
+}
+
+function devKickoff({ storyId, summary }) {
+  return sendMessage(`🚀 Evyasys: Dev Started — ${storyId}. ${summary || 'In Progress, technical approach agreed.'}`);
 }
 
 function reviewPassed({ storyId }) {
@@ -196,7 +200,8 @@ const EVENT_MAP = {
   'stories-batch-created': ({ stories, projectName })                       => storiesBatchCreated({ stories, projectName }),
   'subtasks-created':      ({ storyId, count })                             => subtasksCreated({ storyId, count }),
   'subtasks-batch-created': ({ stories, sharedTasks, crossStoryFlags, projectName }) => subtasksBatchCreated({ stories, sharedTasks, crossStoryFlags, projectName }),
-  'dev-kickoff':           ({ storyId })                                    => devKickoff({ storyId }),
+  'design-final':          (p)                                              => designFinal(p),
+  'dev-kickoff':           (p)                                              => devKickoff(p),
   'review-passed':         ({ storyId })                                    => reviewPassed({ storyId }),
   'review-no-go':          ({ storyId })                                    => reviewNoGo({ storyId }),
   'dev-finished':          ({ storyId })                                    => devFinished({ storyId }),
