@@ -19,10 +19,10 @@ const HELP = {
   Setup: {
     summary: 'Configure Evyasys for this project: board, notifications, Git rules and credentials. Safe to run again.',
     when: 'First thing in a project, or to change the board / channel, rotate a secret or change Git rules.',
-    args: [['board | messages | git | pull-requests', 'set up only this part (default: everything)']],
-    examples: ['/evyasys:Setup', '/evyasys:Setup board'],
+    args: [['board | messages | git | pull-requests | release | you', 'set up only this part (default: everything that is still open); also turns a skipped part back on'], ['status', 'only show what is set, skipped and open, and what each setting means']],
+    examples: ['/evyasys:Setup', '/evyasys:Setup board', '/evyasys:Setup status'],
     writes: ['.evyasys/project.yaml', 'encrypted credentials on this machine', 'Git guard files, only if you choose the Git step', 'workflows for your Git server (build check for pull requests, follow-up after a merge), only after a yes'],
-    never: ['commits secrets', 'makes a check required before it has worked once', 'changes anything you decline', 'makes you finish it: whatever is missing is left out, and the command that needs it offers it again'],
+    never: ['commits secrets', 'makes a check required before it has worked once', 'changes anything you decline', 'asks again what is set or what you skipped, or shows a password or token', 'makes you finish it: whatever is missing is left out, and the command that needs it offers it again'],
     next: '/evyasys:Docs',
   },
   Docs: {

@@ -119,6 +119,8 @@ function storyRecords(repoRoot, storyId) {
 function commitStory({ cfg, map, story, files, r, extraPaths = [] }) {
   try {
     const before = gitOps.gitSafe(cfg.repoRoot, ['rev-parse', 'HEAD']).out;
+    // A branch that is made only now must start from what the team has today, not from the last time somebody fetched.
+    if (gitOps.currentBranch(cfg.repoRoot) !== story.featureBranch) gitTask.refresh(cfg, cfg.repoRoot);
     const branch = gitOps.ensureFeatureBranch(cfg.repoRoot, story.featureBranch, gitTask.baseOf(cfg, story.featureBranch), { remote: cfg.git.remote });
     Object.assign(r, { featureBranch: branch.branch, branchCreated: branch.created, baseBranch: branch.base });
     if (branch.error) { r.errors.branch = branch.error; return; }

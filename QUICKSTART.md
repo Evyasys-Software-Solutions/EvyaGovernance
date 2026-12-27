@@ -67,7 +67,8 @@ Then collects and **validates credentials live** for your chosen tools — you'l
 
 Setup **automatically creates** `.evyasys/` in the current folder if it doesn't exist yet.
 Non-sensitive settings are saved to `.evyasys/project.yaml` (commit this).
-Only one part? `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`).
+Only one part? `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`, `release`, `you`). Just looking? `/evyasys:Setup status`.
+Run again, it asks only what is still missing, and explains each question.
 Personal secrets are encrypted to `~/.evyasys/credentials` (never committed).
 
 Share the project config so teammates inherit it: say **"save my work"** (with Git set up; no story number needed). The settings go on a branch of their own, `chore/evyasys-setup`, with a pull request, never straight into `main`.

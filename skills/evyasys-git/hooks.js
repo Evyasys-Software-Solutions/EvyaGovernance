@@ -2,7 +2,7 @@
  * Post-agent hook for evyasys-git — start a task on its own branch, save the work, get the latest version, say where things stand.
  *
  * The agent emits one block; everything about HOW lives in scripts/lib/git-task.js and git-save.js, every sentence in their *-report.js:
- *   <!-- EVYAGIT { "action": "start", "storyId": "EVYA-1042", "type": "", "base": "", "changes": "save|carry" } -->
+ *   <!-- EVYAGIT { "action": "start", "storyId": "EVYA-1042", "type": "", "base": "", "changes": "save|carry", "pending": "start" } -->
  *        "quiet": true when another command (Build) starts the task itself: a project without Git then hears nothing about it
  *   <!-- EVYAGIT { "action": "save", "kind": "story", "storyId": "EVYA-1042", "message": "add the login form", "details": ["…"] } -->
  *

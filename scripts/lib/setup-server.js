@@ -21,6 +21,7 @@ const serverSteps = require('./server-steps');
 const gitOps      = require('./git-ops');
 const guard       = require('./git-guard');
 const { protectedBy } = require('./setup-git');
+const { writeSetupNotes } = require('./user-settings');
 const { mergeYamlFile } = require('./yaml-merge');
 const { parseRemote }   = require('./git-remote');
 const { readSimpleYaml, gitConfig } = require('./config');
@@ -28,6 +29,9 @@ const { readSimpleYaml, gitConfig } = require('./config');
 const nothing = async () => false;
 const say     = (ctx, ...lines) => async () => { lines.forEach(line => ctx.send(line)); return false; };
 const isYes   = value => String(value || '').toLowerCase() === 'yes';
+// No file shows what was done on the server, so it is noted for this person; a failure is not, and is offered again.
+const noteProtection = (cfg, note) => writeSetupNotes(cfg.repoRoot, { git_server_protection: note });
+const noted    = (cfg, note, act) => async () => { noteProtection(cfg, note); return act(); };
 const remember = (cfg, settings) => mergeYamlFile(cfg.project.file, { git: settings });
 
 // ── Branch protection ─────────────────────────────────────────────────────────
@@ -42,18 +46,19 @@ async function askProtection({ ctx, cfg, config }) {
   const host      = remoteUrl ? parseRemote(remoteUrl) : null;
 
   if (mode !== 'apply' || !host || host.provider !== 'github') {
-    return say(ctx, `Branch protection on the server is the layer nobody can skip locally. Set it up once in the web UI:\n${gitProtect.manualSteps(remoteUrl, all, reviews).map(s => `  ${s}`).join('\n')}`);
+    return noted(cfg, 'the steps were shown', say(ctx, `Branch protection on the server is the layer nobody can skip locally. Set it up once in the web UI:\n${gitProtect.manualSteps(remoteUrl, all, reviews).map(s => `  ${s}`).join('\n')}`));
   }
   const branches = gitProtect.protectableBranches(cfg.repoRoot, remote, all);
   if (branches.length === 0) return say(ctx, 'No protected branch exists on the remote yet — protect them once they do (re-run /evyasys:Setup).');
   if (!(await ctx.confirm(`Protect ${branches.join(', ')} on GitHub (${host.owner}/${host.repo}) so they only change through a pull request with ${Number(reviews) || 0} approval(s) — administrators included, force pushes and deletion refused? Rules already set there, such as required checks, stay. This needs admin rights and the GitHub CLI logged in.`))) {
-    return say(ctx, 'Server-side protection skipped — the local guards are active.');
+    return noted(cfg, 'skipped', say(ctx, 'Server-side protection skipped — the local guards are active.'));
   }
   return async () => {
     const res = await runIntegration({
       name: `github:branch-protection ${branches.join(',')}`, cfg, args: { branches, reviews },
       live: async () => gitProtect.applyGithub({ repoRoot: cfg.repoRoot, remoteUrl, branches, requiredReviews: reviews }),
     });
+    if (!res.dryRun && !res.error && (res.result || []).every(r => r.ok)) noteProtection(cfg, `set up for ${branches.join(', ')}`);
     if (res.error) { ctx.send(`⚠️  Could not apply branch protection: ${res.error}`); return false; }
     for (const r of res.result || []) ctx.send(r.ok ? `🔒 ${r.branch} ${r.unchanged ? 'was already protected' : 'is protected'} on GitHub` : `⚠️  ${r.branch}: ${r.error}\n${gitProtect.manualSteps(remoteUrl, [r.branch], reviews).join('\n')}`);
     return false;

@@ -288,6 +288,18 @@ async function runBuild(root, agentResult, args = 'S-1', missing = {}) {
   return log;
 }
 
+test('build: a story branch made at the end starts from the version just fetched, not from an old local copy', async () => {
+  const { root, bare } = project();
+  const mate = fs.mkdtempSync(path.join(os.tmpdir(), 'evya-mate-'));
+  git(mate, 'clone', '-q', '-b', 'main', bare, '.');
+  git(mate, 'config', 'user.email', 'm@m.m'); git(mate, 'config', 'user.name', 'm'); git(mate, 'config', 'commit.gpgsign', 'false');
+  write(mate, 'mate.txt', 'newer\n');
+  git(mate, 'add', '.'); git(mate, 'commit', '-qm', 'newer'); git(mate, 'push', '-q', 'origin', 'main');
+  const log = await runBuild(root, agentOutput());
+  assert.equal(git(root, 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature/S-1', log.out.join('\n'));
+  assert.ok(fs.existsSync(path.join(root, 'mate.txt')), 'the newest work of the team is in the new branch');
+});
+
 test('build → pull request: a complete green story is pushed on its feature branch, opened as a PR, reported on the story and moved', async () => {
   const { root, bare } = project();
   const log = await runBuild(root, agentOutput());

@@ -8,8 +8,9 @@
  *   readAnswers(config)            → { settings, problems }   settings: the `git:` keys to write (null = remove); null when Git was not discussed
  *   applyGit({ ctx, cfg, git, before }) → installs the protected-branch guard, all three local layers (git = the settings as saved now, before = as they were)
  *   protectedBy(git)               → branches this project protects besides the built-in list
- *   askPointer({ ctx, cfg })       → may CLAUDE.md / AGENTS.md point at the page about the Git workflow? Asked only while our part is not in them yet
- *   writeGuide({ ctx, cfg, pointer }) → writes that page from the settings as saved now (git-doc.js), or takes it away when Git is off
+ *   askPointer({ ctx, cfg, config }) → may CLAUDE.md / AGENTS.md point at the page about the Git workflow? Asked once, while our part is not in them yet;
+ *                                    after a "no" only when the person brings it up (git_pointer)
+ *   writeGuide({ ctx, cfg, git, pointer }) → writes that page from the settings as saved now (git-doc.js), or takes it away when Git is off
  *   summary(git)                   → one line for Setup's closing message
  *
  * Nothing here leaves this computer; what concerns the Git server is setup-server.js.
@@ -22,6 +23,7 @@ const guard      = require('./git-guard');
 const naming     = require('./git-naming');
 const { parseRemote } = require('./git-remote');
 const docsWire   = require('./docs-wire');
+const { readSetupNotes, writeSetupNotes } = require('./user-settings');
 const { PAGE }   = require('./git-doc');
 const { renderKept } = require('./docs-report');
 
@@ -135,14 +137,16 @@ function applyGit({ ctx, cfg, git, before }) {
 }
 
 /** The person's own files are touched for the first time only after a yes; from then on our part in them is simply kept up to date. */
-async function askPointer({ ctx, cfg }) {
+async function askPointer({ ctx, cfg, config }) {
   if (!gitOps.isRepo(cfg.repoRoot)) return false;
   if (docsWire.hasRootBlock(cfg.repoRoot)) return true;
+  if (readSetupNotes(cfg.repoRoot).git_pointer && String(config.git_pointer || '').toLowerCase() !== 'yes') return false;
   return ctx.confirm('Add a short part to CLAUDE.md and AGENTS.md, so that every AI tool follows your Git rules? Your own text in them stays as it is. Without it the rules are still on their own page, .evyasys/GIT_WORKFLOW.md.');
 }
 
-function writeGuide({ ctx, cfg, pointer }) {
+function writeGuide({ ctx, cfg, git, pointer }) {
   if (!gitOps.isRepo(cfg.repoRoot) && !docsWire.hasRootBlock(cfg.repoRoot)) return;
+  if (git.enabled && gitOps.isRepo(cfg.repoRoot)) writeSetupNotes(cfg.repoRoot, { git_pointer: pointer ? false : 'skipped' });
   const result = docsWire.wireRoot(cfg.repoRoot, { pointer: pointer || docsWire.hasRootBlock(cfg.repoRoot) });
   if (result.written.length > 0) ctx.send(`📄 How your team uses Git: ${result.written.join(', ')}. Add your own notes under "Team notes" in ${PAGE}; they stay.`);
   if (result.removed.length > 0) ctx.send(`📄 Removed our part about Git: ${result.removed.join(', ')}.`);
@@ -155,4 +159,4 @@ function hostSupportsPullRequests(repoRoot, remote) {
   return !!url && !!parseRemote(url);
 }
 
-module.exports = { readAnswers, applyGit, protectedBy, askPointer, writeGuide, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };
+module.exports = { ANSWERS, readAnswers, applyGit, protectedBy, askPointer, writeGuide, summary, switchedOff, hostSupportsPullRequests, SWITCHABLE };

@@ -50,15 +50,52 @@ const failed      = error => `Git could not do that: ${firstLine(error)}. Nothin
 const saveFailed  = error => `Your files could not be saved: ${firstLine(error)}. They are still here exactly as they were, and I did not switch. ${WAYS_ON}`;
 const offline     = error => `I could not reach the server (${firstLine(error)}). Nothing was changed; you can carry on with the version you have.`;
 
-function unsaved({ files, canSave, branch }) {
+const RECOMMENDED = ' (recommended)';
+
+/** "What you were working on is not finished …" */
+function whatWaits(work, role) {
+  const dev = isDev(role);
+  if (work.shared) return `${plural(work.commits, 'saved change')} ${work.commits === 1 ? 'is' : 'are'} only on this computer, ${dev ? `on \`${work.branch}\`, which only changes through a pull request` : 'in the shared version, where the team cannot see them'}.`;
+  const here = work.onlyHere > 0 ? `, ${work.onlyHere} only on this computer` : '';
+  return `${dev ? `\`${work.branch}\`` : 'What you were working on'} is not finished yet: ${plural(work.commits, 'saved change')} not in ${dev ? `\`${work.base}\`` : 'the main version'}${here}.`;
+}
+
+const canShare  = work => !!work && !!work.canShare && work.onlyHere > 0;
+const takeAlong = work => `  · take along — start from your own copy, so the new task includes them ("base": "${work.branch}")`;
+
+/** Unsaved files, and in the same question the saved work that waits (work), so nobody is asked twice. The recommended choice comes first. */
+function unsaved({ files, canSave, branch, work }, role) {
+  const dev   = isDev(role);
+  const them  = files.length === 1 ? 'it' : 'them';
+  const share = canSave && canShare(work);
   return [
-    `You have ${plural(files.length, 'unsaved file')}: ${fileList(files)}. What should happen to ${files.length === 1 ? 'it' : 'them'}?`,
-    ...(canSave ? [`  · save  — keep them with the work they belong to (\`${branch}\`), then start the new task`] : []),
-    '  · carry — take them along into the new task',
-    '  · cancel — leave everything as it is',
-    'Nothing was changed. Ask the person, then run this again with "changes": ' + (canSave ? '"save" or "carry".' : '"carry".'),
+    `You have ${plural(files.length, 'unsaved file')}: ${fileList(files)}.${work ? ` ${whatWaits(work, role)}` : ''} What should happen to ${work ? 'this work' : them}?`,
+    ...(share ? [`  · share first — "save my work": saves ${them} and sends everything to the server, then the new task starts${RECOMMENDED}`] : []),
+    ...(canSave ? [`  · save  — keep ${them} with the work ${files.length === 1 ? 'it belongs' : 'they belong'} to${dev ? ` (\`${branch}\`)` : ''}, on this computer, then start the new task${share ? '' : RECOMMENDED}`] : []),
+    `  · carry — take ${them} along into the new task${canSave ? '' : RECOMMENDED}`,
+    '  · cancel — stay here and leave everything as it is',
+    `Nothing was changed. Ask the person, then run this again with "changes": ${canSave ? '"save" or "carry"' : '"carry"'}.${share ? ' For "share first", run the save, then this again.' : ''}`,
   ].join('\n');
 }
+
+/** Everything is saved, but the work being left is not finished or not shared. */
+function pending(work, role) {
+  const share = canShare(work);
+  const along = work.shared && work.takeAlong;
+  return [
+    `${whatWaits(work, role)} What do you want to do first?`,
+    ...(share ? [`  · share first — "save my work" sends it to the server, so it cannot get lost, then the new task starts${RECOMMENDED}`] : []),
+    ...(along ? [`${takeAlong(work)}${RECOMMENDED}`] : []),
+    `  · start — start the new task now; this work stays exactly as it is and you can go back to it ("pending": "start")${share || along ? '' : RECOMMENDED}`,
+    '  · stay — carry on here and start nothing new',
+    `Nothing was changed. Ask the person, then run this again with their choice.${share ? ' For "share first", run the save, then this again with "pending": "start".' : ''}`,
+  ].join('\n');
+}
+
+/** The branch was made from its plan, but the newer work of the team could not be added by itself. */
+const notBroughtIn = (base, role) => (isDev(role)
+  ? `The newest changes of \`${base}\` are not in this branch yet: Git could not add them by itself. Nothing is broken; bring them in when it suits you.`
+  : 'The newest changes of the team are not in here yet, because they could not be added by themselves. You can work normally; a developer can add them later.');
 
 const cannotSave = branch => `I can't save files ${branch ? `on \`${branch}\` (it is protected, or saving is switched off for this project)` : 'here, because this folder is not on a branch'}. They can come along into the new task ("changes": "carry"), or we stop. Nothing was changed.`;
 const secrets    = files => `These look like passwords or keys, so I will not put them into the project's history: ${fileList(files)}. Add them to .gitignore, or take everything along ("changes": "carry"). Nothing was changed.`;
@@ -101,7 +138,10 @@ function switchFailed(error, { saved, kept } = {}) {
 
 function wherefrom(plan) {
   const { server, base } = plan;
-  if (plan.into !== base) return { dev: ` from \`${base}\`, which holds its plan (it still goes into \`${plan.into}\`)`, plain: ', together with its plan' };
+  if (plan.into !== base) {
+    const latest = server.remote && server.reached;
+    return { dev: ` from \`${base}\`, which holds its plan${latest ? `, and add the latest \`${plan.into}\`` : ''} (it still goes into \`${plan.into}\`)`, plain: `, together with its plan${latest ? ' and the latest version' : ''}` };
+  }
   if (server.remote && server.reached) return { dev: ` from the latest \`${base}\``, plain: ', based on the latest version' };
   if (!server.remote) return { dev: ` from \`${base}\``, plain: ', based on the version on this computer' };
   const age = `the copy on this computer${plan.baseDate ? ` (its newest change is from ${plan.baseDate})` : ''}`;
@@ -125,7 +165,7 @@ function confirmStart(plan, role) {
     opening(plan, role),
     ...(plan.changes === 'save' ? [`First I save your ${plural(plan.files.length, 'open file')}${on(plan.current)}: ${fileList(plan.files)}.`] : []),
     ...(plan.changes === 'carry' ? [`Your ${plural(plan.files.length, 'unsaved file')} ${plan.files.length === 1 ? 'comes' : 'come'} along: ${fileList(plan.files)}.`] : []),
-    ...(work ? [`${dev ? `\`${work.branch}\`` : 'What you were working on'} is not finished yet: ${plural(work.commits, 'saved change')} not in ${dev ? `\`${work.base}\`` : 'the main version'}${work.onlyHere > 0 ? `, ${work.onlyHere} only on this computer` : ''}. It stays exactly as it is and you can go back to it.`] : []),
+    ...(work ? [`${whatWaits(work, role)} ${work.commits === 1 ? 'It stays exactly as it is and you can go back to it' : 'They stay exactly as they are and you can go back to them'}.`] : []),
     ...(plan.loose > 0 ? [`${plural(plan.loose, 'saved change')} here ${plan.loose === 1 ? 'belongs' : 'belong'} to no branch; I keep ${plan.loose === 1 ? 'it' : 'them'} on a branch of ${plan.loose === 1 ? 'its' : 'their'} own.`] : []),
   ].join('\n');
 }
@@ -173,7 +213,7 @@ function saveMessage(style, { storyId, branch }) {
 
 module.exports = {
   NO_REPO, NOT_SET_UP, SWITCHED_OFF, NO_COMMITS, NEEDS_STORY, NEEDS_IDENTITY, BUSY, MOVED, NO_BRANCH, NO_SERVER, ONLY_HERE, UP_TO_DATE, BOTH_CHANGED, NEWER_ON_SERVER,
-  switchedOff, badName, noSuchBase, failed, saveFailed, offline, unsaved, cannotSave, secrets, credentials, unsavedBeforeLatest, planElsewhere, switchFailed,
+  switchedOff, badName, noSuchBase, failed, saveFailed, offline, unsaved, pending, notBroughtIn, cannotSave, secrets, credentials, unsavedBeforeLatest, planElsewhere, switchFailed,
   plural, isDev, fileList, firstLine,
   confirmStart, confirmIdentity, confirmLatest, started, current, described, saveMessage,
 };

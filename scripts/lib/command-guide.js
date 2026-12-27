@@ -9,8 +9,8 @@
 const GUIDE = {
   Setup: {
     where: 'Step 1 of the journey — once per project. Optional: every command also works without it, in the project folder only.',
-    steps: ['Quick or step by step: "quick" asks a few questions and suggests the rest.', 'Pick your board (Azure DevOps, Jira, GitHub, or none) and where team messages go.', 'Enter the credentials when asked — they are stored encrypted on this machine, never in the project. Do not have one yet? Skip it; the command that needs it asks again.', 'Optionally set Git rules. They are detected and shown once, to accept or change. On GitHub and Azure Repos the server can also check that every pull request builds, and do the follow-up after a merge.', 'Said "no" to an offer earlier? Running Setup switches it back on.', 'Review what will be written; nothing is saved until you confirm.'],
-    asks: ['Which board and project? Which notification channel? Which Git rules, if any?'],
+    steps: ['It shows what is already set and asks only what is missing. Every question says what it means, where it is used, what we recommend and what happens without it.', 'The first time, quick or step by step: "quick" asks a few questions and suggests the rest.', 'Pick your board (Azure DevOps, Jira, GitHub, or none) and where team messages go.', 'Enter the credentials when asked — they are stored encrypted on this machine, never in the project. Do not have one yet? Skip it; the command that needs it asks again.', 'Optionally set Git rules. They are detected and shown once, to accept or change. On GitHub and Azure Repos the server can also check that every pull request builds, and do the follow-up after a merge.', 'Said "no" to something? It is listed as skipped and not asked again; /evyasys:Setup <part> turns it on.', 'Review what will be written; nothing is saved until you confirm.'],
+    asks: ['Only what is open: which board and project, which notification channel, which Git rules, if any. What does not apply to your project is left out.'],
   },
   Docs: {
     where: 'Step 2 — right after Setup, then after big changes.',

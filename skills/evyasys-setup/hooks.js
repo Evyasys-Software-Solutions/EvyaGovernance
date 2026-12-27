@@ -7,12 +7,14 @@
  *   - The person's role to ~/.evyasys/settings.json  (this computer only)
  *
  * Merges into existing config — never clobbers values not present in the block: a part that was not discussed is left "" and keeps what is saved.
- * Whatever the person had said no to (setup-needs.js) is offered again after a full run; after a run for one part, only that part is.
+ * Whatever the person had said no to stays off until they answer it, or set up exactly that part (setup-memory.js).
  *
  * Config block format (all fields present, unused ones as ""):
  * <!-- EVYACONFIG
  * {
- *   "only": "",                         "board|messages|git|pull-requests" when just that part was set up; "" for a full run
+ *   "only": "",                         "board|messages|git|pull-requests|release|you" when just that part was set up; "" for a full run
+ *   "skipped": "",                      questions that were answered or refused, by group or setting (setup-catalogue.js), separated by commas:
+ *                                       what still has no value in them is not asked again
  *   "pm_tool": "local|devops|jira|github",
  *   "azure_org": "", "azure_project": "", "azure_pat": "",
  *   "jira_domain": "", "jira_project_key": "", "jira_email": "", "jira_api_token": "",
@@ -27,6 +29,7 @@
  *   "role": "design|planner|developer|qa|all",      the person's own role — saved in ~/.evyasys/settings.json, never in the project
  *   "git_enabled": "yes|no|",           "yes" saves the git: settings and installs the guard, "no" records that Git is not used, "" leaves Git as it is
  *   "git_*": ""                         one field per git: setting (the list is ANSWERS in scripts/lib/setup-git.js): "" keeps, "none" clears
+ *   "git_pointer": "yes|",               point CLAUDE.md / AGENTS.md at the Git rules after all (the hook asks about it once by itself)
  *   "git_server_protection": "apply|manual|skip", "git_required_reviews": "",
  *   "git_require_checks": "yes|"        offer to make the build check of pull requests required (only after it was green once)
  * }
@@ -45,6 +48,10 @@ const { mergeYamlFile } = require('../../scripts/lib/yaml-merge');
 const userSettings = require('../../scripts/lib/user-settings');
 const { ensureCompress, disableCompress, getCompressState } = require('../../scripts/lib/ensure-compress');
 const setupGit = require('../../scripts/lib/setup-git');
+const setupMemory = require('../../scripts/lib/setup-memory');
+const setupReport = require('../../scripts/lib/setup-report');
+const setupStatus = require('../../scripts/lib/setup-status');
+const { PARTS } = require('../../scripts/lib/setup-catalogue');
 const setupServer = require('../../scripts/lib/setup-server');
 
 function parseConfigBlock(text) {
@@ -59,7 +66,9 @@ function parseConfigBlock(text) {
 
 /** The `git:` keys to save, with pull requests off when the host cannot take them. null when Git was not part of this run. */
 function gitAnswers(ctx, cfg, config) {
-  const { settings, problems } = setupGit.readAnswers(config);
+  // A re-run that only fills a gap need not repeat that the project uses Git.
+  const goesOn = !config.git_enabled && cfg.git.enabled && setupGit.ANSWERS.some(a => config[a.answer]);
+  const { settings, problems } = setupGit.readAnswers(goesOn ? { ...config, git_enabled: 'yes' } : config);
   problems.forEach(p => ctx.send(`⚠️  Git setting ${p}.`));
   if (!settings || settings.enabled !== 'true') return settings;
   const git = gitConfig({ ...cfg.git.raw, ...settings });
@@ -84,7 +93,7 @@ module.exports = async function (ctx) {
   }
 
   const savedTools       = cfg.project.raw;
-  const only             = userSettings.FEATURES.includes(config.only) ? config.only : null;
+  const only             = PARTS.includes(config.only) ? config.only : null;
   const savedPm          = savedTools.pm_tool || (savedTools.azure_devops ? 'devops' : '');
   const savedChannel     = savedTools.notification_tool || (cfg.teams.webhook ? 'teams' : '');
   const pmTool           = String(config.pm_tool || savedPm || 'local').toLowerCase();
@@ -149,7 +158,7 @@ module.exports = async function (ctx) {
   // Every question before the first change, project.yaml included: a run repeated with the answers so far must meet the same questions in the same
   // order, and must still know the settings as they were — a branch that is no longer shared would otherwise stay protected for ever.
   const useGit  = !!gitSettings && git.enabled;
-  const pointer = useGit ? await setupGit.askPointer({ ctx, cfg }) : false;
+  const pointer = useGit ? await setupGit.askPointer({ ctx, cfg, config }) : false;
   const saved   = { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } };
   const steps   = [];
   if (useGit) for (const ask of [setupServer.askProtection, setupServer.askAutomation, setupServer.askPrChecks, setupServer.askRequired]) steps.push(await ask({ ctx, cfg: saved, config }));
@@ -188,9 +197,6 @@ module.exports = async function (ctx) {
   const role = String(config.role || '').trim().toLowerCase();
   if (role && !userSettings.writeRole(cfg.repoRoot, role)) ctx.send(`⚠️  Your role was not saved (choose one of ${userSettings.ROLES.join(', ')}).`);
 
-  // ── Offers the person had said no to — switched back on by running Setup ─────
-  userSettings.writeDeclined(cfg.repoRoot, Object.keys(cfg.declined).filter(f => !only || f === only), false);
-
   // ── Git — the protected-branch guard and pull-request settings ───────────────
   if (useGit) {
     setupGit.applyGit({ ctx, cfg, git, before: cfg.git });
@@ -200,7 +206,12 @@ module.exports = async function (ctx) {
   }
   if (gitSettings && !git.enabled) ctx.send(setupGit.switchedOff(cfg.repoRoot));
   // Last, because the automation above may have changed a setting the page describes.
-  if (gitSettings) setupGit.writeGuide({ ctx, cfg, pointer });
+  if (gitSettings) setupGit.writeGuide({ ctx, cfg, git, pointer });
+
+  // ── What was skipped is not asked again; what was answered is back on ────────
+  // Read again, because the answers above decide what is still without a value.
+  const now = await loadConfig({ ctx });
+  const declined = setupMemory.remember({ cfg: now, config, only });
 
   // ── Summary ───────────────────────────────────────────────────────────────────
   const PM_LABELS = {
@@ -224,6 +235,8 @@ module.exports = async function (ctx) {
     (gitSettings ? `  Git:               ${git.enabled ? setupGit.summary(git) : 'not used'}\n` : '') +
     (only ? '\nNothing else was changed. Go on with what you were doing.' : `\n**Next step:** Run \`/evyasys:Docs\` to scan your codebase and generate the documentation layer (rules, digests, architecture, module knowledge) that all delivery commands depend on, and wire it into Claude Code.`)
   );
+
+  if (!only) setupReport.leftOpen(setupStatus.status({ ...now, declined })).forEach(line => ctx.send(line));
 
   // ── Context compression — act on user's explicit preference ─────────────────
   // "enable"  → user said Y on first run: install silently, write settings flag

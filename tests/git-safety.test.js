@@ -229,7 +229,7 @@ test('design or plan → save → start: no question, the plan comes along, and 
   }
   userSettings.writeRole(root, 'developer');
   const asked = hook(root, { action: 'start', storyId: 'EVYA-7' });
-  assert.match(asked.out, /from `feature-plan-evya-7`, which holds its plan \(it still goes into `develop`\)/);
+  assert.match(asked.out, /from `feature-plan-evya-7`, which holds its plan, and add the latest `develop` \(it still goes into `develop`\)/);
   assert.equal(hook(root, { action: 'start', storyId: 'EVYA-7' }, 'yes').code, 0);
   assert.ok(exists(root, '.evyasys/board/stories/EVYA-7/EVYA-7_UserStory.md'));
   const cfg = await configOf(root);

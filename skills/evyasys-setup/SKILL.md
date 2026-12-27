@@ -19,16 +19,12 @@ Read and follow these two files in order:
 
 ## What it does
 
-1. Checks `.evyasys/project.yaml` for existing config — only asks for values that are missing. Shows existing config first.
-2. Prompts you to choose a **Project Management Tool**: Local folder only / Azure DevOps / JIRA / GitHub Projects.
-3. Collects the credentials and project identifiers for the chosen PM tool.
-4. **Validates the PM credentials immediately** with a live API call — shows ✅/❌ and asks to re-enter if invalid.
-5. Prompts you to choose a **Notification Tool**: None / Teams / Slack / WhatsApp / Email.
-6. Collects the webhook URL or messaging credentials for the chosen notification tool.
-7. **Validates the notification credentials immediately** (sends a test message to Teams/Slack channels, or verifies Twilio/SMTP connection).
-8. Asks your role (kept on this computer) and whether the project uses Git. If it does, detects branches, naming and commit style and shows one summary to accept or change; if not, records that and moves on.
-9. Shows a confirmation summary before saving anything.
-10. Outputs a `<!-- EVYACONFIG { ... } -->` block — the hook parses this and saves config to `.evyasys/project.yaml` and credentials (encrypted) to `~/.evyasys/credentials`.
+1. Runs `scripts/lib/setup-status.js`: what is set, what is skipped (and how to turn it on), what is still open. Shows the first two.
+2. Asks only what is open, one group at a time. Every question says what it means, where it is used, the recommendation and what happens without it (`scripts/lib/setup-catalogue.js`). Questions that do not apply (no Git, no board, …) do not appear.
+3. **Checks a sign-in at once** with a live call and offers try again · leave it out · save it unchecked.
+4. Suggests what it can detect (branches, names, commit style) in one table to accept or change.
+5. Shows one confirmation of what changes.
+6. Outputs an `<!-- EVYACONFIG { ... } -->` block — the hook parses this and saves config to `.evyasys/project.yaml`, credentials (encrypted) to `~/.evyasys/credentials`, and what was skipped on this computer.
 
 ## When to run it
 
@@ -43,8 +39,9 @@ Configuration is persisted by the post-agent hook. The agent does **not** write 
 ## Usage
 
 ```
-/evyasys:Setup                  everything; also offers again what you once said no to
-/evyasys:Setup board            only the board (or: messages, git, pull-requests)
+/evyasys:Setup                  what is set, and only the questions that are still open
+/evyasys:Setup board            only the board (or: messages, git, pull-requests, release, you); also turns it back on after a "no"
+/evyasys:Setup status           only show the settings; ask and change nothing
 ```
 
-Nothing is compulsory: what is left out is offered again when a command needs it, and a "no" there is remembered on your computer (`.ai/core/setup-needs.md`).
+Nothing is compulsory: what is left out is offered again when a command needs it, and a "no" is remembered on your computer: it is listed as skipped, not asked again (`.ai/core/setup-needs.md`).

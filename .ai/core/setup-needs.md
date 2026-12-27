@@ -23,4 +23,4 @@ Say what they get, not what it is called: "the story appears on your team's boar
 - Do not ask about a feature the current work does not touch, and do not send the person through the whole of Setup for one part.
 - A "no" is personal. Do not write it into the project, and do not tell the team.
 - `git` is offered when it matters: by Build, and before the first start or save (`check Save`). Design, Plan and Qa do not bring it up.
-- To switch something back on, the person runs `/evyasys:Setup` (everything) or `/evyasys:Setup <feature>` (only that).
+- To switch something back on, the person runs `/evyasys:Setup <feature>` (for `docs`: `/evyasys:Docs`). A plain `/evyasys:Setup` lists it as skipped and does not ask about it again.

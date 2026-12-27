@@ -166,7 +166,8 @@ test('setup: the page about the Git workflow is written; CLAUDE.md is touched on
   assert.match(fs.readFileSync(page, 'utf8'), /Nothing goes straight into `main`, `staging`/);
   assert.doesNotMatch(fs.readFileSync(page, 'utf8'), /ann@|\d{4}-\d{2}-\d{2}/, 'no names, no dates');
 
-  const yes = await runSetup(root, CONFIG);
+  assert.doesNotMatch((await runSetup(root, CONFIG)).out, /CONFIRM: Add a short part/, 'a no is not asked again');
+  const yes = await runSetup(root, { ...CONFIG, git_pointer: 'yes' });
   assert.match(yes.out, /CONFIRM: Add a short part to CLAUDE\.md/);
   const claude = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
   assert.match(claude, /^# Mine\n[\s\S]*Git — mandatory[\s\S]*GIT_WORKFLOW\.md/);
@@ -185,7 +186,7 @@ test('setup: a changed integration branch gives up the old one, also when a ques
   const { spawnSync } = require('child_process');
   const root = repo('https://github.com/o/r.git');
   const run  = (base, answers) => spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'run-skill-hook.js'), 'setup', '--result', '-', ...(answers ? ['--answers', answers] : [])],
-    { cwd: root, encoding: 'utf8', input: `<!-- EVYACONFIG\n${JSON.stringify({ ...CONFIG, git_protected_branches: '', git_base_branch: base })}\n-->`, env: { ...process.env, EVYASYS_REPO_ROOT: root, EVYASYS_DRY_RUN: '0' } });
+    { cwd: root, encoding: 'utf8', input: `<!-- EVYACONFIG\n${JSON.stringify({ ...CONFIG, git_protected_branches: '', git_base_branch: base, git_pointer: 'yes' })}\n-->`, env: { ...process.env, EVYASYS_REPO_ROOT: root, EVYASYS_DRY_RUN: '0' } });
   const names = () => JSON.parse(fs.readFileSync(path.join(root, '.evyasys/git-policy.json'), 'utf8')).protected;
   const yaml  = path.join(root, '.evyasys/project.yaml');
   assert.equal(run('work').status, 3);

@@ -68,7 +68,7 @@ On GitHub, put the secrets into the environment `evyasys-delivery` and limit it 
 
 ### Settings
 
-In `.evyasys/project.yaml` under `git:`; change them with `/evyasys:Setup`.
+In `.evyasys/project.yaml` under `git:`; change them with `/evyasys:Setup git`. These are the ones for the server; all of them are explained in [Settings and what they mean](CONFIGURATION.md#settings-and-what-they-mean).
 
 | Setting | Meaning |
 |---|---|

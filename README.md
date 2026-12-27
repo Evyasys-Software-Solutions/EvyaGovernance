@@ -96,7 +96,9 @@ Then quit and reopen Claude Code; a message confirms the new version. Your proje
 
 The first time, choose **Quick**: a few questions, and suggestions for the rest. Credentials are checked live and stored encrypted on your machine (`~/.evyasys/credentials`). Settings go to `.evyasys/project.yaml`, which you commit. Teammates just `git pull` and run `/evyasys:Setup` for their own credentials.
 
-You can skip any part, or do one at a time: `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`). A command that could use a missing part offers it once; a "no" is kept on your computer for this project, and running Setup switches it back on.
+Run it as often as you like: it shows what is set, asks only what is missing, and says for every question what it means, where it is used, what we recommend and what happens without it. Every setting is also explained in [Settings and what they mean](docs/CONFIGURATION.md#settings-and-what-they-mean).
+
+You can skip any part, or do one at a time: `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`, `release`, `you`). A command that could use a missing part offers it once. A "no" is kept on your computer for this project: Setup lists it as skipped and does not ask again; naming the part switches it back on.
 
 ## Your first feature
 

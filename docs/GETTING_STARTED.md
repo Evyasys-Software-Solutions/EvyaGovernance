@@ -38,7 +38,7 @@ Do this **once per project** (the first teammate). Everyone else runs `git pull`
 | **Your role** | Design · Planning · Development · QA · All — kept on your computer, only changes the wording and which questions you get |
 | **Git** (optional) | One summary of what was detected — branches, naming, commit style — to accept or change; protected branches, switched-off operations, pull-request settings, optional server-side protection — see [Git, pull requests and protected branches](COMMANDS.md#git-pull-requests-and-protected-branches) |
 
-Every part is optional and can be done later or alone (`/evyasys:Setup board`, `messages`, `git`, `pull-requests`). Credentials are **validated live** before they are saved. Non-secret settings go to `.evyasys/project.yaml` (commit it). Secrets (tokens and Teams / Slack webhooks) are saved **encrypted** to `~/.evyasys/credentials` and never committed.
+Every question says what it means, where it is used, what we recommend and what happens without it. Every part is optional and can be done later or alone (`/evyasys:Setup board`, `messages`, `git`, `pull-requests`, `release`, `you`). Credentials are **validated live** before they are saved. Non-secret settings go to `.evyasys/project.yaml` (commit it). Secrets (tokens and Teams / Slack webhooks) are saved **encrypted** to `~/.evyasys/credentials` and never committed.
 
 ```yaml
 # .evyasys/project.yaml — written for you by /evyasys:Setup
@@ -75,7 +75,7 @@ git:
   owner: ""                       # committed with the project; EVYASYS_OWNER wins
 ```
 
-Every setting has a default, so any line can be missing. Run Setup again to see, change or clear them. Projects set up before this version keep their `branch_prefix` names until then.
+Every setting has a default, so any line can be missing. Run Setup again to see, change or clear them; it asks only what is still open. [What each setting means](CONFIGURATION.md#settings-and-what-they-mean). Projects set up before this version keep their `branch_prefix` names until then.
 
 **Azure DevOps without the wizard:**
 ```bash
@@ -127,7 +127,7 @@ New team members: this is the shortest path from "install" to "shipped story."
 Every command accepts one or more story IDs or an epic ID, and each asks for confirmation before anything touches your PM tool or notification channel.
 
 ### Safe to re-run?
-- **Setup**: yes — remembers previous answers, only asks for changes.
+- **Setup**: yes — shows what is set, asks only what is missing, never resets a saved value. What you skipped is listed, not asked again.
 - **Docs**: yes — `--update` and `--retrain` only add detail; a rewrite that shrinks a document is flagged before you confirm.
 - **Build**: yes — it detects existing artefacts and asks "resume or restart?"
 - **Plan**: yes — idempotent: unchanged items make no request, changed items are updated, nothing is duplicated.

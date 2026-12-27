@@ -190,14 +190,16 @@ async function loadConfig({ ctx } = {}) {
     : dryRunRaw === '1';
 
   // ── PM tool — backward compat: if azure_devops is configured and no pm_tool set, default to devops ──
+  // A key without a value ("pm_tool:") is read as an empty section; it means "not chosen", not an error.
+  const chosenIn  = key => (typeof project[key] === 'string' ? project[key] : '');
   const pmToolRaw = process.env.EVYASYS_PM_TOOL
-    || project.pm_tool
+    || chosenIn('pm_tool')
     || (project.azure_devops && (project.azure_devops.org || project.azure_devops.project) ? 'devops' : 'local');
   const pmTool = pmToolRaw.toLowerCase();
 
   // ── Notification tool — backward compat: if teams webhook present and no notification_tool set, default to teams ──
   const notifyToolRaw = process.env.EVYASYS_NOTIFY_TOOL
-    || project.notification_tool
+    || chosenIn('notification_tool')
     || ((project.teams && project.teams.webhook) || process.env.TEAMS_WEBHOOK || userCreds.TEAMS_WEBHOOK ? 'teams' : 'none');
   const notificationTool = notifyToolRaw.toLowerCase();
 
@@ -290,7 +292,7 @@ async function loadConfig({ ctx } = {}) {
   const hasProjectYaml = fs.existsSync(projectFile);
   const hasDocs       = fs.existsSync(path.join(evyasysDir, 'docs'));
   // True only if project.yaml has an explicit pm_tool or legacy azure_devops block.
-  const isConfigured  = !!(project.pm_tool || project.azure_devops || project.jira || project.github);
+  const isConfigured  = !!(chosenIn('pm_tool') || project.azure_devops || project.jira || project.github);
 
   return {
     pluginRoot,
@@ -298,6 +300,8 @@ async function loadConfig({ ctx } = {}) {
     dryRun,
     pmTool:           off('board') ? 'local' : pmTool,
     notificationTool: off('messages') ? 'none' : notificationTool,
+    // As chosen for the project, also while a "no" of this person switches it off for them.
+    chosen: { pmTool, notificationTool },
     declined,
     gaps,
     compress: {

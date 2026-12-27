@@ -1,13 +1,13 @@
 ---
-description: Configure Evyasys for this project — choose PM tool (Local / Azure DevOps / JIRA / GitHub Projects) and notification channel (None / Teams / Slack / WhatsApp / Email), then collect and validate credentials. Also asks your role and whether the project uses Git (optional); if so it detects branches, naming and commit style, and sets up a guard that stops any commit, push or merge straight into main / release / develop (Claude hook + git hooks + optional server-side protection), the pull-request settings /evyasys:Build uses, and optional checks and follow-up on the Git server (does it build, who gets the story after a merge). Safe to re-run to update config or rotate secrets.
+description: Configure Evyasys for this project — choose PM tool (Local / Azure DevOps / JIRA / GitHub Projects) and notification channel (None / Teams / Slack / WhatsApp / Email), then collect and validate credentials. Also asks your role and whether the project uses Git (optional); if so it detects branches, naming and commit style, and sets up a guard that stops any commit, push or merge straight into main / release / develop (Claude hook + git hooks + optional server-side protection), the pull-request settings /evyasys:Build uses, and optional checks and follow-up on the Git server (does it build, who gets the story after a merge). Shows what is set, asks only what is missing and explains every question. Safe to re-run to update config or rotate secrets.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
-argument-hint: "[board | messages | git | pull-requests]"
+argument-hint: "[board | messages | git | pull-requests | release | you | status]"
 skill: evyasys-setup
 ---
 
 You are running **/evyasys:Setup $ARGUMENTS**.
 
-With one of `board`, `messages`, `git` or `pull-requests`, set up only that part (first section of `PROMPT.md`); without an argument, everything.
+With one of `board`, `messages`, `git`, `pull-requests`, `release` or `you`, set up only that part (`PROMPT.md`, Step 1); with `status`, only show the settings; without an argument, everything that is still open.
 
 **Help first.** If the arguments are `--help`, `-h` or `help`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lib/command-help.js" Setup`, show its output exactly and stop — load nothing, write nothing, send nothing.
 
@@ -31,7 +31,7 @@ Use `<plugin-ai>` in place of `.ai` for every workflow file read below. If a fil
 
 ---
 
-Once you have read both files, follow the PROMPT.md wizard exactly — one question at a time — and at the end output the `<!-- EVYACONFIG { ... } -->` block exactly as the PROMPT.md instructs.
+Once you have read both files, follow the PROMPT.md wizard exactly — one group of questions at a time — and at the end output the `<!-- EVYACONFIG { ... } -->` block exactly as the PROMPT.md instructs.
 
 ## Final step — run the hook
 

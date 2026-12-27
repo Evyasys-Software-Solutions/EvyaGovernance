@@ -4,7 +4,7 @@
  * Setup does not have to be complete. When a command reaches something it could do better (put the stories on the board, tell the team, open the
  * pull request), this says in plain words what is missing and what happens without it. The person sets up just that, or says no: the no is kept on
  * their computer for this project and this feature (user-settings.js), the feature is left out from then on, and nobody asks again.
- * Running /evyasys:Setup switches it back on. How the agent asks: .ai/core/setup-needs.md.
+ * Answering that part in /evyasys:Setup switches it back on; there it is listed as skipped. How the agent asks: .ai/core/setup-needs.md.
  *
  * It never fails and never blocks: anything that cannot be checked counts as nothing to ask.
  *
@@ -74,7 +74,7 @@ async function main([what, value]) {
   if (what === 'check' && USED_BY[String(value || '').toLowerCase()]) return print(JSON.stringify(needs(await loadConfig(), value), null, 2));
   if (what === 'declined') return print(JSON.stringify(Object.keys(readDeclined(resolveRepoRoot()))));
   if (what === 'decline' && FEATURES.includes(value)) {
-    return print(writeDeclined(resolveRepoRoot(), [value], true) ? `Noted: "${value}" is left out for you in this project. /evyasys:Setup switches it back on.` : 'Could not be saved on this computer; carry on without it.');
+    return print(writeDeclined(resolveRepoRoot(), [value], true) ? `Noted: "${value}" is left out for you in this project. ${value === 'docs' ? '/evyasys:Docs' : `/evyasys:Setup ${value}`} switches it back on.` : 'Could not be saved on this computer; carry on without it.');
   }
   process.stderr.write(`Usage: node setup-needs.js check <${Object.keys(USED_BY).join('|')}> | decline <${FEATURES.join('|')}> | declined\n`);
   process.exitCode = 2;

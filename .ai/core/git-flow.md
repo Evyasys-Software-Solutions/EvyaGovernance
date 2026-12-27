@@ -28,8 +28,9 @@ Optional fields for `start` — leave out what the person did not say:
 | `type` | They named the kind of work ("hotfix", "bug", "feedback"). Otherwise it comes from the story |
 | `base` | They asked to start from a particular branch. **Never choose one for them** — the project's setting is used |
 | `branch` | They gave an exact branch name |
-| `changes` | Their answer about unsaved files: `"save"` or `"carry"` |
-| `withoutPlan` | They chose to start without a plan that exists only on this branch. (A branch that holds nothing but the plan or design is used as the start without a question; the work still goes into the integration branch) |
+| `changes` | Their answer about unsaved files: `"save"` or `"carry"`. It also settles the saved work named in the same question |
+| `pending` | `"start"`: they were asked about work that is saved but not finished or not shared yet, and want to start the new task now |
+| `withoutPlan` | They chose to start without a plan that exists only on this branch. (A branch that holds nothing but the plan or design is used as the start without a question; the work still goes into the integration branch, and the newest version of that branch is brought in when Git can do it by itself) |
 | `quiet` | `true` only when a command starts the task by itself, never when the person asked |
 | `identity` | `{ "name": "…", "email": "…" }` when Git has none; it is set for this project only |
 
@@ -47,6 +48,20 @@ Fields for `save`:
 | `message` | What this save adds, in a few words ("add the login form"), taken from the real change. The hook puts it into the project's own commit style |
 | `details` | Up to 12 short points for the message, only for a larger change |
 | `identity`, `type`, `base`, `withoutPlan` | As for `start` |
+
+## Work that is still open
+
+Before a task is started the hook looks for unsaved files and for saved work that is not finished or exists only on this computer, and ends with exit 4 and the choices. **Always ask the person; never pick for them.** Show the choices as printed, the recommended one first.
+
+| They choose | What you do |
+|---|---|
+| share first | Run `save` (its own question), then `start` again with `"pending": "start"` |
+| save · carry | `start` again with that `changes` |
+| start the new one | `start` again with `"pending": "start"` |
+| take along | `start` again with the `base` that is printed |
+| stay | Start nothing |
+
+Nothing open → no question. A new branch always starts from the version just fetched from the server; when the server cannot be reached the confirmation says so.
 
 ## "Start EVYA-1042"
 
@@ -75,4 +90,4 @@ The hook words its questions for the person's role (Setup). Follow it: with peop
 
 Names, bases and branch types come from the project's own settings (`git:` in `.evyasys/project.yaml`); `/evyasys:Setup` changes any of them. An unusual branch name is only ever questioned, never refused.
 
-**Nothing is ever committed or pushed on** `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` or the project's own integration and production branches — for no role, no default and no fallback. Unsaved files found there can only come along into the new task.
+**Nothing is ever committed or pushed on** `main`, `master`, `develop`, `development`, `dev`, `release*`, `production`, `prod`, `trunk` or the project's own integration and production branches — for no role, no default and no fallback. Unsaved files found there can only come along into the new task; changes somebody saved there on this computer only can be taken along with `base`.

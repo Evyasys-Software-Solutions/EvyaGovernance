@@ -63,7 +63,7 @@ async function configOf(root, env = {}) {
 }
 
 const inspect = async (root, request) => { const cfg = await configOf(root); return { cfg, plan: gitTask.inspectStart(cfg, adoMap.snapshot(root), request) }; };
-const begin   = async (root, request) => { const { cfg, plan } = await inspect(root, request); assert.equal(plan.status, 'ready', plan.message); return { plan, result: gitTask.start(cfg, plan) }; };
+const begin   = async (root, request) => { const { cfg, plan } = await inspect(root, { pending: 'start', ...request }); assert.equal(plan.status, 'ready', plan.message); return { plan, result: gitTask.start(cfg, plan) }; };
 
 /** Everything a person could lose: the files, what is staged, the branch, and every commit any branch reaches. */
 function state(root) {
@@ -210,6 +210,134 @@ test('saving without a name in Git: it is asked for, and set for this project on
   assert.doesNotMatch(fs.readFileSync(process.env.GIT_CONFIG_GLOBAL, 'utf8'), /Kim/);
 });
 
+// ── Work that waits: a question first, with a recommendation ──────────────────
+
+const commitIn = (root, rel, body = 'x') => { write(root, rel, body); git(root, 'add', '.'); git(root, 'commit', '-qm', `add ${rel}`); };
+const choices  = message => message.split('\n').filter(l => l.startsWith('  · '));
+
+test('work saved only on this computer: sharing it first is recommended, before anything is started', async () => {
+  const { root } = project();
+  await begin(root, { storyId: 'EVYA-1' });
+  commitIn(root, 'a.txt');
+  const before = state(root);
+  const plain  = (await inspect(root, { storyId: 'EVYA-2' })).plan;
+  assert.deepEqual([plain.status, plain.need], ['choose', 'pending']);
+  assert.match(choices(plain.message)[0], /share first — "save my work".*\(recommended\)/);
+  assert.equal(plain.message.match(/\(recommended\)/g).length, 1);
+  assert.doesNotMatch(plain.message, /branch|commit|push|develop|`/i);
+  userSettings.writeRole(root, 'developer');
+  assert.match((await inspect(root, { storyId: 'EVYA-2' })).plan.message, /^`feature-cp-evya-1` is not finished yet: 1 saved change not in `develop`, 1 only on this computer/);
+  assert.equal((await inspect(root, { storyId: 'EVYA-2', pending: 'start' })).plan.status, 'ready');
+  assert.deepEqual(state(root), before);
+});
+
+test('work that is shared but not finished: starting is recommended; without a server, or when sending is switched off, sharing is not offered', async () => {
+  const { root } = project();
+  await begin(root, { storyId: 'EVYA-1' });
+  commitIn(root, 'a.txt');
+  git(root, 'push', '-q', '-u', 'origin', 'feature-cp-evya-1');
+  const shared = (await inspect(root, { storyId: 'EVYA-2' })).plan;
+  assert.match(choices(shared.message)[0], /start the new task now.*\(recommended\)/);
+  assert.doesNotMatch(shared.message, /share first/);
+
+  const local = project(); git(local.root, 'remote', 'remove', 'origin');
+  await begin(local.root, { storyId: 'EVYA-1' });
+  commitIn(local.root, 'a.txt');
+  assert.match(choices((await inspect(local.root, { storyId: 'EVYA-2' })).plan.message)[0], /start the new task now.*\(recommended\)/);
+
+  const muted = project({ yaml: `${YAML}  blocked_operations: "push"\n` });
+  await begin(muted.root, { storyId: 'EVYA-1' });
+  commitIn(muted.root, 'a.txt');
+  assert.doesNotMatch((await inspect(muted.root, { storyId: 'EVYA-2' })).plan.message, /share first/);
+});
+
+test('nothing pending: no extra question — a clean start, finished work, and going back to work when everything is shared', async () => {
+  const { root } = project();
+  assert.equal((await inspect(root, { storyId: 'EVYA-1' })).plan.status, 'ready');
+  await begin(root, { storyId: 'EVYA-1' });
+  assert.equal((await inspect(root, { storyId: 'EVYA-2' })).plan.status, 'ready', 'an empty branch is nothing unfinished');
+  commitIn(root, 'a.txt'); git(root, 'push', '-q', '-u', 'origin', 'feature-cp-evya-1');
+  await begin(root, { storyId: 'EVYA-2' });
+  commitIn(root, 'b.txt'); git(root, 'push', '-q', '-u', 'origin', 'bugfix-cp-evya-2');
+  assert.equal((await inspect(root, { storyId: 'EVYA-1' })).plan.status, 'ready');
+});
+
+test('unsaved files and unshared work together are one question, and one answer settles both', async () => {
+  const { root } = project();
+  await begin(root, { storyId: 'EVYA-1' });
+  write(root, 'app.txt', 'mine\n');
+  const files = (await inspect(root, { storyId: 'EVYA-2' })).plan;
+  assert.match(choices(files.message)[0], /save .*\(recommended\)/);
+  commitIn(root, 'a.txt'); write(root, 'app.txt', 'more\n');
+  const both = (await inspect(root, { storyId: 'EVYA-2' })).plan;
+  assert.equal(both.need, 'changes');
+  assert.match(both.message, /1 unsaved file: app\.txt\..*not finished yet/);
+  assert.match(choices(both.message)[0], /share first.*\(recommended\)/);
+  assert.equal(both.message.match(/\(recommended\)/g).length, 1);
+  assert.equal((await inspect(root, { storyId: 'EVYA-2', changes: 'save' })).plan.status, 'ready');
+});
+
+test('changes saved on a shared branch here only: they can come along, and never disappear unnoticed', async () => {
+  const { root } = project();
+  commitIn(root, 'direct.txt');
+  const { plan } = await inspect(root, { storyId: 'EVYA-1' });
+  assert.equal(plan.need, 'pending');
+  assert.match(choices(plan.message)[0], /take along.*"base": "develop".*\(recommended\)/);
+  const { result } = await begin(root, { storyId: 'EVYA-1', base: 'develop', pending: undefined });
+  assert.ok(result.ok && fs.existsSync(path.join(root, 'direct.txt')));
+});
+
+// ── A story that starts from its plan gets the team's latest work too ─────────
+
+/** The plan of EVYA-7 is saved on a branch of its own, while the team went on. */
+function planned(options) {
+  const p = project(options);
+  git(p.root, 'switch', '-q', '-c', 'feature-plan-evya-7');
+  commitIn(p.root, '.evyasys/board/stories/EVYA-7/EVYA-7_UserStory.md', '# EVYA-7 — Planned here\n');
+  return p;
+}
+const PLAN_FILE = '.evyasys/board/stories/EVYA-7/EVYA-7_UserStory.md';
+const merging   = root => fs.existsSync(path.join(root, '.git', 'MERGE_HEAD'));
+
+test('from a plan: the newest version of the shared branch is brought in; unsaved files come along untouched', async () => {
+  const { root, mate } = planned();
+  publish(mate, 'develop', 'new.txt', 'from a teammate\n');
+  write(root, 'app.txt', 'mine\n');
+  const { plan, result } = await begin(root, { storyId: 'EVYA-7', changes: 'carry' });
+  assert.deepEqual([plan.base, plan.into, result.ok, result.notes], ['feature-plan-evya-7', 'develop', true, []]);
+  assert.deepEqual([readIn(root, 'new.txt'), readIn(root, 'app.txt')], ['from a teammate\n', 'mine\n']);
+  assert.ok(fs.existsSync(path.join(root, PLAN_FILE)));
+  assert.equal(run(root, 'merge-base', '--is-ancestor', 'origin/develop', 'HEAD').status, 0);
+  assert.equal(git(root, 'status', '--porcelain'), 'M app.txt');
+  assert.equal(git(root, 'stash', 'list'), '');
+  assert.ok(!git(root, 'log', '--format=%s', 'feature-plan-evya-7').includes('mate:'), 'the plan\'s own branch is as it was');
+});
+
+test('from a plan: when Git cannot combine them, or a file here is in the way, the branch is usable and one line says so', async () => {
+  const cases = {
+    conflict:         ({ root, mate }) => { commitIn(root, '.evyasys/CONTEXT.md', 'ours\n'); publish(mate, 'develop', '.evyasys/CONTEXT.md', 'theirs\n'); },
+    'unsaved file':   ({ root, mate }) => { publish(mate, 'develop', 'app.txt', 'theirs\n'); write(root, 'app.txt', 'mine\n'); },
+    'new file':       ({ root, mate }) => { publish(mate, 'develop', 'notes.txt', 'theirs\n'); write(root, 'notes.txt', 'mine\n'); },
+    'ignored file':   ({ root, mate }) => { publish(mate, 'develop', '.env', 'THEIRS=1\n'); write(root, '.env', 'MINE=1\n'); },
+    'refusing hook':  ({ root, mate }) => { publish(mate, 'develop', 'new.txt', 'n'); write(root, '.git/hooks/pre-merge-commit', '#!/bin/sh\nexit 1\n'); fs.chmodSync(path.join(root, '.git/hooks/pre-merge-commit'), 0o755); },
+    'merge is off':   ({ mate }) => publish(mate, 'develop', 'new.txt', 'n'),
+  };
+  for (const [name, prepare] of Object.entries(cases)) {
+    const p = planned(name === 'merge is off' ? { yaml: `${YAML}  blocked_operations: "merge"\n` } : {});
+    prepare(p);
+    const before = state(p.root);
+    const { result } = await begin(p.root, { storyId: 'EVYA-7', changes: 'carry' });
+    assert.equal(result.ok, true, `${name}: ${result.error}`);
+    assert.equal(result.notes.length, 1, name);
+    assert.match(result.notes[0], /newest changes of the team are not in here yet/, name);
+    assert.doesNotMatch(result.notes[0], /\n/);
+    assert.ok(!merging(p.root), name);
+    const after = state(p.root);
+    assert.deepEqual([after.files, after.head, after.status, after.stash], [before.files, before.head, before.status, before.stash], name);
+    assert.equal(git(p.root, 'branch', '--show-current'), result.branch, name);
+  }
+});
+
 // ── Branches that already exist, and other states ─────────────────────────────
 
 test('continue: a branch only on the server is opened; one here is moved forward when it can be, left alone when both sides changed', async () => {
@@ -240,7 +368,7 @@ test('unfinished work is mentioned with its size and stays untouched', async () 
   write(root, 'a.txt', 'a'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'a');
   const tip = git(root, 'rev-parse', 'HEAD');
   const { plan, result } = await begin(root, { storyId: 'EVYA-2' });
-  assert.deepEqual(plan.unfinished, { branch: 'feature-cp-evya-1', base: 'develop', commits: 1, onlyHere: 1 });
+  assert.deepEqual(plan.unfinished, { branch: 'feature-cp-evya-1', base: 'develop', commits: 1, onlyHere: 1, canShare: true });
   assert.equal(result.ok, true);
   assert.equal(git(root, 'rev-parse', 'feature-cp-evya-1'), tip);
 });
@@ -407,7 +535,7 @@ test('hook: a missing choice is rejected with the options; no Git finishes quiet
   write(root, 'app.txt', 'mine\n');
   const choice = hook(root, { action: 'start', storyId: 'EVYA-1' });
   assert.equal(choice.code, 4);
-  assert.match(choice.out, /carry — take them along/);
+  assert.match(choice.out, /carry — take it along into the new task \(recommended\)/);
   assert.match(hook(root, { action: 'status' }).out, /You are on `develop` \(protected.*\n1 unsaved file: app\.txt/);
   assert.equal(hook(root, { action: 'explode' }).code, 4);
 

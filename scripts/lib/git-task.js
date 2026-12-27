@@ -7,7 +7,9 @@
  *   · unsaved files are saved on the branch they belong to or carried over — the person chooses; never stashed, discarded or overwritten
  *     (git refuses the switch when a file would be overwritten, ignored files such as .env included, and then nothing has changed);
  *   · commits that belong to no branch are kept on a `saved-<sha>` branch before leaving them;
- *   · the server's copy is only ever fast-forwarded to; nothing is merged, rebased, reset, forced or pushed;
+ *   · the server's copy is only ever fast-forwarded to, with one exception: a new branch that starts from its plan takes in the latest version of the
+ *     branch it goes back to, and only when Git can combine them without a question; nothing is rebased, reset, forced or pushed;
+ *   · work that is saved but not finished, or not shared yet, is asked about before it is left;
  *   · unfinished work is read from Git itself (unsaved files, commits not in the base branch) — there is no state file to go stale.
  *
  * A project without Git, or one that answered "no" in Setup, gets status "off": the caller carries on in the folder as it is.
@@ -16,7 +18,7 @@
  * into the integration branch: that one is recorded, so its pull request reaches the team.
  *
  * API (cfg from loadConfig, map from adoMap.snapshot):
- *   inspectStart(cfg, map, request) → plan      request = { storyId, type?, base?, branch?, title?, changes?: 'save'|'carry', identity?: { name, email }, withoutPlan? }
+ *   inspectStart(cfg, map, request) → plan      request = { storyId, type?, base?, branch?, title?, changes?: 'save'|'carry', pending?: 'start', identity?: { name, email }, withoutPlan? }
  *        plan.status: off | current | stop | choose | ready         (stop and choose carry `message`; nothing has changed)
  *   start(cfg, plan)                → { ok, branch, created, saved?, kept?, notes[], error? }
  *   inspectLatest(cfg)              → { status: off | current | stop | ready, … }
@@ -29,6 +31,7 @@
  */
 const fs     = require('fs');
 const path   = require('path');
+const { spawnSync } = require('child_process');
 const gitOps = require('./git-ops');
 const naming = require('./git-naming');
 const text   = require('./git-task-report');
@@ -56,6 +59,8 @@ const choose = (need, message) => ({ status: 'choose', need, message });
 
 // ── Reading the repository ────────────────────────────────────────────────────
 
+/** The wording follows the person's role; without one it is the general wording. */
+const roleOf = cfg => (cfg.user || {}).role;
 const read  = (top, args) => { const res = gitOps.gitSafe(top, args); return res.ok ? res.out.trim() : ''; };
 const count = (top, args) => Number(read(top, ['rev-list', '--count', ...args])) || 0;
 
@@ -173,13 +178,13 @@ function returnsTo(cfg, where, remote, type, from) {
 }
 
 /** What happens to unsaved files: { changes } or the question to ask. */
-function decideChanges(cfg, where, request) {
+function decideChanges(cfg, where, request, work) {
   if (where.entries.length === 0) return { changes: 'none' };
   const files   = where.entries.map(e => e.path);
   const canSave = !!where.current && !where.guarded && !cfg.git.blockedOperations.includes('commit');
   if (!['save', 'carry'].includes(request.changes)) {
     // Evyasys's own records (the plan that was just written) belong to the task being started.
-    return onlyRecords(where) ? { changes: 'carry' } : choose('changes', text.unsaved({ files, canSave, branch: where.current }));
+    return onlyRecords(where) ? { changes: 'carry' } : choose('changes', text.unsaved({ files, canSave, branch: where.current, work }, roleOf(cfg)));
   }
   if (request.changes === 'carry') return { changes: 'carry' };
   if (!canSave) return choose('changes', text.cannotSave(where.current));
@@ -191,13 +196,32 @@ function decideChanges(cfg, where, request) {
   return isIdentity(request.identity) ? { changes: 'save', identity: request.identity } : choose('identity', text.NEEDS_IDENTITY);
 }
 
+/** Saved on a shared branch here, and nowhere else: a new branch from the server's copy would be without it. */
+function strandedOnShared(cfg, where, remote) {
+  const theirs = remote && gitOps.remoteRef(remote, where.current);
+  if (!theirs || !gitOps.refExists(where.top, theirs)) return null;
+  const { ahead, behind } = distance(where.top, theirs);
+  return ahead === 0 ? null : { branch: where.current, base: where.current, commits: ahead, onlyHere: ahead, shared: true, takeAlong: behind === 0 };
+}
+
 /** Work on the branch being left that is not in its base yet. */
 function unfinished(cfg, where, remote) {
-  if (!where.current || where.guarded) return null;
+  if (!where.current) return null;
+  if (where.guarded) return strandedOnShared(cfg, where, remote);
   const base = gitOps.resolveBase(where.top, baseOf(cfg, where.current), remote || cfg.git.remote);
   if (!base) return null;
   const waiting = count(where.top, [`${base.ref}..HEAD`]);
-  return waiting === 0 ? null : { branch: where.current, base: base.name, commits: waiting, onlyHere: remote ? count(where.top, ['HEAD', '--not', '--remotes']) : waiting };
+  return waiting === 0 ? null : { branch: where.current, base: base.name, commits: waiting, onlyHere: remote ? count(where.top, ['HEAD', '--not', '--remotes']) : waiting,
+    canShare: !!remote && ['commit', 'push'].every(op => !cfg.git.blockedOperations.includes(op)),
+  };
+}
+
+/** Is this worth a question? Going back to other work that is already there leaves nothing behind once everything is shared. */
+function pendingWork(work, { existing, from, request }) {
+  if (!work || request.pending === 'start' || request.changes) return null;
+  if (work.shared && request.base) return null;
+  if (existing && work.onlyHere === 0) return null;
+  return { ...work, takeAlong: !!work.takeAlong && !!from && from.name === work.branch };
 }
 
 function wantedBranch(cfg, map, request) {
@@ -235,19 +259,22 @@ function inspectStart(cfg, map, request) {
   let   into     = from ? returnsTo(cfg, where, server.remote, wanted.type, from) : null;
   if (from && !request.base && !request.withoutPlan && planStaysBehind(cfg, where, wanted.facts, from.ref)) {
     if (!where.current || where.guarded || !holdsOnlyRecords(where, from.ref)) {
-      return choose('base', text.planElsewhere({ storyId: what.storyId, base: from.name, current: where.current }, cfg.user.role));
+      return choose('base', text.planElsewhere({ storyId: what.storyId, base: from.name, current: where.current }, roleOf(cfg)));
     }
     into = from.name;
     from = { name: where.current, ref: where.current };
   }
-  const changes = decideChanges(cfg, where, request);
+  const leaving = from && from.name === where.current && from.ref === where.current ? null : unfinished(cfg, where, server.remote);
+  const pending = pendingWork(leaving, { existing, from, request });
+  const changes = decideChanges(cfg, where, request, pending);
   if (changes.status) return changes;
+  if (pending) return choose('pending', text.pending(pending, roleOf(cfg)));
   return {
     status: 'ready', ...what, type: wanted.type, branch: existing ? existing.branch : wanted.branch, existing: existing ? existing.where : null,
     base: from ? from.name : null, into, ref: from ? from.ref : null, server,
     baseDate: from && !server.reached ? read(where.top, ['log', '-1', '--format=%cs', from.ref, '--']) : '',
     current: where.current, files: where.entries.map(e => e.path), ...changes,
-    unfinished: from && from.name === where.current ? null : unfinished(cfg, where, server.remote),
+    unfinished: leaving,
     // Commits made without a branch are reachable from nowhere else once we leave them.
     loose: where.current ? 0 : count(where.top, ['HEAD', '--not', '--branches', '--remotes', '--tags']),
   };
@@ -285,6 +312,36 @@ function catchUp(top, remote, branch) {
   return forward(top, theirs).ok ? null : text.NEWER_ON_SERVER;
 }
 
+/** Would the incoming version replace something in this folder that Git does not know? A real merge overwrites ignored files (.env) without asking. */
+function inTheWay(top, ref) {
+  const added = read(top, ['diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', `HEAD...${ref}`]).split('\0').filter(Boolean);
+  const known = new Set(read(top, ['ls-files', '-z']).split('\0'));
+  const kind  = (p) => { try { return fs.lstatSync(path.join(top, p)).isDirectory() ? 'folder' : 'file'; } catch { return null; } };
+  const above = p => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'));
+  return added.some(p => (kind(p) === 'file' && !known.has(p)) || (kind(p) === 'folder' && read(top, ['ls-files', '--others', '--', p]) !== '')
+    || above(p).some(dir => kind(dir) === 'file' && !known.has(dir)));
+}
+
+/** Can Git combine the two by itself? Tried without touching a file; a Git too old to say so is trusted only while nothing is unsaved. */
+function combines(top, ref) {
+  const res = spawnSync('git', ['merge-tree', '--write-tree', 'HEAD', ref], { cwd: top, encoding: 'utf8', windowsHide: true });
+  return res.status === 0 || (res.status !== 1 && gitOps.statusEntries(top).length === 0);
+}
+
+/** The new branch holds the plan; this adds what the team did since. Returns a note when it could not, and then the branch is as it was. */
+function bringIn(cfg, top, base) {
+  const found = gitOps.resolveBase(top, base, cfg.git.remote);
+  if (!found) return null;
+  const { ahead, behind } = distance(top, found.ref);
+  if (behind === 0) return null;
+  const note = text.notBroughtIn(base, roleOf(cfg));
+  if (cfg.git.blockedOperations.includes('merge') || (ahead > 0 && !hasIdentity(top)) || !combines(top, found.ref) || inTheWay(top, found.ref)) return note;
+  const res = gitOps.gitSafe(top, ['-c', 'merge.autoStash=false', 'merge', '--ff', '--no-edit', '--no-overwrite-ignore', found.ref]);
+  if (res.ok) return null;
+  if (fs.existsSync(path.resolve(top, read(top, ['rev-parse', '--git-path', 'MERGE_HEAD'])))) gitOps.gitSafe(top, ['merge', '--abort']);
+  return note;
+}
+
 function start(cfg, plan) {
   const top    = read(cfg.repoRoot, ['rev-parse', '--show-toplevel']);
   const result = { ok: false, branch: plan.branch, created: false, notes: [] };
@@ -305,7 +362,8 @@ function start(cfg, plan) {
   if (made.error) return { ...result, error: text.switchFailed(made.error, result) };
 
   if (made.created) gitOps.gitSafe(top, ['config', '--local', `branch.${plan.branch}.evyasysbase`, plan.into]);
-  const note = plan.existing === 'here' ? catchUp(top, plan.server.remote, plan.branch) : null;
+  const note = plan.existing === 'here' ? catchUp(top, plan.server.remote, plan.branch)
+    : (made.created && plan.into !== plan.base ? bringIn(cfg, top, plan.into) : null);
   return { ...result, ok: true, created: made.created, notes: note ? [note] : [] };
 }
 

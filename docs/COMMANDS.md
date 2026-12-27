@@ -4,7 +4,7 @@
 > Every delivery command ends its messages with a footer — the command, phase, agents working, time taken, a near-by estimate of the time left and what is next.
 
 ## `/evyasys:Setup`
-First-run wizard described in [Set up your project](../README.md#set-up-your-project-once). Safe to re-run — it remembers earlier answers and only asks for changes. `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`) sets up one part only. Nothing is compulsory: a command that could use a missing part offers it once, says what happens without it, and remembers a "no" on your computer, for that project and that part. Running Setup switches it back on. The first time it offers **Quick**: a few questions, suggestions for the rest. It also offers optional context compression (see [Configuration](CONFIGURATION.md)).
+First-run wizard described in [Set up your project](../README.md#set-up-your-project-once). Safe to re-run — it shows what is set, asks only what is missing, and says for every question what it means, where it is used, what we recommend and what happens without it. `/evyasys:Setup status` only shows the settings. `/evyasys:Setup board` (or `messages`, `git`, `pull-requests`, `release`, `you`) sets up one part only. Nothing is compulsory: a command that could use a missing part offers it once, says what happens without it, and remembers a "no" on your computer, for that project and that part. Setup lists it as skipped and does not ask again; `/evyasys:Setup <part>` switches it back on. All settings: [Settings and what they mean](CONFIGURATION.md#settings-and-what-they-mean). The first time it offers **Quick**: a few questions, suggestions for the rest. It also offers optional context compression (see [Configuration](CONFIGURATION.md)).
 
 ## `/evyasys:Docs`
 **Builds the knowledge every other command works from.** It scans your code and writes, under `.evyasys/`:
@@ -150,8 +150,10 @@ Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section),
 
 > Start EVYA-1042 "Vendor login"? I'll create `feature-cp-5679` from the latest `develop`.
 
+- A new branch always starts from the newest version on the server. A story that starts from its saved plan gets that version too, when Git can combine them by itself; otherwise one line says so.
+- Anything still open is asked about first, with a recommendation: unsaved files, and saved work that is unfinished or only on your computer (share it first, start the new task, or stay). Nothing open, no question.
 - Your unsaved files are never lost: save them where they belong, take them along, or cancel. Nothing is stashed, discarded, forced or pushed. If a file would be overwritten, nothing happens and the file is named.
-- Work you leave unfinished stays on its branch and is mentioned; a branch that already exists is continued.
+- Work you leave unfinished stays on its branch; a branch that already exists is continued.
 - "Get the latest" updates your folder only when nothing can get mixed up. "Which branch am I on?" just answers.
 - People in design, planning or QA (your role in Setup) see the same in plain words, without Git terms.
 

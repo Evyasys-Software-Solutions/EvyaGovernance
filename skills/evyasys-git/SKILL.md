@@ -1,6 +1,6 @@
 ---
 name: evyasys-git
-description: Use this skill when the user wants to start a task on its own branch, save or share their work, get the latest version, or asks which branch or version they are on, in plain words — "start EVYA-1042", "save my work", "get the latest", "am I up to date", "which branch am I on". Also used by Build before any code is written. Proposes the branch and where it starts from the project's own settings, asks before anything changes, opens a draft pull request with the first save, never stashes, discards, forces, merges or writes to a protected branch, and in a project without Git only says so in one line.
+description: Use this skill when the user wants to start a task on its own branch, save or share their work, get the latest version, or asks which branch or version they are on, in plain words — "start EVYA-1042", "save my work", "get the latest", "am I up to date", "which branch am I on". Also used by Build before any code is written. Proposes the branch and where it starts from the project's own settings, asks before anything changes and about work that is still open, opens a draft pull request with the first save, never stashes, discards, forces, merges a pull request or writes to a protected branch, and in a project without Git only says so in one line.
 trigger: start a task, save the work, get the latest version, or where am I (plain words)
 user-invocable: false
 ---
