@@ -54,7 +54,7 @@ function notificationPayloads({ plan, items, ids, pmLabel }) {
       return { storyId: s.storyId, title: s.title, epicId: s.epicId, points: s.points, pmId: ids[s.storyId] || null, taskCount: taskIds.length, pmIds: taskIds, specCount: 0, status: hasFail ? 'sync-failed' : 'synced' };
     });
 
-  return { epics, stories, storiesOnly: plan.tasks.length === 0 };
+  return { epics, stories };
 }
 
 function renderSummary({ plan, items, ids, pmLabel }) {
@@ -63,12 +63,10 @@ function renderSummary({ plan, items, ids, pmLabel }) {
   const tree = plan.stories.map(s => {
     const tasks   = plan.tasks.filter(t => t.storyId === s.storyId);
     const taskIds = tasks.map(t => ids[t.taskId]).filter(Boolean);
-    const epic    = s.epicId ? `epic ${s.epicId} → #${ids[s.epicId] || '—'}` : 'no epic yet';
-    const detail  = tasks.length > 0 ? `${taskIds.length}/${tasks.length} tasks: ${taskIds.map(id => `#${id}`).join(' ') || '—'}` : 'tasks come with /evyasys:Plan';
-    return `  ${s.storyId} → #${ids[s.storyId] || '—'} (${epic}; ${detail})`;
+    return `  ${s.storyId} → #${ids[s.storyId] || '—'} (epic ${s.epicId} → #${ids[s.epicId] || '—'}; ${taskIds.length}/${tasks.length} tasks: ${taskIds.map(id => `#${id}`).join(' ') || '—'})`;
   }).join('\n');
 
-  return `${failures.length === 0 ? '✅' : '⚠️'} ${plan.tasks.length > 0 ? 'Plan' : 'Story'} published to ${pmLabel} — ${count('created')} created, ${count('updated')} updated, ${count('unchanged')} unchanged.\n${tree}` +
+  return `${failures.length === 0 ? '✅' : '⚠️'} Plan published to ${pmLabel} — ${count('created')} created, ${count('updated')} updated, ${count('unchanged')} unchanged.\n${tree}` +
     (failures.length > 0
       ? `\n${failures.map(f => `  ✖ ${f.kind} ${f.id}: ${f.error}`).join('\n')}\nRe-run /evyasys:Plan to retry the failed items — nothing already created will be duplicated.`
       : '');

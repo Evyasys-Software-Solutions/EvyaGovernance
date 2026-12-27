@@ -28,7 +28,7 @@ function output({ manifest = {}, contract = '# Design contract\n\nBody.', mockup
   return parts.join('\n');
 }
 
-// Without Git and a board a ready design asks two things: is it final, and shall it be planned now.
+// Without Git a ready design asks one thing: is it final.
 async function run(repoRoot, agentResult, answer = () => false) {
   const saved = process.env.EVYASYS_REPO_ROOT;
   process.env.EVYASYS_REPO_ROOT = repoRoot;
@@ -71,7 +71,7 @@ test('a ready design in a project with Git is offered for saving, a draft is not
   assert.equal(git('branch', '--show-current'), 'main');
   asked.length = 0;
   await round('ready', true);
-  assert.deepEqual(asked.map(q => q.split('\n')[0].replace(/\?.*/, '')), ['Is this the final version of "Vendor onboarding"', 'Save the design', 'Shall I go on and plan the work now']);
+  assert.deepEqual(asked.map(q => q.split('\n')[0].replace(/\?.*/, '')), ['Is this the final version of "Vendor onboarding"', 'Save the design']);
   assert.equal(git('branch', '--show-current'), 'feature-cp-design-vendor-onboarding');
   assert.equal(git('log', '-1', '--format=%B'), 'docs(design): Vendor onboarding\n\nEvyasys-Design: vendor-onboarding');
   assert.equal(git('status', '--porcelain'), '');
@@ -166,7 +166,7 @@ test('ready is computed, not declared: unanswered baseline, open questions or a 
   assert.match(pipeline.status(repo, 'vendor-onboarding').unmet.join(' '), /review has not returned READY/);
 
   const done = await run(repo, output({ mockup: MOCKUP, manifest: { status: 'ready', review: 'READY' } }));
-  assert.match(done, /Ready for planning/);
+  assert.match(done, /Everything is answered and checked/);
   const st = pipeline.status(repo, 'vendor-onboarding');
   assert.equal(st.ready, true);
   assert.ok(fs.existsSync(st.contract) && fs.existsSync(st.mockup));
@@ -320,7 +320,7 @@ test('final: only our own tries go, a file somebody changed by hand stays, and t
 
   const text = await run(repo, last, q => /final version/.test(q));
   assert.match(text, /This is now the final version\.\n\s+Earlier tries removed: 3\.\n\s+Kept beside it.*rounds\/mockup-v1\.html/);
-  assert.match(text, /Next: there is no story/);
+  assert.match(text, /The design is complete/);
   assert.deepEqual(triesOf(repo), ['mockup-v1.html']);
   assert.equal(pipeline.status(repo, 'vendor-onboarding').final, true);
   assert.match(fs.readFileSync(path.join(dirOf(repo), '..', 'README.md'), 'utf8'), /\| final \| 3 \|/);

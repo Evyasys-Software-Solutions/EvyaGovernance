@@ -1,6 +1,6 @@
 ---
 name: evyasys-design
-description: Use this skill to design a feature before it is planned. Maps the existing application (screens, workflow, rules, roles), reads the real theme and components from the code, asks only the real choices (about eight at most; what the code or a sensible default answers — sorting, paging, validation, empty/loading/error states, permissions — is decided and shown, not asked), then produces a design contract and a clickable HTML mockup built only from the application's own design tokens and components, and iterates with one person until it is ready. Four specialists work in sequence: app mapper, workflow designer, UI designer, independent consistency reviewer. The hook validates baseline coverage and mockup safety, keeps every try until the person confirms the final version under .evyasys/knowledge/design/<id>/, computes "ready for Plan", and then offers the board, saving with Git and planning. Triggered by `/evyasys:Design`.
+description: Use this skill to design a feature before it is planned. Maps the existing application (screens, workflow, rules, roles), reads the real theme and components from the code, asks only the real choices (about eight at most; what the code or a sensible default answers — sorting, paging, validation, empty/loading/error states, permissions — is decided and shown, not asked), then produces a design contract and a clickable HTML mockup built only from the application's own design tokens and components, and iterates with one person until it is ready. Four specialists work in sequence: app mapper, workflow designer, UI designer, independent consistency reviewer. The hook validates baseline coverage and mockup safety, keeps every try until the person confirms the final version under .evyasys/knowledge/design/<id>/, computes "ready for Plan", offers to save with Git, and suggests the next step. Design documents only: it writes no story or task, touches no board and starts no other command. Triggered by `/evyasys:Design`.
 trigger: /evyasys:Design
 ---
 
@@ -18,8 +18,12 @@ Design is the step before Plan. It removes guessing: Plan derives acceptance cri
 | 3 | Specify flow, states, roles, rules | `evyasys-workflow-designer` (opus) |
 | 4 | Build the clickable mockup from real components and tokens | `evyasys-ui-designer` (sonnet) |
 | 5 | **Gate 2** — independent review, show, revise; repeats until the user says ready | `evyasys-design-reviewer` (opus) ⇄ user |
-| 6 | No story yet: offer to write it from the design, in business language | conductor ⇄ user |
-| Hook | Validate, save, compute readiness; once ready: final version? board? save? plan now? — then one message to the team | hook |
+| Hook | Validate, save, compute readiness; once ready: final version? save? — then one message to the team | hook |
+| 6 | Complete: suggest the next step in plain words and stop | conductor |
+
+## Boundary
+
+Design makes design documents, nothing else. It writes no epic, story or task, changes nothing on a board, and never starts or continues into another command. `/evyasys:Plan with design "<id>"` creates the stories and tasks, when the person asks for it.
 
 ## What is stored (`.evyasys/knowledge/design/<id>/`)
 
@@ -33,5 +37,5 @@ The reviewer returned `READY`, every applicable baseline question has a decision
 
 ## Hook
 
-`hooks.js` sequences `scripts/lib/design-pipeline.js` (collect → prepare → persist → finalise), `design-versions.js` (the tries), `design-story.js` (the story, with Plan's own checks) and `design-report.js`. Design and story are written to local files without a confirmation. Once the design is ready, everything is asked before anything is done: final version, board, saving with Git, planning.
+`hooks.js` sequences `scripts/lib/design-pipeline.js` (collect → prepare → persist → finalise), `design-versions.js` (the tries) and `design-report.js`; `design-stories.js` only reads which stories already use the design, so the suggestion fits. The design is written to local files without a confirmation. Once it is ready, everything is asked before anything is done: final version, saving with Git.
 It is run by `hooks/run-skill-hook.js` — see `.ai/core/run-the-hook.md`.

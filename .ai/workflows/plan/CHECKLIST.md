@@ -17,6 +17,7 @@ mechanical items (✱) with code and will reject the plan if they fail.
 - [ ] ACs cover happy path, validation, permissions, failure and edge behaviour
 - [ ] No implementation detail in the story (no class names, tables, routes, code)
 - [ ] Impacted Areas flags set correctly — a missed flag skips a downstream quality gate
+- [ ] Planned from a design: every story carries `Design: <id>`, and a story that already named this design was continued, not written twice
 - [ ] Out of Scope and Assumptions are explicit; nothing relies on an unrecorded guess
 - [ ] Story IDs allocated sequentially from the snapshot — no collisions
 

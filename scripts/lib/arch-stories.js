@@ -54,9 +54,6 @@ function keyOf(title, module, domain) {
   return `${domainOf(domain).prefix}${crypto.createHash('sha1').update(`${clean(title).toLowerCase()}|${clean(module).toLowerCase()}`).digest('hex').slice(0, 6).toUpperCase()}`;
 }
 
-/** Would a business reader stumble over this text? Used for every story that is written for the board, wherever it is made. */
-const isTechnical = value => CODE_TOKENS.test(value) || ENGINEERING.test(value);
-
 const businessText = d => [['title', d.title], ['reason', d.why], ...d.acceptance.map((a, i) => [`acceptance ${i + 1}`, a])];
 
 /** Words that may be technical or may be the business's own: shown, never a reason to refuse a draft. */
@@ -68,7 +65,7 @@ function check(d) {
   if (!d.why) problems.push('no reason in business terms (why it matters to the people who use the system)');
   if (d.acceptance.length < MIN_CRITERIA) problems.push(`at least ${MIN_CRITERIA} acceptance criteria are needed`);
   for (const [label, value] of businessText(d)) {
-    if (isTechnical(value)) problems.push(`${label} uses technical words — say what the business sees; put the technical shape in the developer notes`);
+    if (CODE_TOKENS.test(value) || ENGINEERING.test(value)) problems.push(`${label} uses technical words — say what the business sees; put the technical shape in the developer notes`);
   }
   return problems;
 }
@@ -223,4 +220,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { isTechnical, declinedKeys, normalise, decide, render, save, list, keyOf, check };
+module.exports = { declinedKeys, normalise, decide, render, save, list, keyOf, check };

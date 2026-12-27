@@ -3,8 +3,8 @@
  * and answer "is this design ready for Plan?" from recorded data, not from prose.
  *
  * The agent emits one `EVYADESIGN` manifest and up to three blocks (see .ai/workflows/design/PROMPT.md):
- *   <!-- EVYADESIGN { id, title, module, featureTypes, status, review, decisions[], openQuestions[], matched[], stories[] } -->
- *   (matched = what the mock-up takes from the project's own look, checked by design-ui.js; stories = a story made from the design, design-story.js)
+ *   <!-- EVYADESIGN { id, title, module, featureTypes, status, review, decisions[], openQuestions[], matched[] } -->
+ *   (matched = what the mock-up takes from the project's own look, checked by design-ui.js)
  *   === EVYA_DESIGN: CONTRACT ===   the design contract body (Markdown)
  *   === EVYA_DESIGN: MOCKUP ===     one self-contained HTML mockup — or, to keep the conductor's context small, the UI designer writes
  *                                    .evyasys/knowledge/design/<id>/draft-mockup.html and the manifest sets "mockupDraft": true
@@ -14,7 +14,7 @@
  * CHANGELOG.md and design.json (machine-readable state for Plan, Build and Qa); earlier versions wait in rounds/, which Git ignores, until the
  * person confirms the final one (design-versions.js, which also describes the folders of earlier releases). Beside them `inputs/` — the folder the person drops requirement documents,
  * wireframes, screenshots, specs and sample data into when a design or discovery starts (created with a README, never written by an agent, never indexed) — and
- * a generated `design/README.md` that lists every design grouped by module. Saving the same output twice changes nothing (the hook runner replays hooks). Local files only — this pipeline never touches the PM tool or a notifier.
+ * a generated `design/README.md` that lists every design grouped by module. Saving the same output twice changes nothing (the hook runner replays hooks). Local files only — this pipeline never touches the PM tool, a story or a notifier.
  *
  * Config source: none (pure apart from the files above). The baseline checklist is .ai/workflows/design/baseline.json,
  * extended or overridden per project by .evyasys/knowledge/design/baseline.json.

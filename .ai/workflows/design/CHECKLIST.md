@@ -28,9 +28,9 @@
 - [ ] Every state in the contract can be switched on in the page (empty, loading, error, no permission, populated)
 - [ ] On a revision, only the requested change differs from the previous version, and the changelog says what changed
 
-## Story (only when the user said yes)
-- [ ] Business language throughout; acceptance criteria come from the contract and include something that goes wrong
-- [ ] ID from the board snapshot; the epic only if it is on the board; points agreed; the user saw the text before it was emitted
+## Boundary
+- [ ] The output holds the design only: no epic, story or task, and no other command was started
+- [ ] Complete → one suggested next step in plain words, then stop. Not complete → what is still open, and no next command
 
 ## Output contract
 - [ ] One `EVYADESIGN` manifest with `id`, `title`, `module`, `featureTypes`, `status`, `review`, `decisions`, `openQuestions`

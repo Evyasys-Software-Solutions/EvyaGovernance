@@ -22,7 +22,7 @@ Nothing has to be set up first. If something would help (your team's board, for 
 
 | Step | You say or type | What happens |
 |---|---|---|
-| **1. Story** | "I have an idea for …" → `/evyasys:Design`, or `/evyasys:Plan` | Your idea becomes a short description of what people need, called a *story*, with a number such as EVYA-1042 |
+| **1. Story** | "I have an idea for …" → `/evyasys:Design` if it needs screens, then `/evyasys:Plan` | Design turns the idea into a clickable mockup. Plan turns it into a short description of what people need, called a *story*, with a number such as EVYA-1042 |
 | **2. Branch** | "start EVYA-1042" | A separate copy to work on, so nobody else is disturbed. Then you are asked whether to build it now |
 | **3. Command** | `/evyasys:Build EVYA-1042` | Assistants write the change, check each other's work and run your tests |
 | **4. Save** | "save my work" | Your work is stored and sent to the team. The first time, the story becomes *In Progress* on the board and the team gets one message. Say it as often as you like |
@@ -35,7 +35,7 @@ Evyasys never takes the last step for you: only a person can merge (accept) a ch
 
 | You … | Start with | You get |
 |---|---|---|
-| have ideas or **design** screens | `/evyasys:Design` | A few questions with suggestions, a clickable mockup in the look of your app, as many tries as you like. Say "this is final" and it is saved, the team is told, and planning can start |
+| have ideas or **design** screens | `/evyasys:Design` | A few questions with suggestions, a clickable mockup in the look of your app, as many tries as you like. Say "this is final" and it can be saved, the team is told, and it suggests what to do next. It writes no stories and changes nothing on the board |
 | **plan** the work | `/evyasys:Plan` | Stories and tasks, on your board after your yes |
 | **develop** | `/evyasys:Build EVYA-1042` | Code, reviews, real checks and a pull request |
 | **test** | `/evyasys:Qa guide`, then `/evyasys:Qa` | Test scenarios in Excel, safe test runs, grouped bugs, GO / NO-GO |
@@ -103,8 +103,8 @@ You can skip any part, or do one at a time: `/evyasys:Setup board` (or `messages
 ## Your first feature
 
 ```
-/evyasys:Design   "vendor approval queue"   # optional: questions, clickable mockup, story
-/evyasys:Plan                                # epic → stories → tasks on your board
+/evyasys:Design   "vendor approval queue"   # optional: questions, clickable mockup
+/evyasys:Plan                                # (the design or a requirement) epic → stories → tasks on your board
 /evyasys:Build EVYA-1042                     # code, review, security, real checks → pull request
 /evyasys:Qa signoff EVYA-1042                # tests → Done, release notes
 ```
@@ -120,10 +120,10 @@ You don't have to remember commands. Describe the work and Evyasys works out wha
 | "How does invoice approval work?" | A question | Answered from the module documents, then the code. Nothing is written. |
 | "Change the late-fee limit to 30 days" | A small change | One quick story, then Build |
 | "Add a filter to the vendor list" | A change | Plan, then Build |
-| "We need a vendor onboarding module" | A new requirement | Design, Plan, then Build |
-| "We're thinking about vendor self-registration" | Still exploring | Design only, until you say it's ready |
+| "We need a vendor onboarding module" | A new requirement | Design first. Plan, then Build, when you ask for them |
+| "We're thinking about vendor self-registration" | Still exploring | Design only |
 
-When a design is ready, it offers to write the story from it, or to split a bigger one into epics, stories and tasks. Nothing reaches the board until you confirm. After any step that wrote something, it asks "Is this what you wanted?" so you can fix things early.
+Design makes the design and nothing else. When it is complete, it suggests the next step, usually `/evyasys:Plan`, which writes the stories and tasks from it. Nothing reaches the board until you confirm. After any step that wrote something, it asks "Is this what you wanted?" so you can fix things early.
 
 ## The commands
 
@@ -135,7 +135,7 @@ Every command explains itself: `/evyasys:<Command> --help` (for example `/evyasy
 | `/evyasys:Docs` | Generate docs, rules, guides and module knowledge; bring old module docs up to the standard |
 | `/evyasys:Architecture` | Scan the structure, write the architecture documents, advise generics, module layout, queries and theme, design a core where none exists. **Your `client/` folder always wins over ours** |
 | `/evyasys:Security` | Scan for what is proven (not for what is merely imaginable), find the security controls that exist and the ones missing, write the security documents, draft stories for gaps. Works with Architecture. **Your `client/` folder always wins over ours** |
-| `/evyasys:Design` | Read your app's real theme and behaviour, ask only the choices that are yours, then produce a contract and a mockup in your app's own style; only the final one is kept and shared; writes the story if there is none |
+| `/evyasys:Design` | Read your app's real theme and behaviour, ask only the choices that are yours, then produce a contract and a mockup in your app's own style; only the final one is kept and shared. Design only: no stories, nothing on the board; it suggests the next step |
 | `/evyasys:Plan` | Requirement → epic → stories → tasks, with no duplicates and a quality check before anything is published |
 | `/evyasys:Build` | Code (and only the tests the change needs), spec, quality and security review, real checks, module docs, pull request |
 | `/evyasys:Qa` | One Excel of test scenarios per module (a tab per feature), unit + integration + E2E runs with progress and coverage, safe runs (never production, never the live database), grouped bugs, GO / NO-GO, sign-off, release notes. `/evyasys:Qa guide` teaches as it asks |

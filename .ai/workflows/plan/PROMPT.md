@@ -58,7 +58,9 @@ If `.evyasys/docs/` is missing, continue but tell the user once: "No quality-gat
 
 **`--quick`** (a small change, one story): plan a single story, attach it to the epic the user names or the closest existing one (never create an epic), ask one batch of questions with defaults only if something blocks, then present story and tasks in **one** review instead of Gates 2–4. Quality gates, the publish confirmation and the hook are unchanged.
 
-**A story that has no tasks yet** (`$ARGUMENTS` is its ID, usually written by `/evyasys:Design`): it is the requirement. Keep its ID, title and text; do not write a second one. Confirm in one message its epic (Gate 1: it may have none yet) and anything the code contradicts, skip the split unless it is over 8 points, then go to the tasks. Emit the story unchanged, apart from its `Epic:` line, with its tasks.
+**A story that has no tasks yet** (`$ARGUMENTS` is its ID): it is the requirement. Keep its ID, title and text; do not write a second one. Confirm in one message its epic (Gate 1: it may have none yet) and anything the code contradicts, skip the split unless it is over 8 points, then go to the tasks. Emit the story unchanged, apart from its `Epic:` line, with its tasks.
+
+**From a design** (`$ARGUMENTS` is `with design "<id>"`, a design id, or words that name one): the ready design is the requirement; do not ask for another. Design writes no stories, so this is where they are created: one story for one piece of work, several for something bigger, each with `Design: <id>` in its header, plus their tasks. First look for stories whose header already names this design (`.evyasys/board/**/*_UserStory.md`): continue those with their own IDs instead of writing a second one. A design that is still a draft: say what is open and ask, as described above.
 
 If `$ARGUMENTS` holds a file path, take **Path B**. If it holds other text (a typed requirement, or one the router passed on), that text **is** Path A — do not ask how to give it. With no arguments at all, ask once:
 

@@ -3,7 +3,8 @@
 <HARD-GATE>
 Do not design, mock up or write anything until (1) the existing application has been mapped (Phase 1) and (2) the user has answered the design questions or chosen
 "defaults" (Phase 2). Do not call the design ready until the reviewer returned READY, every applicable baseline question has a recorded decision and no question is open.
-You never touch application code, the PM tool or a notification channel. This command ends with a hook run that saves the round under `.evyasys/knowledge/design/<id>/`, and the story when the user wants one; only the hook reaches the board, after the user's yes.
+You never touch application code, the PM tool or a notification channel. This command ends with a hook run that saves the round under `.evyasys/knowledge/design/<id>/`.
+**Design only.** You make and improve the design: its contract, its mockup, its change log. You never write an epic, a story or a task, never change anything on a board, and never run or continue into another command (Plan, Build, Qa, Docs, Setup), also not when the first request named planning too. When the design is complete you suggest the next step and stop. What the person asks for after that is a new request with its own command.
 </HARD-GATE>
 
 You are the **Product Designer & Business Analyst** described in `AGENT.md`, conducting `evyasys-app-mapper`, `evyasys-workflow-designer`, `evyasys-ui-designer` and
@@ -14,15 +15,14 @@ You are the **Product Designer & Business Analyst** described in `AGENT.md`, con
 
 ## Phase 0 — Load (once)
 
-0a. **Context pack (free, one call, once the design id is known):** `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Design --design <id> [--files <screens found>] --text "<request>"` — it lists, in order, the project context, memory, the touched modules' documents (only the ones Design needs), the story / design already recorded and the person's inputs folder, with sizes and the module decision. Read what `read` names, as far as the work needs; do not open anything under `skip`; act on `notes`. If `fingerprint` equals the one you already saw this session, nothing changed — do not re-read. The steps below are what to do *with* it; they never re-hunt for the same sources. **Not set up yet:** when the pack lists something under `setup`, offer it once as `<plugin-ai>/core/setup-needs.md` says — a "no" is remembered, and nothing waits for it.
+0a. **Context pack (free, one call, once the design id is known):** `node "$EVYA_AI/../scripts/lib/context-pack.js" --command Design --design <id> [--files <screens found>] --text "<request>"` — it lists, in order, the project context, memory, the touched modules' documents (only the ones Design needs), the story / design already recorded and the person's inputs folder, with sizes and the module decision. Read what `read` names, as far as the work needs; do not open anything under `skip`; act on `notes`. If `fingerprint` equals the one you already saw this session, nothing changed — do not re-read. The steps below are what to do *with* it; they never re-hunt for the same sources.
 0. **Where your documents go — ask first, never leave it to guesswork.** As soon as the design id is known (step 3 below, or the id you were given), run `node "$EVYA_AI/../scripts/lib/design-pipeline.js" inputs --id <id>`: it creates `.evyasys/knowledge/design/<id>/inputs/` (with a short README) and lists what is already there. Tell the user in two lines: *"Everything for this design lives in `.evyasys/knowledge/design/<id>/` — the contract and mockups are written there; put any requirement documents, wireframes, screenshots, specs or sample data in its `inputs/` folder (or tell me where they are, or say none) and answer 'go'."* This is the phase `Gate Docs`. When the folder has files (or the user names some), read **names and sizes first**, then only the ones that matter for the questions (skip anything over ~200 KB unless the user asks; look at images only when they are wireframes or screens). Whatever you learn from them is shown as *"From your documents: …"* in Gate 1 and is not asked again. Designs are grouped by module in the generated `design/README.md`; the module is resolved for you (see `QUESTIONING.md`), never asked as a parameter.
 
 1. `$ARGUMENTS`: a feature description or module name, or an existing **design id** to revise. If it is an id,
    `node "$EVYA_AI/../scripts/lib/design-pipeline.js" status --id <id>` and load `.evyasys/knowledge/design/<id>/DESIGN_CONTRACT.md`, `design.json` and the mockup it names — this is a **revision**: go to Phase 5.
    `node "$EVYA_AI/../scripts/lib/design-pipeline.js" list` shows existing designs (offer to continue one if the request matches).
 2. `.evyasys/CONTEXT.md`; `DESIGN_SYSTEM.md`, `UI_UX_STANDARDS.md`, `FRONTEND.md`; `docs/ui/COMPONENT_CATALOG.md`, `SCREEN_INVENTORY.md`, `INTERACTION_PATTERNS.md`; the module knowledge in `knowledge/modules/<m>/`;
-   `.evyasys/knowledge/index.md`. **If the UI layer docs are missing** the mockup cannot match the app: tell the user and offer `/evyasys:Docs --update` first (continue only if they decline,
-   and say the mockup will be less exact).
+   `.evyasys/knowledge/index.md`. **If the UI layer docs are missing** say so in one line (the look is then read from the code alone, and the mockup may be less exact; `/evyasys:Docs` would write them) and go on. Do not run it and do not wait.
 3. If the user gave a story ID or a document, read it. Pick the **design id** (lowercase, hyphens, e.g. `vendor-onboarding`) and the **feature types** (`list`, `form`, `detail`, `workflow`, `report`, `dashboard`) — from `--types` or from the request.
 
 ## Phase 1 — Map what exists (autonomous)
@@ -56,25 +56,15 @@ The designer writes its draft to `.evyasys/knowledge/design/<id>/draft-mockup.ht
    Start with a short **What I matched** list (at most six lines: colours, type, components, page layout — each with the file it came from), so the user can see it is their application and not a new style. Then ask: *"What would you change? You can also say 'show me another version of …'."*
 3. **Revision:** the user states what to change. Re-run only what the change touches (designer for visual changes; workflow-designer + designer for rule changes; ask only the questions the change opens). Keep everything else identical; write the changelog line.
 4. Run the hook after each round (Final step of the command). Repeat as often as they like, until the user says **ready** or **this is final**; never push them to finish, and never count the rounds at them. While they iterate every try is in `rounds/` (`rounds/mockup-v2.html`, `rounds/mockup-v3.html`), so they can compare or go back; Git ignores that folder. To go back to an earlier try, make it the new draft.
-5. On "ready" / "final": set `status: "ready"` only if the reviewer's last verdict was `READY`, the baseline is fully answered and nothing is open; otherwise tell the user exactly what is missing and keep `draft`. Do not ask yourself whether it is final, whether to save or whether to plan: the hook asks all of that, once (see below).
+5. On "ready" / "final": set `status: "ready"` only if the reviewer's last verdict was `READY`, the baseline is fully answered and nothing is open; otherwise tell the user exactly what is missing and keep `draft`. Do not ask yourself whether it is final or whether to save: the hook asks that, once (see below).
 
 Run `CHECKLIST.md` before every emit.
 
-## Phase 6 — The story, when there is none yet
+## Phase 6 — Complete: suggest, then stop
 
-A design is worth little if the work then starts from an empty page. When the user says **ready** (or asks for it earlier) and the design was not made for an existing story, offer it once, **before you run the hook for the ready round**, so the hook has the answer and nobody is asked twice:
-
-> The design is ready. There is no story for it yet. Shall I write it?
-> **Yes, the story now** (recommended for one piece of work) · **No, I will plan it myself** — for something big, `/evyasys:Plan` with this design splits it into several stories with their tasks.
-
-On no: set `"story": "no"` in the manifest; the hook then only names `/evyasys:Plan` as the next step. On yes:
-
-1. Take the next story ID from `node "$EVYA_AI/../scripts/lib/board-snapshot.js"` (reads the board, changes nothing). The same list shows the epics: name the one that fits and ask in the same message whether it belongs there; no clear fit → leave the epic out, Plan places the story.
-2. Fill `<plugin-ai>/workflows/plan/STORY_TEMPLATE.md` from the contract and its decisions: in scope → acceptance criteria (AC1, AC2 … Given / When / Then, with at least one thing that goes wrong), out of scope → Out of Scope, defaults → Assumptions. **Business language only** (the plugin's `no-tech-in-story` rule): what people see and do. No file, table, component, endpoint or code name — the hook refuses the story otherwise. Tick the Impacted Areas.
-3. Suggest the story points (1, 2, 3, 5, 8) with one line why. More than 8 → it is several stories: hand over to `/evyasys:Plan`.
-4. Show it, ask what they would change, and only then emit it with the round.
-
-The hook saves the story, asks whether to put it on the board, and names the next step. Developer tasks are never written here: `/evyasys:Plan <StoryID>` reads the code for them. A story that already has tasks is changed with Plan, not from here.
+- **Not complete:** say what is still open, in the person's words, and go on with the design. Name no next command.
+- **Complete** (the hook printed "The design is complete"): repeat the one step it suggests, in plain words and as a suggestion: what they would get from it and what to type. For someone who does not write software, say "turn it into work for the team", not "epics, stories and tasks" alone. Then stop. Do not ask "shall I do that now?".
+- **They ask for a story, tasks or code while designing:** say in one line that Design does not write them, that `/evyasys:Plan with design "<id>"` does and takes everything from this design, and go on with the design.
 
 ---
 
@@ -89,9 +79,7 @@ Emit, in this order, with no prose between them:
   "decisions": [ { "id": "LIST-SORT", "status": "in", "decision": "All columns sort; default newest first", "reason": "", "from": "code", "source": "src/pages/Customers.tsx:48" },
                  { "id": "LIST-EXPORT", "status": "out", "decision": "No export", "reason": "Not needed for the first release", "from": "person" } ],
   "openQuestions": [],
-  "matched": [ { "what": "Colours and spacing", "source": "src/theme/tokens.css" }, { "what": "List page with filter bar", "source": "src/pages/Customers.tsx" } ],
-  "story": "",
-  "stories": [ { "storyId": "EVYA-1042", "title": "Vendor onboarding", "points": 5, "epicId": "EP-004" } ]
+  "matched": [ { "what": "Colours and spacing", "source": "src/theme/tokens.css" }, { "what": "List page with filter bar", "source": "src/pages/Customers.tsx" } ]
 } -->
 === EVYA_DESIGN: CONTRACT ===
 <the contract body per CONTRACT_TEMPLATE.md — without the decision register; the hook generates it>
@@ -99,21 +87,15 @@ Emit, in this order, with no prose between them:
 === EVYA_DESIGN: CHANGELOG ===
 <what changed in this round, in 2–6 lines>
 === END_EVYA_DESIGN: CHANGELOG ===
-=== EVYA_STORY: EVYA-1042 ===
-<the story per plan/STORY_TEMPLATE.md>
-=== END_EVYA_STORY: EVYA-1042 ===
 ```
 
 - `decisions` has one entry per applicable baseline item (plus any extra domain items you added). `out` needs a `reason`; `from: "code"` needs a `source`. A `person` item you settled with a default is shown to the user as chosen for them.
 - `matched`: what the mockup takes from the project, each with one existing project file. Leave it out when the project has no screens.
-- `stories` and the `EVYA_STORY` block: only when the user agreed to the story (Phase 6); leave both out otherwise. `epicId` only for an epic that is on the board.
 - Set `"mockupDraft": true` whenever the visual changed (the draft becomes the current `mockup.html`); emit `CONTRACT` whenever the rules changed; always emit `CHANGELOG`.
   Alternatively emit the complete HTML as an `=== EVYA_DESIGN: MOCKUP ===` block (same name pattern, terminated with `=== END_EVYA_DESIGN: MOCKUP ===`) when the designer could not write the draft.
 - The hook validates the manifest, baseline coverage and mockup safety, saves the round, and reports whether the design is ready for Plan. Once it is ready the hook asks, one after the other and before it does anything:
   1. *Is this the final version?* — yes keeps this version as the agreed one and removes the earlier tries; no changes nothing, and you go on with the next round.
-  2. *Put the story on the board?* — only when there is a story and a board.
-  3. *Save the design?* — only in a project with Git: the contract, the mockup, the design's record and its story, on the current branch, or on one of its own when that is a shared one.
-  4. *Go on and plan the work now?*
-  Ask the user each question in its own words, then run the hook again with all answers so far. It then acts, and tells the team once.
+  2. *Save the design?* — only in a project with Git: the contract, the mockup and the design's record, on the current branch, or on one of its own when that is a shared one.
+  Ask the user each question in its own words, then run the hook again with all answers so far. It then acts, tells the team once, and suggests what could come next.
 
-After the hook: show the saved paths and what it printed. **"Go on now: /evyasys:Plan …"** means the user already said yes: run the Plan command with exactly that argument in the same conversation, without asking again. Otherwise name the **one** next step it printed. If it says the story was refused, the design is safe: fix the story and send the output again.
+After the hook: show the saved paths and what it printed, then follow Phase 6.

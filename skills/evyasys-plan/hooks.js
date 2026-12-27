@@ -1,7 +1,7 @@
 /**
  * Post-agent hook for evyasys-plan.
  *
- * Flow (phases never reordered; all logic lives in scripts/lib/plan-*.js; phases 5 and 6 are plan-publish.js, shared with /evyasys:Design):
+ * Flow (phases never reordered; all logic lives in scripts/lib/plan-*.js; phases 5 and 6 are plan-publish.js):
  *  1. Load config; parse the EVYAPLAN manifest and the EPIC / STORY / TASKS / KB blocks
  *  2. Quality gate (deterministic lint + ID collisions against the LOCAL board) — any error stops
  *     the run before a single write

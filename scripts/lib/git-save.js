@@ -16,8 +16,7 @@
  *
  * API (cfg from loadConfig, map from adoMap.snapshot):
  *   inspectSave(cfg, map, request) → plan     request = { kind?: 'story'|'plan'|'design'|'qa'|'setup', storyId?, ids?, title?, message?, details?, type?, base?,
- *                                                         withoutPlan?, identity?, stories?, upcoming?, leaving? }     ids = epic, story or design ids for the other kinds;
- *                                                         stories = the stories written from a design, saved with it;
+ *                                                         withoutPlan?, identity?, upcoming?, leaving? }     ids = epic, story or design ids for the other kinds;
  *                                                         upcoming = files the caller changes between the question and the save,
  *                                                         leaving = files it takes away in that time (only those Git knows are part of the save)
  *        plan.status: off | current | stop | choose | ready     (stop and choose carry `message`; nothing has changed)
@@ -47,7 +46,6 @@ const BELONGS = {
 // This person's own Claude settings are not the project's.
 const PERSONAL       = '.claude/settings.local.json';
 const SETUP_BRANCH   = 'chore/evyasys-setup';
-const WITH_STORY     = ['.evyasys/.ado-map.json', '.evyasys/CONTEXT.md'];
 const KINDS          = ['story', ...Object.keys(BELONGS)];
 const INPUTS_RE      = /(?:^|\/)\.evyasys\/(?:[^/]+\/)*inputs\//;
 // A mock-up the designer is still writing; the design hook turns it into the saved one.
@@ -66,18 +64,15 @@ const lines  = out => out.split(/\r?\n/).filter(Boolean);
 
 // ── Which files ───────────────────────────────────────────────────────────────
 
-/** A story written from a design travels with it; whatever else is open on the board is somebody's other work. */
-function belongs(rel, kind, stories) {
-  if (kind === 'setup' && rel === PERSONAL) return false;
-  if (BELONGS[kind].some(b => rel.startsWith(b))) return true;
-  return stories.length > 0 && (WITH_STORY.includes(rel) || stories.some(id => rel.startsWith('.evyasys/board/') && rel.includes(`/stories/${id}/`)));
+function belongs(rel, kind) {
+  return !(kind === 'setup' && rel === PERSONAL) && BELONGS[kind].some(b => rel.startsWith(b));
 }
 
 /** Does this path (from the top of the repository) belong to that kind of work? */
-function ownerOf(where, { kind, stories = [] }) {
+function ownerOf(where, { kind }) {
   if (kind === 'story') return () => true;
   const project = where.recordsPrefix.slice(0, -'.evyasys/'.length);
-  return p => (kind === 'setup' && gitTask.TOP_FILES.includes(p)) || (p.startsWith(project) && belongs(p.slice(project.length), kind, stories));
+  return p => (kind === 'setup' && gitTask.TOP_FILES.includes(p)) || (p.startsWith(project) && belongs(p.slice(project.length), kind));
 }
 
 function pickFiles(where, work) {
@@ -109,7 +104,6 @@ function describeWork(cfg, map, request, current) {
   const details = Array.isArray(request.details) ? request.details : [];
   return {
     kind, owner, ids: kind === 'story' ? ids.slice(0, 1) : ids, boardId: story ? map.lookup(story) : null, storyFile: facts.file || null, details,
-    stories: Array.isArray(request.stories) ? request.stories.map(String) : [],
     title: request.title || facts.title || '', message: request.message || '', type: naming.typeFor(cfg.git, request.type) || facts.type || naming.typeOfBranch(cfg.git, current),
   };
 }
@@ -216,7 +210,9 @@ async function requestReview(cfg, plan, notes) {
   const { branch, base, about } = plan;
   const describe = stage => publish.describeWork({ cfg, work: about, base, stage });
   const opened   = await publish.openPullRequest({
-    cfg, branch, base, title: messages.pullRequestTitle(about), body: messages.block('WORK', describe('draft')), draft: true, workItemId: publish.workItemFor(cfg, about.boardId),
+    cfg, branch, base, title: messages.pullRequestTitle(about), body: messages.block('WORK', describe('draft')), draft: true,
+    // A design never reaches the board, also when it is saved on a story's branch; the story's own first save makes the link.
+    workItemId: plan.work.kind === 'design' ? undefined : publish.workItemFor(cfg, about.boardId),
   });
   if (opened.error) notes.push(text.requestFailed(opened.error));
   if (opened.pr && opened.pr.existing) {

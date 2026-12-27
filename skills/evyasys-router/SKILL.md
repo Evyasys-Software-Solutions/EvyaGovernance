@@ -10,7 +10,7 @@ Typing a command and describing the work in plain words must give the **same res
 
 ## 0. Read the request (before choosing a command)
 
-Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do you remember" is handled with `memory.js` at any time, in any client): classify the request as **Ask** (answer from the module knowledge base, no command, no agents), **Tweak**, **Change**, **New** or **Discover**; say the reading back in one line with the agents involved; ask one question only when it is genuinely ambiguous. When Design reports *ready*, repeat the next step its hook names (`intake.md` §4); do not ask about the story again. After a path that wrote something, close with "Is this what you wanted?".
+Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do you remember" is handled with `memory.js` at any time, in any client): classify the request as **Ask** (answer from the module knowledge base, no command, no agents), **Tweak**, **Change**, **New** or **Discover**; say the reading back in one line with the agents involved; ask one question only when it is genuinely ambiguous. Design makes only the design: when it is complete, pass on the next step its hook suggests and stop (`intake.md` §4); never go on into Plan, Build or Qa from it. After a path that wrote something, close with "Is this what you wanted?".
 
 ## 1. Choose the command
 
@@ -29,7 +29,7 @@ Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do
 
 - A **story ID** (`EVYA-1042`) with no verb: if `_UserStory.md` exists and has no `_DevSummary.md` → Build; if it has a DevSummary and no sign-off → Qa; if it does not exist → Plan. Say which you chose and why in one line.
 - A **new feature idea with UI or workflow impact** and no design yet → suggest **Design** first (one line, with the reason: the contract removes guessing for Plan, Build and Qa). Do not force it — if the user declines or the change is small (a one-line fix), skip Design. Build still needs a story, so a small change with no story goes to **Plan in quick mode** (`--quick`: one story, attached to the epic you name or the best match, one batch of questions with defaults, one review instead of four gates, the usual publish confirmation), then Build.
-- **More than one command fits** (for example "plan and build this"): run them in order, one at a time, each through its own gates. Never merge their gates.
+- **More than one command fits** (for example "plan and build this"): run them in order, one at a time, each through its own gates. Never merge their gates. **Design is the exception:** "design and plan this" runs Design, which ends with a suggestion; Plan starts when the user asks for it once the design is complete.
 - **Ambiguous** — ask **one** question with the options, recommended first. Do not guess between Plan and Build when a story may or may not exist.
 
 ## 2. Turn the words into arguments

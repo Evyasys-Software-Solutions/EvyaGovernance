@@ -49,7 +49,7 @@ test('missing is judged per feature: only what the command uses, in plain words,
   assert.equal(plan[0].missing, 'your Azure DevOps access token (PAT)');
   assert.match(plan[0].without, /stories stay in this project folder/);
   assert.equal(plan[0].setup, '/evyasys:Setup board');
-  assert.deepEqual(await features(root, 'Design'), ['board'], 'Design sends no message, so it does not ask about one');
+  assert.deepEqual(await features(root, 'Design'), [], 'Design makes only the design, so it offers no other setup');
   assert.deepEqual(await features(project('pm_tool: "local"\nnotification_tool: "none"\n'), 'Plan'), []);
   assert.deepEqual(needs(await config(root), 'nonsense'), []);
 });

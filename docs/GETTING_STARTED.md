@@ -97,7 +97,7 @@ git add .evyasys CLAUDE.md .claude .githooks .gitattributes && git commit -m "Ad
 ## Your first feature
 
 ```
-/evyasys:Design "your idea"      # optional: a few questions, clickable mockup, and the story if there is none; say "this is final" when it is
+/evyasys:Design "your idea"      # optional: a few questions and a clickable mockup; say "this is final" when it is, and it suggests the next step
 /evyasys:Plan                    # describe the feature → epic, stories and tasks appear on your board (after you approve)
 /evyasys:Build EVYA-1042         # code, optional unit tests, review, your real checks → Ready for QA
 /evyasys:Qa signoff EVYA-1042    # test plan → In QA … then Done when every gate passes, plus release notes

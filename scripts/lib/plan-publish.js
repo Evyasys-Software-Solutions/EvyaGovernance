@@ -1,11 +1,10 @@
 /**
- * Publishing a saved plan to the board, used by /evyasys:Plan (epics, stories and tasks) and /evyasys:Design (a story made from a design).
+ * Publishing a saved plan (epics, stories and tasks) to the board for /evyasys:Plan, the only command that creates them.
  *
  * Call it only AFTER the person confirmed. It checks once more that no ID was taken meanwhile, publishes idempotently, writes the board numbers
  * back into the local files and announces what changed. Every step that cannot go on says so in one line; the local files stay in every case.
  *
- * API: publishPlan({ ctx, cfg, map, manifest, plan, known, preview, pmLabel, hasNotify, later }) → Promise<void>
- *      later = what the person can do when publishing is not possible now
+ * API: publishPlan({ ctx, cfg, map, manifest, plan, known, preview, pmLabel, hasNotify }) → Promise<void>
  */
 const { runIntegration } = require('./dryrun');
 const { available }      = require('./hook-ctx');
@@ -18,12 +17,10 @@ const report             = require('./plan-report');
 const { syncPlan }       = require('./plan-sync');
 const { verifyRemoteIds, announce } = require('./plan-pipeline');
 
-const DEFAULT_LATER = 'run /evyasys:Plan with the same IDs to publish it later.';
-
-async function publishPlan({ ctx, cfg, map, manifest, plan, known, preview, pmLabel, hasNotify, later = DEFAULT_LATER }) {
+async function publishPlan({ ctx, cfg, map, manifest, plan, known, preview, pmLabel, hasNotify }) {
   // ── Verify IDs, then publish ─────────────────────────────────────────────────
   if (!(await available(ctx, `Publishing to ${pmLabel}`, () => pm.ensureCredentials(cfg)))) {
-    ctx.send(`Everything is saved in the project folder; ${later}`);
+    ctx.send('Everything is saved in the project folder; run /evyasys:Plan with the same IDs to publish it later.');
     return;
   }
   const ids = await verifyRemoteIds({ cfg, manifest, known });

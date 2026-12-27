@@ -5,14 +5,9 @@
  * API:
  *   renderProblems(result)            → why a round was rejected, nothing was written
  *   renderRound({ prepared, saved })  → what was saved, what the mock-up matches, coverage and readiness
- *   renderStoryProblems(errors)       → why the story was not saved (the design round was)
- *   renderStoryPrompt({ stories, pmLabel, notifyLabel }) → the question before the story goes to the board
  *   renderFinalPrompt({ title, notifyLabel }) → "is this the final version?" with what a yes does
  *   renderFinal(done)                 → what happened to the earlier versions; done = the result of finalise, null when the mock-up could not be read
- *   renderPlanPrompt({ id, stories }) → "shall I go on to planning?", null when every story has its tasks
- *   savedStories(justSaved)           → the line about a story that was just written, '' when there is none
- *   renderHandOff({ id, stories, justSaved }) → the command that goes on from the saved documents
- *   renderNext({ id, ready, stories, justSaved, storyDeclined }) → the one next step, depending on whether the design has a story
+ *   renderSuggestion({ id, stories })  → what could come next once the design is final; stories = those that name it (design-stories.js)
  *   finalMessage({ id, title, module, stories, git, plain }) → the notification about a final design (facts for cards, one sentence for the other channels)
  */
 const MAX_LISTED = 12;
@@ -42,22 +37,11 @@ function renderRound({ prepared, saved }) {
   if (saved.version && saved.round > 1) lines.push(`   To compare: every version so far is in ${saved.dir}/rounds (this one is ${saved.version.replace('rounds/', '')}).`);
   if (prepared.warnings.length > 0) lines.push(...prepared.warnings.map(w => `⚠️  ${w}`));
   lines.push(saved.status === 'ready'
-    ? `✅ Ready for planning.`
+    ? '✅ Everything is answered and checked.'
     : readiness.unmet.length > 0
       ? `➡️  Not ready yet: ${readiness.unmet.join('; ')}. Tell me what to change, or say "ready" when you are happy.`
       : '➡️  Everything is answered. Tell me what to change, or say "this is final".');
   return lines.join('\n');
-}
-
-function renderStoryProblems(errors) {
-  return ['The design is saved, but the story is not:', ...errors.map(e => `  - [${e.where}] ${e.message}`), 'Fix these and send the story again; the design itself does not change.'].join('\n');
-}
-
-function renderStoryPrompt({ stories, pmLabel, notifyLabel }) {
-  const many = stories.length > 1;
-  return `Put ${many ? 'these stories' : 'this story'} on ${pmLabel}, so your team can see ${many ? 'them' : 'it'}?\n\n` +
-    `${stories.map(s => `  ${s.storyId} — ${s.title} (${s.points} points)`).join('\n')}\n\n` +
-    `Nothing else on the board changes.${notifyLabel ? ` The team gets one message (${notifyLabel}).` : ''} The tasks are added later by /evyasys:Plan.`;
 }
 
 function renderFinalPrompt({ title, notifyLabel }) {
@@ -75,23 +59,26 @@ function renderFinal(done) {
   ].join('\n');
 }
 
-const savedStories = saved => (saved.length > 0 ? `📋 Story saved in the project folder: ${saved.map(s => `${s.storyId} — ${s.title}`).join('; ')}\n` : '');
-
-const openStories = stories => stories.filter(s => !s.hasTasks).map(s => s.storyId);
-const planCommand = ({ id, stories }) => (stories.length === 0 ? `/evyasys:Plan with design "${id}"` : `/evyasys:Plan ${openStories(stories).join(' ')}`);
-
-function renderPlanPrompt({ id, stories }) {
-  if (stories.length > 0 && openStories(stories).length === 0) return null;
-  const result = stories.length === 0 ? 'the stories and the tasks a developer needs' : `the tasks a developer needs for ${openStories(stories).join(', ')}`;
-  return `Shall I go on and plan the work now?\n\nI use the documents of this design (${id}) and write ${result}. You see the plan before anything is published. No: you can start it any time with ${planCommand({ id, stories })}.`;
+/** The one command that fits: a design without stories, a story that still needs its tasks, or work that is planned already. */
+function nextStep({ id, stories }) {
+  const open = stories.filter(s => !s.hasTasks).map(s => s.storyId);
+  if (stories.length === 0) return { command: `/evyasys:Plan with design "${id}"`, effect: 'It creates the story (or several, for something bigger) and the tasks a developer needs from this design. You see them before anything reaches your team\'s board.' };
+  if (open.length > 0)      return { command: `/evyasys:Plan ${open.join(' ')}`, effect: `It adds the tasks a developer needs to ${open.join(', ')}, made for this design.` };
+  return { command: `/evyasys:Build ${stories[0].storyId}`, effect: `It builds ${stories[0].storyId}, which is already planned for this design. If the design now asks for something new, update the story first: /evyasys:Plan with design "${id}".` };
 }
 
-const renderHandOff = ({ justSaved, ...work }) => `${savedStories(justSaved)}▶️  Go on now: ${planCommand(work)}`;
+function renderSuggestion(work) {
+  const { command, effect } = nextStep(work);
+  return ['🎉 The design is complete, and my part ends here. I wrote no stories or tasks, and your team\'s board is unchanged.',
+    `   Suggested next step, whenever you are ready: ${command}`,
+    `   ${effect}`,
+  ].join('\n');
+}
 
 function finalMessage({ id, title, module, stories, git, plain }) {
   const { branch, pr } = git || {};
   const files  = ['DESIGN_CONTRACT.md', 'mockup.html'].map(f => `.evyasys/knowledge/design/${id}/${f}`);
-  const next   = stories.length > 0 && openStories(stories).length === 0 ? `/evyasys:Build ${stories[0].storyId}` : planCommand({ id, stories });
+  const next   = nextStep({ id, stories }).command;
   return {
     event: 'design-final', title: plain(title), module: module ? plain(module) : null, files, next,
     stories: stories.map(s => ({ storyId: s.storyId, title: plain(s.title), pmId: s.pmId || null })),
@@ -103,13 +90,4 @@ function finalMessage({ id, title, module, stories, git, plain }) {
   };
 }
 
-function renderNext({ id, ready, stories, justSaved, storyDeclined = false }) {
-  const saved = savedStories(justSaved);
-  if (!ready) return `${saved}${justSaved.length > 0 ? 'It goes to the board once the design is finished.' : ''}`.trim();
-  if (stories.length === 0 && storyDeclined) return `➡️  Next: /evyasys:Plan with design "${id}" — it writes the stories and their tasks.`;
-  if (stories.length === 0) return `➡️  Next: there is no story for this design yet. Say "create the story" and I write it from the design, or run /evyasys:Plan with design "${id}" for stories and tasks in one go.`;
-  const open = openStories(stories);
-  return `${saved}➡️  Next: ${open.length > 0 ? `/evyasys:Plan ${open.join(' ')} — it adds the tasks a developer needs. Then /evyasys:Build ${open[0]}.` : `/evyasys:Build ${stories[0].storyId}`}`;
-}
-
-module.exports = { renderProblems, renderRound, renderStoryProblems, renderStoryPrompt, renderFinalPrompt, renderFinal, renderPlanPrompt, savedStories, renderHandOff, renderNext, finalMessage };
+module.exports = { renderProblems, renderRound, renderFinalPrompt, renderFinal, renderSuggestion, finalMessage };

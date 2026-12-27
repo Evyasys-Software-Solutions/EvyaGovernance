@@ -109,10 +109,8 @@ async function announce({ cfg, payloads }) {
   };
 
   if (payloads.epics.length > 0) await send('epics-created', { epics: payloads.epics });
-  const projectName = cfg.project.name || '';
-  if (payloads.stories.length > 0 && payloads.storiesOnly) await send('stories-batch-created', { stories: payloads.stories, projectName });
-  else if (payloads.stories.length > 0) {
-    await send('subtasks-batch-created', { stories: payloads.stories, sharedTasks: [], crossStoryFlags: [], projectName });
+  if (payloads.stories.length > 0) {
+    await send('subtasks-batch-created', { stories: payloads.stories, sharedTasks: [], crossStoryFlags: [], projectName: cfg.project.name || '' });
   }
   return failures;
 }

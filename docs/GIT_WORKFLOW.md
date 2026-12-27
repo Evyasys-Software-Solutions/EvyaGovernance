@@ -6,7 +6,7 @@ How a change travels, who does what, and how to look after the automatic part. P
 
 | Step | Who | What happens |
 |---|---|---|
-| 0. Story | You say "I have an idea for …" (`/evyasys:Design`), or `/evyasys:Plan` | The idea becomes a story with a number, for example EVYA-1042. No story means nothing to start yet |
+| 0. Story | `/evyasys:Plan`, after `/evyasys:Design` when the idea needs screens | The idea becomes a story with a number, for example EVYA-1042. No story means nothing to start yet |
 | 1. Start | You say "start EVYA-1042" | A branch (a separate copy to work on) is created for the story, after you agree. Then you are asked whether to build it now |
 | 2. Save | You say "save my work" | Your files are stored and sent to the server; a draft pull request (a request to take over your work) is opened; the story becomes *In Progress* and is linked to your work. The first time, the team gets one message |
 | 3. Prove | `/evyasys:Build` | Tests, reviews and checks run. Only when they pass is the pull request marked ready; the story becomes *In Review* (with the automation) or *Ready for QA* (without) |
@@ -15,7 +15,7 @@ How a change travels, who does what, and how to look after the automatic part. P
 | 5. Test | The tester, `/evyasys:Qa` | The story is tested and signed off |
 | 6. Merge to live | **A person** on GitHub / Azure | The integration branch goes into the live branch, for example `main` |
 
-The design, the plan and the test results can be saved the same way ("save"): on the branch you are on, or on one of their own when you are on a shared branch such as `develop` or `main`. A design is offered for saving when you say "this is final"; the team is told once, and planning can go on from it. Earlier tries of a mockup are never shared. Before your first start, save or build you are asked how your team uses Git, or to sign in for pull requests, if that is missing. You may say no: the work goes on without it, and you are not asked again until you run `/evyasys:Setup`.
+The design, the plan and the test results can be saved the same way ("save"): on the branch you are on, or on one of their own when you are on a shared branch such as `develop` or `main`. A design is offered for saving when you say "this is final"; the team is told once, and `/evyasys:Plan` can use it whenever you like. Earlier tries of a mockup are never shared. Before your first start, save or build you are asked how your team uses Git, or to sign in for pull requests, if that is missing. You may say no: the work goes on without it, and you are not asked again until you run `/evyasys:Setup`.
 
 Evyasys never merges, never approves, and never sends anything straight into a protected branch. A hotfix starts from the live branch, goes back into it, and must then be brought into the integration branch too; the card reminds you.
 

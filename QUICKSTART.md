@@ -93,8 +93,8 @@ Re-run with `--retrain` after major architecture changes, stack upgrades, or des
 ## The path — from idea to signed-off
 
 ```
-/evyasys:Design "your idea"   ← optional: a few questions, clickable mockup in your app's look, the story if there is none; "this is final" saves it and goes on to Plan
-/evyasys:Plan                 ← epic decision → stories → expert tasks → published to your PM tool
+/evyasys:Design "your idea"   ← optional: a few questions, clickable mockup in your app's look; say "this is final" and it suggests the next step
+/evyasys:Plan                 ← from a design or a requirement: epic decision → stories → expert tasks → published to your PM tool
 /evyasys:Build EVYA-1042      ← code (+ unit tests if you want) → review → your real lint/build/test → Ready for QA
 /evyasys:Qa plan | run | signoff | release   ← all of QA: workbook, runs, bug drafts, sign-off, PDF release notes
 ```
@@ -153,7 +153,7 @@ flowchart TD
 | `/evyasys:Setup` | 👤 Any team member | — | — |
 | `/evyasys:Docs` | 🏗️ Tech Lead | — | — |
 | `/evyasys:Architecture` · `/evyasys:Security` | 🏗️ Tech Lead | — | — |
-| `/evyasys:Design` | 🎨 Designer · 👔 PO | One story, if you want it there | 📋 Story created |
+| `/evyasys:Design` | 🎨 Designer · 👔 PO | — | 🎨 Design final |
 | `/evyasys:Plan` | 👔 PO + 🏗️ Architect | Epic + Stories + Tasks (idempotent) | 📂 Epics (new only) · 📝 Tasks |
 | `/evyasys:Build EVYA-1042` | 💻 Developer | **In Progress → Ready for QA** | ✅ Dev Finished |
 | `/evyasys:Qa signoff EVYA-1042` | 🔬 QA Engineer · 📦 Release Manager | **In QA → Done** ✅ | 🧪 QA Started · 🚢 Released · 🐛 Bugs found |

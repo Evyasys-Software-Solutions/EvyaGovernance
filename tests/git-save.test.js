@@ -413,6 +413,21 @@ test('a plan saved on a story\'s own branch belongs to that story\'s pull reques
   });
 });
 
+test('a design saved on a story\'s own branch does not link the board item; the story\'s first save does', async () => {
+  const { root } = project();
+  git(root, 'switch', '-qc', 'feature-cp-5679');
+  write(root, '.evyasys/knowledge/design/vendor-list/DESIGN_CONTRACT.md', 'x');
+  await inside(root, { remoteUrl: AZURE }, async (cfg, net) => {
+    await saveNow(cfg, { kind: 'design', ids: ['vendor-list'], title: 'Vendors' });
+    assert.equal(net.prs.length, 1);
+    assert.equal(net.prs[0].workItemRefs, undefined);
+    assert.ok(!net.calls.some(c => c.url.includes('/_apis/wit/')), 'the board is not touched');
+    write(root, 'a.txt', '1');
+    assert.equal((await saveNow(cfg, {})).result.state, 'In Progress');
+    assert.ok(net.calls.some(c => c.url.includes('/_apis/wit/') && c.method === 'PATCH'));
+  });
+});
+
 // ── Saved work is still this story's work for Build ───────────────────────────
 
 test('saving half-way hides nothing from the checks: scan, light path and evidence still see the whole change', async () => {

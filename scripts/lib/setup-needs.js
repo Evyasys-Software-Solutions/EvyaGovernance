@@ -10,6 +10,7 @@
  *
  * API:
  *   needs(cfg, command) → [{ feature, missing, without, setup }]      command: Design | Plan | Build | Qa | Save
+ *                                                                     (always [] for Design: it starts no other command's work, Setup and Docs included)
  *
  * CLI (from the project folder):
  *   node setup-needs.js check <command>       the list above, as JSON
@@ -21,7 +22,7 @@ const { parseRemote } = require('./git-remote');
 const { FEATURES, readDeclined, writeDeclined } = require('./user-settings');
 
 const USED_BY = {
-  design: ['board', 'docs'],
+  design: [],
   plan:   ['board', 'messages', 'docs'],
   build:  ['git', 'board', 'messages', 'pull-requests', 'docs'],
   qa:     ['board', 'messages'],

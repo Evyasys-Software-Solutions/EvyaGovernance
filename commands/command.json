@@ -21,7 +21,7 @@
   },
   {
     "name": "Design",
-    "description": "Design before you plan — maps the existing application, reads its real theme, asks only the real choices up front (about eight at most, each with a suggestion), then builds a design contract and a clickable mockup from your own components and tokens, iterating with you until you call it final (only the final version is kept); without a story yet, it can write one from the design. Four specialist agents: app mapper, workflow designer, UI designer, independent consistency reviewer. Plan, Build and Qa then work from the contract."
+    "description": "Design before you plan — maps the existing application, reads its real theme, asks only the real choices up front (about eight at most, each with a suggestion), then builds a design contract and a clickable mockup from your own components and tokens, iterating with you until you call it final (only the final version is kept). It makes the design only (no stories, no tasks, nothing on the board) and then suggests the next step. Four specialist agents: app mapper, workflow designer, UI designer, independent consistency reviewer. Plan, Build and Qa then work from the contract."
   },
   {
     "name": "Qa",

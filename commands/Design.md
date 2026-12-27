@@ -1,5 +1,5 @@
 ---
-description: Design before you plan — maps the existing application, reads the real theme and components from the code, asks only the real choices up front (about eight at most, each with a suggestion), then builds a design contract and a clickable mockup made only from your application's own components and tokens, and iterates with you until you say it is final. Multi-agent: app mapper, workflow designer, UI designer, independent consistency reviewer. Every try is kept while you iterate; only the final version stays in the project. When there is no story yet, it can write one from the design in business language and, after your yes, put it on the board. Plan, Build and Qa then work from the contract. Accepts a feature description, a module, a story ID or an existing design ID.
+description: Design before you plan — maps the existing application, reads the real theme and components from the code, asks only the real choices up front (about eight at most, each with a suggestion), then builds a design contract and a clickable mockup made only from your application's own components and tokens, and iterates with you until you say it is final. Multi-agent: app mapper, workflow designer, UI designer, independent consistency reviewer. Every try is kept while you iterate; only the final version stays in the project. It makes the design only: no stories, no tasks, nothing on the board. When it is complete it suggests the next step. Plan, Build and Qa then work from the contract. Accepts a feature description, a module, a story ID or an existing design ID.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Task
 argument-hint: <feature or module> | <design-id>  [--types list,form,detail,workflow,report,dashboard]
 skill: evyasys-design
@@ -32,7 +32,7 @@ Load these from `<plugin-ai>/workflows/design/`:
 
 Also read `<plugin-ai>/core/agent-roster.md` (the specialists, their models and how to spawn them) and `<plugin-ai>/core/model-advice.md`.
 
-Then follow `PROMPT.md` exactly. **Map what exists first, ask everything in one batch, build only from the application's own components, and never call a design ready until the reviewer says READY and nothing is open.**
+Then follow `PROMPT.md` exactly. **Map what exists first, ask everything in one batch, build only from the application's own components, never call a design ready until the reviewer says READY and nothing is open, and never go beyond the design: no story, no task, no board, no other command.**
 
 ## Progress — show the whole picture
 
@@ -43,4 +43,4 @@ Follow `<plugin-ai>/core/progress-footer.md`: start the run status after Step 0,
 
 After **every round** (not only the last), persist the result by following `<plugin-ai>/core/run-the-hook.md` with skill `design`: write the complete output
 to `.evyasys/.cache/hook/design.md`, run `node "<plugin>/hooks/run-skill-hook.js" design --result .evyasys/.cache/hook/design.md -- $ARGUMENTS`,
-and show the user what it prints. Writing the design (and the story, if the user wanted one) asks no confirmation: both stay in the project folder. When the design is ready the hook asks, as far as they apply: is this the final version, put the story on the board, save it for the team, go on and plan now (exit 3 each time: ask the user, then re-run with all answers so far in `--answers`). When it ends with "Go on now: /evyasys:Plan …", continue with that command.
+and show the user what it prints. Writing the design asks no confirmation: it stays in the project folder. When the design is ready the hook asks, as far as they apply: is this the final version, save it for the team (exit 3 each time: ask the user, then re-run with all answers so far in `--answers`). When it says the design is complete, pass on its suggested next step in plain words and **stop**; do not run it.

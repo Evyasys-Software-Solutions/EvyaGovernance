@@ -92,7 +92,7 @@ function previewSync({ cfg, plan, map }) {
   const levels   = payloadsOf(plan, cfg);
   const epicById = new Map(plan.epics.map(e => [e.epicId, e]));
   const parentOf = {
-    story: s => (s.epicId ? adoIdOf(raw[s.epicId]) || epicById.get(s.epicId).adoId : null),
+    story: s => adoIdOf(raw[s.epicId]) || epicById.get(s.epicId).adoId,
     task:  t => adoIdOf(raw[t.storyId]),
   };
   const count = (rows, whenUnmapped, isUnchanged) => rows.reduce((acc, row) => {
