@@ -31,8 +31,9 @@
  *   collect(output)                             → { manifest, blocks, problems, unterminated }
  *   prepare({ repoRoot, collected })            → { ok, problems, warnings, manifest, items, coverage, readiness }
  *   persist({ repoRoot, prepared, collected, today }) → { dir, round, files[], status, final, version }
- *   finalise({ repoRoot, id, today })           → { removed, kept[] }   call it only after the person confirmed the final version
- *   finalFiles(id)                              → the record finalise will change, as a path from the project folder
+ *   finalise({ repoRoot, id, today })           → { removed, kept[] }   call it only after the person confirmed the final version; null, and nothing
+ *                                                 changed, when the mock-up cannot be read
+ *   finalFiles(repoRoot, id)                    → { upcoming[], leaving[] }   the files finalise will write, and those it takes away from where Git sees them
  *   status(repoRoot, id)                        → { exists, ready, status, ... }
  *   list(repoRoot)                              → [{ id, title, status, final, round }]
  */
@@ -197,10 +198,10 @@ function withCsp(html) {
   return `<head>${CSP_META}</head>\n${html}`;
 }
 
-function readiness({ manifest, missing, openQuestions, hasContract, hasMockup, look }) {
+function readiness({ manifest, missing, openQuestions, hasContract, hasMockup, mockupGone, look }) {
   const unmet = [];
   if (!hasContract)                 unmet.push('no design contract yet');
-  if (!hasMockup)                   unmet.push('no mockup yet');
+  if (!hasMockup)                   unmet.push(mockupGone ? `the mockup cannot be read (${mockupGone} was deleted, renamed or is open in another program)` : 'no mockup yet');
   if (missing.length > 0)           unmet.push(`${missing.length} baseline question(s) unanswered: ${missing.join(', ')}`);
   if (openQuestions.length > 0)     unmet.push(`${openQuestions.length} open question(s)`);
   if (look.hasUi && hasMockup && look.look.length === 0) unmet.push('it is not shown which of the project\'s own colours, components and layouts the mockup follows (name at least one theme, style, component or screen file)');
@@ -228,19 +229,22 @@ function prepare({ repoRoot, collected }) {
 
   const state         = readJson(path.join(designDir(repoRoot, manifest.id), STATE_FILE)) || {};
   const openQuestions = Array.isArray(manifest.openQuestions) ? manifest.openQuestions.map(String) : [];
-  const storedMockup  = state.mockup ? readIfExists(path.join(designDir(repoRoot, manifest.id), state.mockup)) : null;
-  const look          = matchUi({ repoRoot, matched: Array.isArray(manifest.matched) ? manifest.matched : state.matched, mockupHtml: mockupHtml || storedMockup });
+  const stored        = versions.readMockup(designDir(repoRoot, manifest.id), state);
+  const restored      = stored.lost && !mockupHtml ? stored.text : null;
+  if (restored) warnings.push(`${state.mockup} was missing, so I put version ${state.round} back in its place. Look at it once; if you had renamed or changed that file, tell me which one counts`);
+  const look          = matchUi({ repoRoot, matched: Array.isArray(manifest.matched) ? manifest.matched : state.matched, mockupHtml: mockupHtml || stored.text });
   if (look.notFound.length > 0) warnings.push(`named as matched, but the file is not in the project: ${look.notFound.map(m => `${m.what} (${m.source || 'no file given'})`).join('; ')}`);
   if (look.offTheme.length > 0) warnings.push(`colours in the mockup that the project's theme does not have: ${look.offTheme.join(', ')}`);
   const verdict       = readiness({
     manifest, missing, openQuestions, look,
     hasContract: !!collected.blocks.CONTRACT || fs.existsSync(path.join(designDir(repoRoot, manifest.id), CONTRACT_FILE)),
-    hasMockup:   !!mockupHtml || !!state.mockup,
+    hasMockup:   !!mockupHtml || stored.text !== null,
+    mockupGone:  state.mockup,
   });
   if (manifest.status === 'ready' && !verdict.ready) warnings.push(`kept as draft — not ready for Plan: ${verdict.unmet.join('; ')}`);
 
   return {
-    ok: true, problems, warnings, manifest, items, decisions, openQuestions, mockupHtml, look, fromDraft: !!draft,
+    ok: true, problems, warnings, manifest, items, decisions, openQuestions, mockupHtml, restored, look, fromDraft: !!draft,
     coverage: { applicable: items.length, answered: covered, missing, assumed },
     readiness: verdict,
     status: manifest.status === 'ready' && verdict.ready ? 'ready' : 'draft',
@@ -262,12 +266,13 @@ function persist({ repoRoot, prepared, collected, today }) {
   const previous = readJson(path.join(dir, STATE_FILE)) || {};
   const files    = [];
 
+  if (prepared.restored) versions.restoreMockup(dir, prepared.restored);
   const latestMockup = previous.mockup ? readIfExists(path.join(dir, previous.mockup)) : null;
   const newMockup    = !!prepared.mockupHtml && !sameText(prepared.mockupHtml, latestMockup);
   const kept         = newMockup ? versions.saveMockup(dir, previous, prepared.mockupHtml) : null;
   const round        = kept ? kept.round : previous.round || 1;
   const mockup       = kept ? kept.mockup : previous.mockup || null;
-  if (kept) files.push(kept.mockup);
+  if (kept || prepared.restored) files.push(mockup);
   if (prepared.fromDraft) fs.rmSync(path.join(dir, DRAFT_FILE), { force: true });
 
   let contractChanged = false;
@@ -307,14 +312,21 @@ function persist({ repoRoot, prepared, collected, today }) {
 }
 
 /** What finalise is about to change, from the project folder — for a question that has to name it before it happens. */
-const finalFiles = id => [[...DESIGN_DIR, id, STATE_FILE].join('/')];
+function finalFiles(repoRoot, id) {
+  const dir   = designDir(repoRoot, id);
+  const { written, moved } = versions.tidyFiles(dir, readJson(path.join(dir, STATE_FILE)));
+  const under = file => [...DESIGN_DIR, id, file].join('/');
+  return { upcoming: [...[STATE_FILE, ...written].map(under), [...DESIGN_DIR, INDEX_FILE].join('/')], leaving: moved.map(under) };
+}
 
 /** The person confirmed this version: it is marked, and the tries before it go. Files somebody changed by hand stay in rounds/. */
 function finalise({ repoRoot, id, today }) {
   const dir   = designDir(repoRoot, id);
   const file  = path.join(dir, STATE_FILE);
   const state = readJson(file);
-  const { mockup, removed, kept } = versions.tidy(dir, state);
+  const tidied = versions.tidy(dir, state);
+  if (!tidied) return null;
+  const { mockup, removed, kept } = tidied;
   writeText(file, JSON.stringify({ ...state, mockup, final: true, updatedAt: today }, null, 2));
   writeIndex(repoRoot, today);
   return { removed, kept };

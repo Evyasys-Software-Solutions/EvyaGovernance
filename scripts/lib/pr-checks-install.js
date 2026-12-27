@@ -14,7 +14,8 @@
  *   gap(cfg, flow)    → why this project cannot have it, or null       flow: 'checks' | 'aikido'
  *   pending(cfg)      → { files: [], flows: [], fresh: [], problems: [] }     what install would write (fresh = flows new here); changes nothing
  *   install(cfg)      → the same, done
- *   leftOver(cfg)     → files of ours that are there although their setting is off; the server still runs them
+ *   leftOver(cfg)     → [{ rel, removal }]      files of ours that are there although their setting is off (the server still runs them), and how a person
+ *                       takes one away without leaving a required check behind that never reports
  *   verify(cfg)       → string[] of problems (empty: complete and current, or not in use)
  *   steps(cfg)        → [{ title, text }]      what is left for a person to do on the server
  *   filesOf(cfg)      → the files in use
@@ -25,6 +26,7 @@ const path = require('path');
 const gitOps = require('./git-ops');
 const { parseRemote } = require('./git-remote');
 const { recipe }      = require('./pr-checks-recipe');
+const { RULESET } = require('./git-protect');
 const { unix, current, seal, stateOf } = require('./workflow-files');
 
 const TEMPLATES  = path.join(__dirname, '..', 'automation', 'templates');
@@ -37,6 +39,7 @@ const FLOWS      = {
 };
 const FILES      = Object.values(FLOWS).map(f => f.github);
 const CHECK_NAME = 'Evyasys build';
+const SCAN_NAME  = 'Aikido security scan';
 const FOLDER_RE  = /^(?:[A-Za-z0-9_][A-Za-z0-9._-]*\/)*$/;
 const RUNNERS    = { linux: 'ubuntu-latest', windows: 'windows-latest' };
 // Looked up in the official repositories. A tag can be moved to other code, a commit and a digest cannot.
@@ -157,11 +160,21 @@ function install(cfg) {
   return plan;
 }
 
+// A required check whose workflow is gone never reports, and every pull request then waits for it for ever. So the rule goes first, the file second.
+const REMOVAL = {
+  github: {
+    checks: `To remove it, keep this order. First, if "${CHECK_NAME}" was made required: on GitHub, Settings → Rules → Rulesets → "${RULESET}" → delete it (and take the check out of any rule of your own). Only then delete the file. The other way round no pull request could be merged any more.`,
+    aikido: `To remove it, keep this order. First, if your team made "${SCAN_NAME}" required: take it out of that rule on GitHub (Settings → Rules → Rulesets, or Settings → Branches). Only then delete the file. The other way round no pull request could be merged any more.`,
+  },
+  azure: 'To remove it, keep this order. First, in Azure DevOps: Repos → Branches → "…" of each shared branch → Branch policies → Build validation → delete the entry for this pipeline. Then delete the pipeline, and last the file. The other way round, a check that was set to "Required" would stop every pull request.',
+};
+
 function leftOver(cfg) {
   const where = whereabouts(cfg);
   if (!where.host) return [];
-  return Object.keys(FLOWS).filter(flow => !inUse(cfg).includes(flow)).map(flow => placeOf(cfg, where, flow))
-    .filter(({ root, rel }) => (current(root, rel) || '').startsWith(`# ${MARKER} `)).map(p => p.rel);
+  return Object.keys(FLOWS).filter(flow => !inUse(cfg).includes(flow)).map(flow => ({ flow, ...placeOf(cfg, where, flow) }))
+    .filter(({ root, rel }) => (current(root, rel) || '').startsWith(`# ${MARKER} `))
+    .map(({ flow, rel }) => ({ rel, removal: where.github ? REMOVAL.github[flow] : REMOVAL.azure }));
 }
 
 const LABELS = { checks: 'the build check for pull requests', aikido: 'the Aikido scan in the pipeline' };
@@ -201,7 +214,7 @@ function aikidoSteps(where, file) {
   const own   = 'Type it there yourself. Do not paste it into this chat, do not run the command from here, and do not put it into a file.';
   if (!where.github) {
     return [
-      validationStep('The Aikido scan', file, 'Aikido security scan'),
+      validationStep('The Aikido scan', file, SCAN_NAME),
       { title: 'The secret AIKIDO_API_KEY', text: `${token} Pipelines → the Aikido pipeline → Edit → Variables → New variable: name AIKIDO_API_KEY, paste the value, tick "Keep this value secret". ${own} Until then the scan skips itself.` },
     ];
   }

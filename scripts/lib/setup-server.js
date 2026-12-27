@@ -97,11 +97,10 @@ const FLOWS = {
 const settingsOf = (flows, value) => Object.fromEntries(flows.map(flow => [FLOWS[flow].key, value]));
 
 async function askPrChecks({ ctx, cfg }) {
-  const off      = prChecks.leftOver(cfg);
   const lacking  = Object.keys(FLOWS).filter(flow => FLOWS[flow].on(cfg.git)).map(flow => ({ flow, why: prChecks.gap(cfg, flow) })).filter(l => l.why);
   const { files, flows, problems, fresh } = prChecks.pending(cfg);
   const lines    = [
-    ...(off.length > 0 ? [`ℹ️  Switched off here, but the server still runs what is in ${off.join(' and ')}. Delete the file if you want it gone.`] : []),
+    ...prChecks.leftOver(cfg).map(({ rel, removal }) => `ℹ️  Switched off here, but the server still runs what is in ${rel}. ${removal}`),
     ...lacking.map(({ flow, why }) => `ℹ️  ${FLOWS[flow].name} stays off: ${why}. Everything else works without it.`),
     ...problems.map(p => `⚠️  ${p}`),
   ];

@@ -16,9 +16,10 @@
  *
  * API (cfg from loadConfig, map from adoMap.snapshot):
  *   inspectSave(cfg, map, request) → plan     request = { kind?: 'story'|'plan'|'design'|'qa'|'setup', storyId?, ids?, title?, message?, details?, type?, base?,
- *                                                         withoutPlan?, identity?, stories?, upcoming? }     ids = epic, story or design ids for the other kinds;
+ *                                                         withoutPlan?, identity?, stories?, upcoming?, leaving? }     ids = epic, story or design ids for the other kinds;
  *                                                         stories = the stories written from a design, saved with it;
- *                                                         upcoming = files the caller changes between the question and the save
+ *                                                         upcoming = files the caller changes between the question and the save,
+ *                                                         leaving = files it takes away in that time (only those Git knows are part of the save)
  *        plan.status: off | current | stop | choose | ready     (stop and choose carry `message`; nothing has changed)
  *   save(cfg, plan)                → { ok, error?, sha, pushed, pr?, state?, told?, kept?, notes[] }   (async)
  */
@@ -180,7 +181,9 @@ function inspectSave(cfg, map, request) {
   const picked = pickFiles(where, work);
   if (picked.credentials.length > 0) return choose('credentials', text.credentials(picked.credentials));
   const project = where.recordsPrefix.slice(0, -'.evyasys/'.length);
-  const files   = [...new Set([...picked.entries.map(e => e.path), ...(request.upcoming || []).map(f => `${project}${f}`)])];
+  const [upcoming, leaving] = [request.upcoming, request.leaving].map(list => (list || []).map(f => `${project}${f}`));
+  const known   = leaving.length > 0 ? lines(read(where.top, ['-c', 'core.quotePath=false', 'ls-files', '--', ...leaving])) : [];
+  const files   = [...new Set([...picked.entries.map(e => e.path).filter(f => !leaving.includes(f)), ...upcoming, ...known])];
   const server  = inPlace ? gitTask.refresh(cfg, where.top) : null;
   if (files.length === 0 && !(inPlace && unshared(cfg, where.top, where.current))) {
     const nothing = picked.others > 0 && work.kind !== 'story' ? text.nothingOfKind(work.kind, picked.others) : text.NOTHING_NEW;

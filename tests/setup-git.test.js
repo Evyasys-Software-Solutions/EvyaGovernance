@@ -181,6 +181,25 @@ test('setup: the page about the Git workflow is written; CLAUDE.md is touched on
   assert.doesNotMatch(fs.readFileSync(page, 'utf8'), /The rules/);
 });
 
+test('setup: a changed integration branch gives up the old one, also when a question interrupts the run', () => {
+  const { spawnSync } = require('child_process');
+  const root = repo('https://github.com/o/r.git');
+  const run  = (base, answers) => spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'run-skill-hook.js'), 'setup', '--result', '-', ...(answers ? ['--answers', answers] : [])],
+    { cwd: root, encoding: 'utf8', input: `<!-- EVYACONFIG\n${JSON.stringify({ ...CONFIG, git_protected_branches: '', git_base_branch: base })}\n-->`, env: { ...process.env, EVYASYS_REPO_ROOT: root, EVYASYS_DRY_RUN: '0' } });
+  const names = () => JSON.parse(fs.readFileSync(path.join(root, '.evyasys/git-policy.json'), 'utf8')).protected;
+  const yaml  = path.join(root, '.evyasys/project.yaml');
+  assert.equal(run('work').status, 3);
+  assert.ok(!fs.existsSync(yaml), 'nothing is written while a question is open');
+  assert.equal(run('work', 'no').status, 0);
+  assert.deepEqual(names(), ['work']);
+
+  assert.equal(run('integ').status, 3);
+  assert.match(fs.readFileSync(yaml, 'utf8'), /base_branch: "work"/);
+  assert.equal(run('integ', 'no').status, 0);
+  assert.match(fs.readFileSync(yaml, 'utf8'), /base_branch: "integ"/);
+  assert.deepEqual(names(), ['integ']);
+});
+
 test('blocked operations: only known operations are saved, written to the policy and read back by the guard and Build', () => {
   const fsx = require('fs'); const osx = require('os'); const pathx = require('path');
   const settings = require('../scripts/lib/setup-git').readAnswers({ git_enabled: 'yes', git_blocked_operations: 'Push, pull, rm -rf, switch' });

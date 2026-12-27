@@ -90,7 +90,7 @@ test('a design that was saved before it became final is still offered: the recor
   git('add', '.'); git('commit', '-qm', 'all');
   const asked = [];
   await run(repo, text, (q) => { asked.push(q); return true; });
-  assert.match(asked[1], /Save the design\? 1 file[\s\S]*design\.json/);
+  assert.match(asked[1], /Save the design\? 2 files[\s\S]*design\.json, \S*design\/README\.md/);
   assert.equal(git('status', '--porcelain'), '');
   assert.match(git('show', 'HEAD:.evyasys/knowledge/design/vendor-onboarding/design.json'), /"final": true/);
 });
@@ -371,6 +371,69 @@ test('a folder of an earlier release: it opens, goes on counting, and becomes th
 
   await run(repo, output({ mockup: MOCKUP.replace('table', 'section'), changelog: 'r3' }));
   assert.equal(stateOf(repo).round, 3);
+});
+
+test('final never deletes the last copy: a mockup deleted by hand is put back from the newest try, and the person is told', async () => {
+  const repo = tmpRepo();
+  await run(repo, output({ mockup: MOCKUP }));
+  await run(repo, output({ mockup: MOCKUP.replace('table', 'section'), changelog: 'r2' }));
+  fs.rmSync(path.join(dirOf(repo), 'mockup.html'));
+  const text = await run(repo, output({ contract: '# C\n\nTwo', changelog: 'r3', manifest: FINAL }), () => true);
+  assert.match(text, /mockup\.html was missing, so I put version 2 back[\s\S]*This is now the final version/);
+  assert.match(fs.readFileSync(path.join(dirOf(repo), 'mockup.html'), 'utf8'), /<section>/);
+  assert.deepEqual(triesOf(repo), []);
+});
+
+test('without a mockup that can be read a design is not ready, and nothing is deleted', async () => {
+  const repo = tmpRepo();
+  await run(repo, output({ mockup: MOCKUP }));
+  await run(repo, output({ mockup: MOCKUP.replace('table', 'section'), changelog: 'r2' }));
+  fs.rmSync(path.join(dirOf(repo), 'mockup.html'));
+  fs.rmSync(path.join(dirOf(repo), 'rounds', 'mockup-v2.html'));
+  const before = triesOf(repo);
+  assert.equal(pipeline.finalise({ repoRoot: repo, id: 'vendor-onboarding', today: '2026-01-01' }), null);
+  assert.deepEqual([triesOf(repo), stateOf(repo).final], [before, undefined]);
+
+  const asked = [];
+  const text  = await run(repo, output({ changelog: 'r3', manifest: FINAL }), (q) => { asked.push(q); return true; });
+  assert.match(text, /Not ready yet: the mockup cannot be read \(mockup\.html was deleted, renamed/);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(triesOf(repo), before, 'an older version is never taken for the current one');
+});
+
+test('everything answered but not called ready: the line names no missing item', async () => {
+  const text = await run(tmpRepo(), output({ mockup: MOCKUP, manifest: { status: 'draft', review: 'READY' } }));
+  assert.match(text, /Everything is answered\. Tell me what to change, or say "this is final"\./);
+  assert.doesNotMatch(text, /Not ready yet/);
+});
+
+test('a design of an earlier release: the save question names exactly the files the commit changes', async () => {
+  const { spawnSync } = require('child_process');
+  const repo = tmpRepo();
+  const git  = (...args) => { const r = spawnSync('git', args, { cwd: repo, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  fs.mkdirSync(path.join(repo, '.evyasys'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.evyasys', 'project.yaml'), 'pm_tool: "local"\ngit:\n  enabled: "true"\n  alias: "cp"\n  branch_pattern: "{type}-{alias}-{id}"\n');
+  await run(repo, output({ mockup: MOCKUP }));
+  const dir = dirOf(repo);
+  fs.rmSync(path.join(dir, 'rounds'), { recursive: true });
+  fs.renameSync(path.join(dir, 'mockup.html'), path.join(dir, 'mockup-v2.html'));
+  fs.writeFileSync(path.join(dir, 'mockup-v1.html'), MOCKUP);
+  fs.mkdirSync(path.join(dir, 'history'));
+  fs.writeFileSync(path.join(dir, 'history', 'DESIGN_CONTRACT-1.md'), '# old');
+  fs.writeFileSync(path.join(dir, 'design.json'), JSON.stringify({ ...stateOf(repo), round: 2, mockup: 'mockup-v2.html' }));
+  git('init', '-q', '-b', 'main'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@e.st'); git('checkout', '-qb', 'feature-cp-7');
+  git('add', '.'); git('commit', '-qm', 'all');
+  // Never shared, and Git will not see it afterwards either: it is no part of the save.
+  fs.writeFileSync(path.join(dir, 'mockup-v0.html'), MOCKUP);
+
+  const asked = [];
+  await run(repo, output({ contract: null, changelog: 'final', manifest: FINAL }), (q) => { asked.push(q); return true; });
+  const question = asked.find(q => /Save the design/.test(q));
+  const named    = question.match(/files?[^:]*: (.*)\.\n/)[1].split(', ').sort();
+  const changed  = git('show', '--name-only', '--no-renames', '--format=', 'HEAD').split('\n').sort();
+  assert.deepEqual(named, changed);
+  assert.deepEqual(changed.map(f => path.posix.relative('.evyasys/knowledge/design', f)).sort(), ['README.md', ...['CHANGELOG.md', 'design.json', 'history/DESIGN_CONTRACT-1.md', 'mockup-v1.html', 'mockup-v2.html', 'mockup.html'].map(f => `vendor-onboarding/${f}`)]);
+  assert.equal(git('status', '--porcelain'), '');
 });
 
 test('index: a title with table or link characters cannot break its row', async () => {

@@ -112,7 +112,7 @@ Emit, in this order, with no prose between them:
 - The hook validates the manifest, baseline coverage and mockup safety, saves the round, and reports whether the design is ready for Plan. Once it is ready the hook asks, one after the other and before it does anything:
   1. *Is this the final version?* — yes keeps this version as the agreed one and removes the earlier tries; no changes nothing, and you go on with the next round.
   2. *Put the story on the board?* — only when there is a story and a board.
-  3. *Save the design?* — only in a project with Git: the contract, the mockup, the design's record and its story, on a branch of its own or the current one.
+  3. *Save the design?* — only in a project with Git: the contract, the mockup, the design's record and its story, on the current branch, or on one of its own when that is a shared one.
   4. *Go on and plan the work now?*
   Ask the user each question in its own words, then run the hook again with all answers so far. It then acts, and tells the team once.
 

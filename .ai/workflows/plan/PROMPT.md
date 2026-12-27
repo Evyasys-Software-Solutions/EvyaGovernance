@@ -328,5 +328,5 @@ Manifest rules:
 - The manifest `tasks` order and numbering must match the `## Task N` blocks exactly.
 - `acsCovered` uses the story's `AC1…` labels.
 
-After the blocks, the hook shows the quality-gate result, then **Gate 5** (in a project with Git followed by one question about saving the plan on a branch of its own; both are asked before anything is published): it summarises exactly what will be created
+After the blocks, the hook shows the quality-gate result, then **Gate 5** (in a project with Git followed by one question about saving the plan, on the current branch or, when that is a shared one, on a branch of its own; both are asked before anything is published): it summarises exactly what will be created
 or updated in the PM tool and asks for confirmation before anything external happens. Do not narrate the sync.

@@ -82,12 +82,16 @@ module.exports = async function (ctx) {
   const preview   = plan && cfg.pmTool !== 'local' ? previewSync({ cfg, plan, map }) : null;
   const wanted    = !!preview && preview.stories.create + preview.stories.update > 0;
   const publish   = wanted && await ctx.confirm(report.renderStoryPrompt({ stories: plan.stories, pmLabel, notifyLabel: hasNotify && !finalNow ? notify.toolLabel(cfg) : null }));
-  const keep      = await offerSave(ctx, cfg, { kind: 'design', ids: [id], title, stories: stories.map(s => s.storyId), upcoming: finalNow ? pipeline.finalFiles(id) : [] });
+  const keep      = await offerSave(ctx, cfg, { kind: 'design', ids: [id], title, stories: stories.map(s => s.storyId), ...(finalNow ? pipeline.finalFiles(cfg.repoRoot, id) : {}) });
   const planning  = finalNow ? report.renderPlanPrompt({ id, stories }) : null;
   const goOn      = !!planning && await ctx.confirm(planning);
 
   // 6. Act
-  if (finalNow) ctx.send(report.renderFinal(pipeline.finalise({ repoRoot: cfg.repoRoot, id, today })));
+  if (finalNow) {
+    const done = pipeline.finalise({ repoRoot: cfg.repoRoot, id, today });
+    ctx.send(report.renderFinal(done));
+    if (!done) return;
+  }
   if (publish) {
     await publishPlan({ ctx, cfg, map, manifest: check.collected.manifest, plan, known: check.known, preview, pmLabel, hasNotify: hasNotify && !finalNow, later: '/evyasys:Plan publishes the story together with its tasks.' });
   } else if (wanted) ctx.send('The story stays in the project folder; /evyasys:Plan can put it on the board later.');

@@ -1,16 +1,18 @@
 # Written by /evyasys:Setup. Guide: docs/GIT_WORKFLOW.md in the Evyasys plugin.
-# Does the project still build with this change? Runs for every pull request, before anybody merges it.
+# Does the project still build with this change? Runs for every pull request, before anybody merges it, and once more in a merge queue if you use one.
 # It can only read the code and gets no secret, so it is safe for a pull request from outside too.
 # You may edit this file (for example runs-on); Setup then leaves it alone and says so.
 name: Evyasys checks
 
-on: pull_request
+on:
+  pull_request:
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
-  group: evyasys-checks-${{ github.event.pull_request.number }}
+  group: evyasys-checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

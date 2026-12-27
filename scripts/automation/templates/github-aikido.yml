@@ -4,13 +4,16 @@
 # You may edit this file (for example --fail-on); Setup then leaves it alone and says so.
 name: Evyasys security scan
 
-on: pull_request
+# In a merge queue nothing is scanned again: the scan is skipped there, which GitHub counts as passed, so the queue never waits for it.
+on:
+  pull_request:
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
-  group: evyasys-security-${{ github.event.pull_request.number }}
+  group: evyasys-security-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,7 +37,7 @@ jobs:
   scan:
     name: Aikido security scan
     needs: key
-    if: needs.key.outputs.ready == 'true'
+    if: needs.key.outputs.ready == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:

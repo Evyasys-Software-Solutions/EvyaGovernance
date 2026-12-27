@@ -13,8 +13,12 @@
  * API (dir = the design's folder, state = its design.json):
  *   saveMockup(dir, state, html)   → { mockup, round, file }   file = the kept copy, relative to dir
  *   writeContract(dir, text)       archives the earlier one first
+ *   readMockup(dir, state)         → { text, lost }   the current mock-up as it can really be read. text null: there is none to rely on. lost: its file
+ *                                    is gone or empty and text is the same version from rounds/ (restoreMockup puts it back)
+ *   restoreMockup(dir, text)       puts that version back in its place
  *   tidy(dir, state)               → { mockup, removed, kept[] }   removes our own tries (removed counts the earlier versions); kept = what somebody
- *                                    changed, or an earlier release wrote
+ *                                    changed, or an earlier release wrote. null, and nothing touched, when the current mock-up cannot be read
+ *   tidyFiles(dir, state)          → { written[], moved[] }   what tidy changes outside rounds/, relative to dir
  *   sameText(a, b), readIfExists(file), writeText(file, text)
  */
 const crypto = require('crypto');
@@ -46,6 +50,14 @@ function writeText(file, text) {
 
 function namesIn(dir) {
   try { return fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name); } catch { return []; }
+}
+
+/** null also for a file that is empty or cannot be opened: nothing may be deleted on the strength of it. */
+function readable(file) {
+  try {
+    const text = readIfExists(file);
+    return text !== null && text.trim() !== '' ? text : null;
+  } catch { return null; }
 }
 
 // ── What this program wrote ───────────────────────────────────────────────────
@@ -97,6 +109,21 @@ function saveMockup(dir, state, html) {
   return { mockup: MOCKUP_FILE, round, file: `${ROUNDS_DIR}/${name}` };
 }
 
+function readMockup(dir, state) {
+  if (!state.mockup) return { text: null, lost: false };
+  const file = path.join(dir, state.mockup);
+  const text = readable(file);
+  // A file that is there but cannot be opened is not replaced: it may hold somebody's changes.
+  if (text !== null || state.mockup !== MOCKUP_FILE || (fs.existsSync(file) && fs.statSync(file).size > 0)) return { text, lost: false };
+  const same = readable(path.join(dir, ROUNDS_DIR, `mockup-v${state.round}.html`));
+  return { text: same, lost: same !== null };
+}
+
+function restoreMockup(dir, text) {
+  writeText(path.join(dir, MOCKUP_FILE), text);
+  note(dir, { [MOCKUP_FILE]: fingerprint(text) });
+}
+
 function writeContract(dir, text) {
   const file    = path.join(dir, CONTRACT_FILE);
   const current = readIfExists(file);
@@ -119,20 +146,28 @@ function moveAway(dir, from, name) {
   } catch { /* open in another program: it stays, and nothing depends on it */ }
 }
 
+function tidyFiles(dir, state) {
+  // An earlier release kept the current version under its number; it gets the usual name unless somebody has a file there.
+  const rename = state.mockup !== MOCKUP_FILE && !fs.existsSync(path.join(dir, MOCKUP_FILE));
+  const old    = rename || state.mockup === MOCKUP_FILE ? namesIn(dir).filter(f => MOCKUP_RE.test(f)) : [];
+  return {
+    written: rename ? [MOCKUP_FILE] : [],
+    moved:   [...old, ...namesIn(path.join(dir, HISTORY_DIR)).filter(f => ARCHIVE_RE.test(f)).map(f => `${HISTORY_DIR}/${f}`)],
+  };
+}
+
 function tidy(dir, state) {
-  let mockup = state.mockup || null;
-  if (mockup && mockup !== MOCKUP_FILE) {
-    const text = readIfExists(path.join(dir, mockup));
-    if (text !== null && !fs.existsSync(path.join(dir, MOCKUP_FILE))) { writeText(path.join(dir, MOCKUP_FILE), text); mockup = MOCKUP_FILE; }
-  }
-  if (mockup === MOCKUP_FILE) namesIn(dir).filter(f => MOCKUP_RE.test(f)).forEach(f => moveAway(dir, dir, f));
-  const history = path.join(dir, HISTORY_DIR);
-  namesIn(history).filter(f => ARCHIVE_RE.test(f)).forEach(f => moveAway(dir, history, f));
-  try { fs.rmdirSync(history); } catch { /* not there, or somebody keeps other files in it */ }
+  const { text: final, lost } = readMockup(dir, state);
+  if (final === null) return null;
+  if (lost) restoreMockup(dir, final);
+  const { written, moved } = tidyFiles(dir, state);
+  const [mockup = state.mockup] = written;
+  if (written.length > 0) writeText(path.join(dir, mockup), final);
+  moved.forEach(f => moveAway(dir, path.join(dir, path.dirname(f)), path.basename(f)));
+  try { fs.rmdirSync(path.join(dir, HISTORY_DIR)); } catch { /* not there, or somebody keeps other files in it */ }
 
   const tries  = path.join(dir, ROUNDS_DIR);
   const ledger = ledgerOf(dir);
-  const final  = mockup && readIfExists(path.join(dir, mockup));
   let removed  = 0;
   for (const name of namesIn(tries).filter(f => MOCKUP_RE.test(f) || ARCHIVE_RE.test(f))) {
     const file = path.join(tries, name);
@@ -144,4 +179,4 @@ function tidy(dir, state) {
   return { mockup, removed, kept };
 }
 
-module.exports = { MOCKUP_FILE, CONTRACT_FILE, saveMockup, writeContract, tidy, sameText, readIfExists, writeText };
+module.exports = { MOCKUP_FILE, CONTRACT_FILE, saveMockup, readMockup, restoreMockup, writeContract, tidy, tidyFiles, sameText, readIfExists, writeText };

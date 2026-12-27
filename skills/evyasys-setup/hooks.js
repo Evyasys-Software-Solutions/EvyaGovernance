@@ -145,6 +145,15 @@ module.exports = async function (ctx) {
   if (gitSettings) yamlUpdates.git = gitSettings;
   const git = gitConfig(gitSettings ? { ...cfg.git.raw, ...gitSettings } : (cfg.git.configured ? cfg.git.raw : undefined));
 
+  // ── Ask ───────────────────────────────────────────────────────────────────────
+  // Every question before the first change, project.yaml included: a run repeated with the answers so far must meet the same questions in the same
+  // order, and must still know the settings as they were — a branch that is no longer shared would otherwise stay protected for ever.
+  const useGit  = !!gitSettings && git.enabled;
+  const pointer = useGit ? await setupGit.askPointer({ ctx, cfg }) : false;
+  const saved   = { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } };
+  const steps   = [];
+  if (useGit) for (const ask of [setupServer.askProtection, setupServer.askAutomation, setupServer.askPrChecks, setupServer.askRequired]) steps.push(await ask({ ctx, cfg: saved, config }));
+
   mergeYamlFile(cfg.project.file, yamlUpdates);
   ctx.send(`Project config saved → ${cfg.project.file}`);
 
@@ -183,12 +192,7 @@ module.exports = async function (ctx) {
   userSettings.writeDeclined(cfg.repoRoot, Object.keys(cfg.declined).filter(f => !only || f === only), false);
 
   // ── Git — the protected-branch guard and pull-request settings ───────────────
-  const pointer = gitSettings && git.enabled ? await setupGit.askPointer({ ctx, cfg }) : false;
-  if (gitSettings && git.enabled) {
-    const saved = { ...cfg, pmTool, notificationTool, git, azure: { ...cfg.azure, ...(config.azure_org ? { org: config.azure_org } : {}) } };
-    // Every question before the first change: a run repeated with the answers so far must meet the same questions in the same order.
-    const steps = [];
-    for (const ask of [setupServer.askProtection, setupServer.askAutomation, setupServer.askPrChecks, setupServer.askRequired]) steps.push(await ask({ ctx, cfg: saved, config }));
+  if (useGit) {
     setupGit.applyGit({ ctx, cfg, git, before: cfg.git });
     let written = false;
     for (const act of steps) written = (await act()) || written;

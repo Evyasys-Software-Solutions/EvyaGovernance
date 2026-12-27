@@ -82,7 +82,7 @@ function pullRequestTitle({ kind, ids, title }) {
   const id    = ids[0] || '';
   const text  = oneLine(title);
   const label = { story: '', plan: 'Plan: ', design: 'Design: ', qa: 'Test results: ', setup: 'Setup: ' }[kind];
-  if (kind === 'design' || kind === 'setup') return cut(`${label}${text || id}`, MAX_SUBJECT);
+  if (kind === 'design' || kind === 'setup') return cut(`${label}${text || id || NO_TITLE[kind]}`, MAX_SUBJECT);
   return cut(`${label}${[id, text].filter(Boolean).join(kind === 'story' ? ': ' : ' ') || 'work in progress'}`, MAX_SUBJECT);
 }
 

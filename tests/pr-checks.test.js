@@ -73,7 +73,8 @@ test('GitHub: for pull requests only, reads only, no secret, no filter, pinned a
   assert.deepEqual(checks.install(cfg).files, ['.github/workflows/evyasys-pr-checks.yml']);
   const text = read(top, checks.FILES[0]);
   const code = text.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
-  assert.match(code, /^on: pull_request$/m);
+  assert.match(code, /^on:\n {2}pull_request:\n {2}merge_group:$/m);
+  assert.match(code, /group: evyasys-checks-\$\{\{ github\.ref \}\}$/m, 'also set in a merge queue, where there is no pull request number');
   assert.match(code, /^permissions:\n {2}contents: read$/m);
   assert.doesNotMatch(code, /secrets\.|pull_request_target|paths|write|__[A-Z]+__/);
   for (const use of code.match(/- uses: .*/g)) assert.match(use, /@[0-9a-f]{40} # v/);
@@ -99,7 +100,9 @@ test('Aikido: the scan skips itself without its key; a skipped scan never counts
   checks.install(cfg);
   assert.ok(!fs.existsSync(path.join(root, checks.FILES[0])), 'only what was chosen');
   const code = read(root, checks.FILES[1]);
-  assert.match(code, /if: needs\.key\.outputs\.ready == 'true'[\s\S]*image: aikidosecurity\/local-scanner@sha256:[0-9a-f]{64}/);
+  assert.match(code, /^on:\n {2}pull_request:\n {2}merge_group:$/m);
+  assert.match(code, /group: evyasys-security-\$\{\{ github\.ref \}\}$/m);
+  assert.match(code, /if: needs\.key\.outputs\.ready == 'true' && github\.event_name == 'pull_request'\n[\s\S]*image: aikidosecurity\/local-scanner@sha256:[0-9a-f]{64}/);
   for (const line of code.split('\n').filter(l => /aikido-local-scanner scan|echo /.test(l))) assert.doesNotMatch(line, /\$\{\{/, 'text from outside only through the environment');
   assert.doesNotMatch(code, /write|pull_request_target|__[A-Z]+__/);
   const scan = result => [{ name: 'Aikido security scan', app: 'GitHub Actions', result }, { name: 'Evyasys build', app: 'GitHub Actions', result: 'failure' }];
@@ -128,7 +131,21 @@ test('a file of somebody else or edited by hand stays; ours follows the settings
   write(root, '.evyasys/checks.json', '{}');
   assert.match(checks.install(cfg).problems[0], /edited by hand/);
   assert.match(fs.readFileSync(file, 'utf8'), /# mine/);
-  assert.deepEqual(checks.leftOver({ ...cfg, git: { ...cfg.git, prChecks: false } }), [checks.FILES[0]]);
+  assert.deepEqual(checks.leftOver({ ...cfg, git: { ...cfg.git, prChecks: false } }).map(l => l.rel), [checks.FILES[0]]);
+});
+
+test('switched off: the rule goes before the file, on GitHub and Azure, for the build check and the Aikido scan', async () => {
+  const removals = async (remote) => {
+    const cfg = await configOf(project(NODE, { remote, settings: 'pr_checks: "true"\naikido_scan: "true"' }));
+    checks.install(cfg);
+    return checks.leftOver({ ...cfg, git: { ...cfg.git, prChecks: false, aikidoScan: false } }).map(l => l.removal);
+  };
+  const [build, scan] = await removals(GITHUB);
+  assert.match(build, /First, if "Evyasys build" was made required:.*Settings → Rules → Rulesets → "Evyasys checks" → delete it.*Only then delete the file/);
+  assert.match(scan, /First, if your team made "Aikido security scan" required:.*Only then delete the file/);
+  const azure = await removals(AZURE);
+  assert.equal(azure.length, 2);
+  azure.forEach(text => assert.match(text, /First, in Azure DevOps:.*Build validation → delete the entry.*Then delete the pipeline, and last the file/));
 });
 
 test('why not: no server, ignored folder; the page about Git names the checks', async () => {
@@ -207,7 +224,7 @@ test('Setup: asks before it writes, remembers a no, and one line says why it is 
   assert.equal(yes.cfg.git.prChecks, true);
   assert.match(read(root, '.evyasys/GIT_WORKFLOW.md'), /still builds/);
   assert.doesNotMatch((await setup(root, {})).out, /CONFIRM|left to do on the server/, 'nothing new, nothing asked');
-  assert.match((await setup(root, { git_pr_checks: 'no' })).out, /server still runs what is in \.github\/workflows\/evyasys-pr-checks\.yml/);
+  assert.match((await setup(root, { git_pr_checks: 'no' })).out, /server still runs what is in \.github\/workflows\/evyasys-pr-checks\.yml\. To remove it, keep this order\. First,.*"Evyasys checks"/);
 
   const plain = await setup(project({ 'readme.md': 'x' }, { settings: 'automation: "off"' }), { git_pr_checks: 'yes' });
   assert.match(plain.out, /build check for pull requests stays off: no build command/);

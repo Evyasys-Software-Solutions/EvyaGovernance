@@ -121,6 +121,13 @@ test('messages: the project\'s style, one trailer per kind, invented trailers re
   assert.doesNotMatch(messages.withTrailer('feat: x\n\nEvyasys-Story: OTHER-1', 'Evyasys-Story', ['EVYA-1']), /OTHER-1/);
 });
 
+test('messages: a pull request for the settings has a title, the same words as its commit', () => {
+  const work = { kind: 'setup', ids: [], title: '' };
+  assert.equal(messages.pullRequestTitle(work), 'Setup: Evyasys settings');
+  assert.match(messages.commitMessage('conventional', work), /: Evyasys settings$/);
+  assert.match(messages.draftBody({ work }), /^## Setup: Evyasys settings\n/);
+});
+
 test('messages: a message somebody wrote gets the project\'s own first line, once', () => {
   const work = { kind: 'story', ids: ['EVYA-1'], boardId: 5679, title: 'Login page', type: 'bugfix' };
   const say  = (style, text) => messages.commitMessage(style, { ...work, ...messages.fromAgent(text) });

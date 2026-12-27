@@ -15,7 +15,7 @@
  *  6. Story sign-off / app-level notification
  *  7. Bug filing: one work item per approved cluster; nothing is filed otherwise
  *  8. Status report
- *  9. Save the results on a branch of their own when the project uses Git — asked with the other questions (step 5), done last
+ *  9. Save the results when the project uses Git (current branch, or their own when that is protected) — asked with the other questions (step 5), done last
  *
  * Release mode (an EVYARELEASE block instead of an EVYAQA manifest) is handled first: confirm, write Markdown + PDF, update the
  * release history, notify — see scripts/lib/qa-release.js.

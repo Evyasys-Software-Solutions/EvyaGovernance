@@ -56,9 +56,11 @@ function confirmSave(plan, role) {
   const dev   = isDev(role);
   const what  = WHAT[plan.work.kind];
   const count = plural(plan.files.length, 'file');
+  // A final design also takes files away, so every one of them is named.
+  const names = fileList(plan.files, plan.work.kind === 'design' ? Infinity : undefined);
   const place = plan.start && !plan.start.existing ? `a new branch \`${plan.branch}\`${plan.base ? ` (from \`${plan.start.base}\`)` : ''}` : `\`${plan.branch}\``;
   return [
-    plan.files.length > 0 ? `Save ${what}? ${count}${dev ? ` on ${place}` : ''}: ${fileList(plan.files)}.` : `Finish saving ${what}? It is saved on this computer${dev ? ` (\`${plan.branch}\`)` : ''} but not fully shared yet.`,
+    plan.files.length > 0 ? `Save ${what}? ${count}${dev ? ` on ${place}` : ''}: ${names}.` : `Finish saving ${what}? It is saved on this computer${dev ? ` (\`${plan.branch}\`)` : ''} but not fully shared yet.`,
     ...(plan.start && !dev ? ['I keep it in a separate copy of the project, so the shared version stays as it is.'] : []),
     ...(dev && plan.files.length > 0 ? [`Message: ${plan.subject}`] : []),
     ...(plan.behind > 0 ? [`First I add ${plural(plan.behind, 'newer change')} from the server, if nothing gets mixed up.`] : []),

@@ -132,7 +132,7 @@ docs that are out of date. This is part of the job, not an extra.
 
 Run `CHECKLIST.md`; fix silently anything that fails. Show the user a short summary: scope, environment (kind and write policy), number of
 modules / cases / by basis, what was run, failures grouped by cause, suggestions. **The hook asks for confirmation before any PM-tool or
-notification action**; you never touch the PM tool or Teams. Bugs: you do not file them — the hook offers each grouped defect for approval. In a project with Git it also asks once whether to save the results on a branch of their own.
+notification action**; you never touch the PM tool or Teams. Bugs: you do not file them — the hook offers each grouped defect for approval. In a project with Git it also asks once whether to save the results (on the current branch, or on one of their own when that is a shared one).
 Release notes are not offered; the user can say "save" (`git-flow.md`).
 
 ## Output

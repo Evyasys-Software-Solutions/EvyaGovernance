@@ -22,6 +22,7 @@
  *   sharedBranches(cfg)                                 → the project's integration and production branch
  *   checkStatus({ repoRoot, remoteUrl, branches, workflow, name, run? })  → { green, open: [branches where it is not required yet] }   read-only
  *   requireCheck({ repoRoot, remoteUrl, branches, name, run? })           → { ok, error? }
+ *   RULESET                                             → the name of our ruleset for the required check
  *   manualSteps(remoteUrl, protectedList, requiredReviews) → string[] of steps for the host's web UI
  */
 const { spawnSync } = require('child_process');
@@ -194,4 +195,4 @@ function manualSteps(remoteUrl, protectedList, requiredReviews) {
   ];
 }
 
-module.exports = { protectableBranches, buildProtection, applyGithub, sharedBranches, checkStatus, requireCheck, manualSteps };
+module.exports = { protectableBranches, buildProtection, applyGithub, sharedBranches, checkStatus, requireCheck, manualSteps, RULESET };

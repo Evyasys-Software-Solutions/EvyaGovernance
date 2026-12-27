@@ -85,7 +85,7 @@ The step before Plan, for a feature with a screen or a workflow. Usually one per
 4. **Iterates with you** — at real choices it recommends one way and asks for your idea; as many tries as you like. Change what you want, only that changes. In `.evyasys/knowledge/design/<id>/` you find the current `mockup.html`, the contract, the decisions and a change log. Earlier tries are in `rounds/`, on your computer only, so you can compare. An independent reviewer checks it against the existing UI and rules.
 5. **Ready is computed**: the reviewer says READY, every question has a decision (in scope / out of scope with a reason / default) and nothing is open. Then `/evyasys:Plan` derives the acceptance criteria from the contract, Build checks the diff against it and Qa derives test cases from it.
 6. **Writes the story, if there is none** — in business language, from the contract. It is saved in the project folder, goes to the board only after your yes, and is linked to the design. `/evyasys:Plan <StoryID>` then adds the developer tasks. A bigger design goes to `/evyasys:Plan` directly, which splits it into several stories.
-7. **Final is your word.** Once it is ready you are asked: is it final, shall the story go on the board, shall it be saved, shall we plan now? All questions come first, then everything happens: earlier tries are removed (never a file you changed by hand), the design is saved on a branch of its own, the team gets one message, and Plan goes on from these documents. Not final yet? Nothing else is asked. Change a final design and it is open again. Designs from earlier versions keep working.
+7. **Final is your word.** Once it is ready you are asked: is it final, shall the story go on the board, shall it be saved, shall we plan now? All questions come first, then everything happens: earlier tries are removed (never a file you changed by hand), the design is saved (on your current branch, or on one of its own when that is a shared branch), the team gets one message, and Plan goes on from these documents. Not final yet? Nothing else is asked. Change a final design and it is open again. Designs from earlier versions keep working.
 
 ### Memory
 
@@ -163,7 +163,7 @@ Produces `TechBrainstorm`, `DevSummary` (with a generated Verification section),
 
 - The commit message follows your project's style and names the story (`Evyasys-Story: EVYA-1042`). The draft describes why, what it must do, what is saved so far and which files; later saves refresh only Evyasys's own part of it, never your text.
 - A draft becomes ready for review only when Build has proven the work (below).
-- Plan, Design (once ready) and Qa offer to save their results on a branch of their own (`…-plan-ep-004`, `…-design-vendor-list`, `…-5679-qa`). Merging those never moves a story.
+- Plan, Design (once ready) and Qa offer to save their results: on the branch you are on, or, when that is a shared branch such as `develop` or `main`, on one of their own (`…-plan-ep-004`, `…-design-vendor-list`, `…-5679-qa`). Merging those never moves a story.
 - Files that look like keys and your `inputs/` folders are left out; a real-looking password in a new line stops the save.
 - No server, no sign-in, another host, or the board does not answer: your work is still saved on your computer, one line says what is missing, and the next "save" finishes it. Pull requests can be opened on GitHub and Azure Repos.
 - Board links: Azure DevOps (branch and pull request on the item, `AB#` from GitHub), Jira (a comment with the link), GitHub Issues (`Refs #`).

@@ -8,7 +8,7 @@
  *   renderStoryProblems(errors)       → why the story was not saved (the design round was)
  *   renderStoryPrompt({ stories, pmLabel, notifyLabel }) → the question before the story goes to the board
  *   renderFinalPrompt({ title, notifyLabel }) → "is this the final version?" with what a yes does
- *   renderFinal({ removed, kept })    → what happened to the earlier versions
+ *   renderFinal(done)                 → what happened to the earlier versions; done = the result of finalise, null when the mock-up could not be read
  *   renderPlanPrompt({ id, stories }) → "shall I go on to planning?", null when every story has its tasks
  *   savedStories(justSaved)           → the line about a story that was just written, '' when there is none
  *   renderHandOff({ id, stories, justSaved }) → the command that goes on from the saved documents
@@ -43,7 +43,9 @@ function renderRound({ prepared, saved }) {
   if (prepared.warnings.length > 0) lines.push(...prepared.warnings.map(w => `⚠️  ${w}`));
   lines.push(saved.status === 'ready'
     ? `✅ Ready for planning.`
-    : `➡️  Not ready yet: ${readiness.unmet.join('; ')}. Tell me what to change, or say "ready" when you are happy.`);
+    : readiness.unmet.length > 0
+      ? `➡️  Not ready yet: ${readiness.unmet.join('; ')}. Tell me what to change, or say "ready" when you are happy.`
+      : '➡️  Everything is answered. Tell me what to change, or say "this is final".');
   return lines.join('\n');
 }
 
@@ -64,7 +66,9 @@ function renderFinalPrompt({ title, notifyLabel }) {
     'No: everything stays, and we go on changing it.';
 }
 
-function renderFinal({ removed, kept }) {
+function renderFinal(done) {
+  if (!done) return '⚠️  The mockup file cannot be read any more, so this is not marked as final. Nothing was removed, saved or sent. Close it in other programs, or tell me which version counts, and we try again.';
+  const { removed, kept } = done;
   return ['✅ This is now the final version.',
     ...(removed > 0 ? [`   Earlier tries removed: ${removed}.`] : []),
     ...(kept.length > 0 ? [`   Kept beside it, because they are older or were changed by hand (Git ignores them): ${kept.slice(0, MAX_LISTED).join(', ')}${kept.length > MAX_LISTED ? ', …' : ''}`] : []),

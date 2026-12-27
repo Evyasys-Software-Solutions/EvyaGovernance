@@ -10,7 +10,7 @@
  *  5. Verify no ID was taken on the PM board meanwhile (read, inside runIntegration, fails closed),
  *     then publish top-down (Epic → Stories → Tasks → dependency links), idempotent and hash-guarded
  *  6. Back-write PM IDs into the local files, refresh CONTEXT.md, announce only what changed
- *  7. Save the plan on a branch of its own when the project uses Git: asked right after gate 5 (before anything is published, so a re-run with
+ *  7. Save the plan when the project uses Git (current branch, or its own when that is protected): asked right after gate 5 (before anything is published, so a re-run with
  *     the answers repeats nothing), done last so the board numbers are in it
  *
  * Planning gates 1–4 (epic decision, story plan, story drafts, task drafts) happen in the

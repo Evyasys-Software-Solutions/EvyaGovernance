@@ -34,9 +34,9 @@ const plural   = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const isDev    = role => GIT_ROLES.includes(role);
 const firstLine = error => String(error || '').split(/\r?\n/).map(l => l.trim()).find(Boolean) || 'unknown error';
 
-function fileList(files) {
-  const shown = files.slice(0, MAX_FILES).join(', ');
-  return files.length > MAX_FILES ? `${shown} and ${files.length - MAX_FILES} more` : shown;
+function fileList(files, max = MAX_FILES) {
+  const shown = files.slice(0, max).join(', ');
+  return files.length > max ? `${shown} and ${files.length - max} more` : shown;
 }
 
 const label = ({ storyId, title }) => [storyId, title && `"${title}"`].filter(Boolean).join(' ');
