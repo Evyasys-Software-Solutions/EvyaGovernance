@@ -3,7 +3,7 @@
 **Plan, design, build, test and release software with AI, from the first idea to sign-off, inside [Claude Code](https://docs.anthropic.com/en/docs/claude-code).**
 It's an open-source plugin that connects Claude Code to **Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email**. Nothing leaves your machine without your approval.
 
-[![Version](https://img.shields.io/badge/version-4.5.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.6.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.anthropic.com/en/docs/claude-code)
 [![Commands](https://img.shields.io/badge/slash%20commands-11-orange)](#the-commands)
@@ -56,7 +56,7 @@ Unsure about a command? Add `--help`: `/evyasys:Design --help` explains it and c
 - **It asks once, and asks the right things.** It reads your stories, design and code first. Feature questions come up in Design and Plan, technical ones in Build, all in one batch before any code is written, so nothing interrupts the work later.
 - **It builds with proof.** Your own lint, type-check, build and tests run, and the verdict is recalculated from what actually ran. Tests are written only for the layers a change touches.
 - **It reviews for security.** A separate security reviewer reads every change. Critical and high findings get fixed, and they can't be waved through.
-- **It keeps the documentation current.** After a change, the affected module documents are updated for you. Nobody edits them by hand.
+- **It keeps the documentation current.** After a change, every document that describes the changed code is updated for you: with Build, and also when you just ask for a change in your own words. When a change goes against a written rule, you are asked first.
 - **It stays safe.** No writes to production, no push to protected branches, no board or chat action without your yes.
 - **It tells you where it is.** Every message ends with which agents are working, how long it has taken, and what comes next.
 
@@ -159,6 +159,7 @@ Both standards work the same way, so there is one thing to learn:
 ```
 
 - **Nothing to update by hand.** After every Build the rules, registry and decision log are regenerated from the code and committed with the change. `/evyasys:Architecture --check` (or `Security --check`) says whether they match.
+- **No command needed for changes.** Change code in any way with Claude, and the documents that describe it follow: architecture, security, modules, rules and guides. Code finds what is affected; only those parts go to a specialist, and a change that affects nothing costs nothing. Details: [Documents that follow the code](docs/COMMANDS.md#documents-that-follow-the-code).
 - **Decide once, never again.** Say it in plain words ("always store money as integer cents") or add a line under `## Decided` in `client/overrides.md`. It gets an id (`D-007`), appears in `RULES.md` and is never asked again or overridden. A story draft you decline is never offered again. To replace one of our documents, put a file with its name in `client/`; to switch a rule off, `rules_off: R-naming` (security: `S-web`); to stop the automation, `auto_docs: off`.
 - **Compact for AI and people.** `RULES.md` stays around 700 tokens (it shows your 25 most recent decisions and points to the file for the rest); `REGISTRY.md` lists every name (a long list points to `registry-names.txt`, never "+N more"); the decision log keeps the last 50 stories and archives the rest. Commands that do not decide structure never load them.
 - **Before development.** In Plan and in Build the architect and the security advisor name what must exist once (a generic list engine, a permission check, an input schema layer) and draft it as a story in business words. A blocking or large one is built first; a few small ones are built inside the story and logged.

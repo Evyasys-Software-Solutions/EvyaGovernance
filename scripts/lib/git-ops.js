@@ -17,7 +17,7 @@
  */
 const fs   = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const guard = require('./git-guard');
 const { unpushedCredentials } = require('./git-secrets');
 const { credentials } = require('./git-task-report');
@@ -25,12 +25,13 @@ const { credentials } = require('./git-task-report');
 const BRANCH_RE       = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const REMOTE_RE       = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const MAX_OUTPUT      = 64 * 1024 * 1024;
+const MAX_BLOBS       = 256 * 1024 * 1024;
 const NETWORK_TIMEOUT_MS = 120_000;
 
 // --literal-pathspecs: a file such as src/[id].tsx is a name, never a glob.
 // Only the end is trimmed: a status line starts with a space (" M src/a.txt") that belongs to it.
 function git(repoRoot, args, input, env) {
-  return execFileSync('git', ['--literal-pathspecs', ...args], { cwd: repoRoot, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: MAX_OUTPUT, env: { ...process.env, ...env } }).trimEnd();
+  return execFileSync('git', ['--literal-pathspecs', ...args], { cwd: repoRoot, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: MAX_OUTPUT, windowsHide: true, env: { ...process.env, ...env } }).trimEnd();
 }
 
 function gitSafe(repoRoot, args, input, env) {
@@ -39,6 +40,26 @@ function gitSafe(repoRoot, args, input, env) {
   } catch (err) {
     return { ok: false, err: err.stderr ? err.stderr.toString() : err.message };
   }
+}
+
+/** Map name → the text of each object (`HEAD:./src/a.js` or a blob id), null when there is none; in one call, because one process per file takes minutes on Windows. */
+function blobs(repoRoot, names) {
+  const texts = new Map(names.map(name => [name, null]));
+  const asked = [...texts.keys()].filter(name => !name.includes('\n'));
+  const res   = asked.length === 0 ? null : spawnSync('git', ['cat-file', '--batch'], { cwd: repoRoot, input: `${asked.join('\n')}\n`, maxBuffer: MAX_BLOBS, windowsHide: true });
+  if (!res || res.status !== 0) return texts;
+  let at = 0;
+  for (const name of asked) {
+    const end = res.stdout.indexOf(0x0a, at);
+    if (end === -1) break;
+    const header = res.stdout.toString('utf8', at, end).match(/ (\w+) (\d+)$/);
+    at = end + 1;
+    if (!header) continue;
+    const size = Number(header[2]);
+    if (header[1] === 'blob') texts.set(name, res.stdout.toString('utf8', at, at + size));
+    at += size + 1;
+  }
+  return texts;
 }
 
 /** The paths git would refuse to stage because the project ignores them — tool documents under an ignored .evyasys/ must never stop the code commit. */
@@ -309,7 +330,7 @@ function commitSourceChanges(repoRoot, filePaths, commitMessage) {
 }
 
 module.exports = {
-  gitSafe, dropIgnored, localRef, remoteRef, refExists, hasCommits, statusEntries, fetchRemote, resolveBase,
+  gitSafe, blobs, dropIgnored, localRef, remoteRef, refExists, hasCommits, statusEntries, fetchRemote, resolveBase,
   isRepo, dirtyFiles, detectDefaultBranch, validateStagingPath, validateBranchName,
   ensureFeatureBranch, commitEntries, commitSourceChanges, currentBranch, protectedReason, workBase, workFiles, remoteUrl, pushBranch,
 };

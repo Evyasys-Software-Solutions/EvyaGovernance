@@ -22,6 +22,7 @@ const contextDoc     = require('../../scripts/lib/context-doc');
 const pipeline       = require('../../scripts/lib/docs-pipeline');
 const report         = require('../../scripts/lib/docs-report');
 const checker        = require('../../scripts/lib/docs-check');
+const docsSync       = require('../../scripts/lib/docs-sync');
 
 module.exports = async function (ctx) {
   // 1. Load config + parse + guard
@@ -54,8 +55,13 @@ module.exports = async function (ctx) {
   const update  = unknown.length === 0 || await ctx.confirm(report.renderUnknown(unknown));
 
   // 4. Write + generate + check
-  const result = pipeline.persist({ cfg, prepared: update ? prepared : pipeline.keepExisting(prepared), today });
+  // What this run looked at counts as matching the code from now on: the whole layer, or only the modules it was asked for.
+  const wrote   = new Set(prepared.plan.map(d => d.rel));
+  const modules = new Set([...wrote].filter(rel => rel.startsWith('knowledge/modules/')).map(rel => rel.split('/')[2]));
+  const covers  = d => (collected.manifest.mode === 'module' ? modules.has(d.module) : ['module', 'project'].includes(d.group));
+  const { result, unsaved } = docsSync.settleCommand(cfg.repoRoot, { covers, wrote: d => wrote.has(d.rel), today }, () => pipeline.persist({ cfg, prepared: update ? prepared : pipeline.keepExisting(prepared), today }));
   ctx.send(report.renderFinal(result));
+  if (unsaved) ctx.send(unsaved);
 
   // 5. Context (the documents link to it) + health check + status
   const refreshed = contextDoc.regenerate(cfg.repoRoot);

@@ -10,6 +10,7 @@
  *
  * API:
  *   readRecord(repoRoot, rel) / writeRecord(repoRoot, rel, text) → text or null / the record's path from the project folder, null when unchanged
+ *   recordFile(rel) / recordText(text)    → path and content of a record, for whoever writes it together with other files
  *   amendRecord(repoRoot, rel, change)    → the same for a change we make to a document ourselves; null when there is no record
  *                                           (rel is the document below .evyasys/)
  *   keepCopy(repoRoot, rel, text, today)  → path of the copy from the project folder
@@ -22,7 +23,7 @@
  */
 const fs   = require('fs');
 const path = require('path');
-const { readJson } = require('./fs-utils');
+const { readJson, writeWhole } = require('./fs-utils');
 const { LF, sha, editsInside, keepPrevious } = require('./arch-model');
 const { findBlock, placeBlock, removeBlock, wrap } = require('./managed-block');
 
@@ -45,7 +46,7 @@ function writeText(abs, text) {
   if (existing !== null && LF(existing) === text) return false;
   const windows = existing !== null && /\r\n/.test(existing) && !/(?:^|[^\r])\n/.test(existing);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, `${existing !== null && existing.startsWith(BOM) ? BOM : ''}${windows ? text.replace(/\n/g, '\r\n') : text}`, 'utf8');
+  writeWhole(abs, `${existing !== null && existing.startsWith(BOM) ? BOM : ''}${windows ? text.replace(/\n/g, '\r\n') : text}`);
   return true;
 }
 
@@ -56,15 +57,16 @@ function keepCopy(repoRoot, rel, text, today) {
 
 // ── Documents the agent writes ────────────────────────────────────────────────
 
-const recordRel = rel => `${STATE_DIR}/${rel}.json`;
+const recordFile = rel => `${STATE_DIR}/${rel}.json`;
+const recordText = text => `${JSON.stringify({ text: LF(text) }, null, 2)}\n`;
 
 function readRecord(repoRoot, rel) {
-  const saved = readJson(path.join(repoRoot, recordRel(rel)));
+  const saved = readJson(path.join(repoRoot, recordFile(rel)));
   return saved && typeof saved.text === 'string' ? saved.text : null;
 }
 
 function writeRecord(repoRoot, rel, text) {
-  return writeText(path.join(repoRoot, recordRel(rel)), `${JSON.stringify({ text: LF(text) }, null, 2)}\n`) ? recordRel(rel) : null;
+  return writeText(path.join(repoRoot, recordFile(rel)), recordText(text)) ? recordFile(rel) : null;
 }
 
 function amendRecord(repoRoot, rel, change) {
@@ -158,4 +160,4 @@ function openState(repoRoot, { today = new Date().toISOString().slice(0, 10) } =
   return { generated, remember, drop, block, unblock, save, kept, problems };
 }
 
-module.exports = { readRecord, writeRecord, amendRecord, keepCopy, writeText, openState, STATE_DIR, GENERATED };
+module.exports = { recordFile, recordText, readRecord, writeRecord, amendRecord, keepCopy, writeText, openState, STATE_DIR, GENERATED };

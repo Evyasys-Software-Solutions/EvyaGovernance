@@ -121,7 +121,7 @@ function kbLines(kb) {
   ];
 }
 
-function renderConfirm({ deliver, flagMode, commitEnabled, prMode, shareOnly, labels, kb }) {
+function renderConfirm({ deliver, flagMode, commitEnabled, prMode, shareOnly, labels, kb, follow = [] }) {
   const downgrades  = deliver.filter(v => v.result.downgraded).length;
   const open        = deliver.map(v => issueLines(v.story, v.result)).filter(Boolean);
   const claims      = deliver.map(v => claimLines(v.story, v.result)).filter(Boolean);
@@ -140,6 +140,7 @@ function renderConfirm({ deliver, flagMode, commitEnabled, prMode, shareOnly, la
     ...(securityLines(deliver).length > 0 ? ['Security (computed from the findings still open):', ...securityLines(deliver), ''] : []),
     ...(architectureLines(deliver).length > 0 ? ['Architecture (computed from the findings still open; the registry, rules and decision log refresh automatically after you confirm):', ...architectureLines(deliver), ''] : []),
     ...kbLines(kb),
+    ...follow,
     testsModeLine(deliver, flagMode),
     `Docs flagged for retrain: ${docs.length > 0 ? docs.join(', ') : 'none'}`,
     `Git behaviour: ${prMode ? '🔀 pull requests — a READY story is committed on its feature branch, pushed and opened as a PR; main / release / develop are never touched' : (shareOnly ? '🔧 the work is saved on the story\'s branch and sent to the server; you open the pull request yourself (you chose not to sign in for it here)' : commitEnabled ? '🔧 --commit (branch + local commit of the listed files, never pushed)' : (labels.usesGit === false ? '📁 none — the work stays in this folder' : '📝 default (no git operations — you commit manually)'))}`,

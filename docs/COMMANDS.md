@@ -136,7 +136,7 @@ Takes a path to a requirements document, the requirement as text, a finished des
 3. Writes code (and tests) following every loaded standard — module by module, reusing what `reuse.md` lists and extending through its extension points. Build writes **unit tests only** (frontend and backend as separate sets) for the logic it changed; a changed boundary or flow gets a Planned integration / E2E scenario that `/evyasys:Qa` writes and runs against a standalone test database; existing tests are updated before new ones are added. Independent review in three stages — spec, quality, and **security**. The security reviewer's critical and high findings are fixed (two rounds) and can never be accepted away.
 4. **Runs your real format / lint / type-check / build / test** (package.json scripts, pytest, dotnet, go, maven/gradle, cargo, composer, or `.evyasys/checks.json`) — up to 3 fix rounds, then one final full run.
 5. The hook **recomputes the verdict from recorded evidence** (checks fingerprinted to the changed files, test quality, AC → test citations, syntax, a scan for secrets and disabled TLS, the open security findings). Stale or missing evidence blocks.
-6. **Module knowledge** — once the code is final, the `kb-writer` agent updates only the module documents the change affects (and writes the whole set for a module that has none). Written after your confirmation, in the same commit or pull request. A module the change touched with no update and no written reason blocks the story.
+6. **Documents** — every document that describes the changed code is brought up to date, see [Documents that follow the code](#documents-that-follow-the-code). For modules: once the code is final, the `kb-writer` agent updates only the module documents the change affects (and writes the whole set for a module that has none). Written after your confirmation, in the same commit or pull request. A module the change touched with no update and no written reason blocks the story.
 7. **Delivery report** — what must be done when this reaches an environment, which existing behaviour was compared with the new feature, risks, what was skipped or not done.
 8. **Pull request** — only if the full suite is green and the report is complete (see below); otherwise nothing is raised and you get a numbered list of what to fix. Then notification and traceability.
 
@@ -228,6 +228,41 @@ Add `--specs` for Playwright specs, `--env <name>` / `--url <url>` to choose whe
 | 🔴 NO-GO | A P0 or P1 case is failing |
 
 **Bugs are grouped, never one-per-failure.** Failures with the same root cause become one draft (reproduction, expected/actual, linked cases, endpoints, suspected files, evidence, AI-fix context) in `.evyasys/qa/defects/`. You approve each draft; approval files **one** work item listing every linked case.
+
+## Documents that follow the code
+
+Once your project has documents, you never have to run `/evyasys:Docs`, `/evyasys:Architecture` or `/evyasys:Security` because of a change. This happens by itself, whether Claude changed the code in Build or because you asked for it in your own words.
+
+1. **What is affected?** A script compares the code with what the documents describe, and finds the sections that name the changed code. No AI model is used for this. A change that affects nothing costs nothing.
+2. **What code can correct, code corrects:** the lists of rules, modules and controls, line numbers and file names that moved, counted facts, version pages. Only in text Evyasys wrote: your own lines and the page `history.md` stay as they are, and you are told when a line of yours names something that moved.
+3. **Only the affected sections** go to specialists, side by side, each with only its part of the change. Everything that is still true stays word for word.
+4. **What you wrote stays.** Where you and the new version changed the same section, yours stays and you are told where to find the other one. Your own files (`client/`, your own architecture or security documents) are never changed; you are told what no longer fits.
+
+**When something goes against your documents, or adds a rule to them, you are asked first**, before any code is changed when your request already shows it:
+
+```
+How it is now:      "An order never has more than 5 items" (.evyasys/knowledge/modules/orders/business-rules.md:21)
+What would change:  orders with up to 10 items would be accepted
+1. Change the rule and update the documents
+2. Keep the rule and do it another way
+3. Keep the rule, with this one exception, which is recorded
+I recommend 1: the shop already sells sets of 8.
+```
+
+**Good to know**
+
+- Code changed outside Claude (in your editor, or by a colleague) is found when the next session starts. You get one line and decide; "are the docs still right?" shows the list at any time.
+- It works with documents that exist. A project without documents stays as it is. New modules nobody described yet are offered once.
+- Documents that were already out of date before version 4.6.0 are not recognised as such. Run `/evyasys:Docs --update` once if you are not sure.
+- The scripts find what documents *name*: files, lines, functions, folders, counted facts. A sentence that describes a behaviour without naming anything is only found inside the module that changed. Whether the new sentence is right is judged by a model, so read the documents in your review like the code.
+- Commit `.evyasys/.docs-state/` with your documents: the lists in its folder `code` tell every computer which code they describe. Files that `.gitignore` names are not in them. If two pull requests changed the same file, or added files to the same folder, GitHub or Azure may show a conflict in such a list: keep both versions, or merge on your computer, where Git does it by itself. What neither of them describes is found again.
+- The check never holds you up for more than four seconds. When it needs longer, it goes on in the background and you hear about it after the next answer.
+- Only work done in the session counts as such: switching to another branch or pulling does not. Two Claude windows open in the same folder cannot be told apart.
+- Specialists get only the names of changed settings, never their values, and what looks like a password or key in code is replaced by `***`. This goes by patterns: a value beside a name such as `password` or `token`, a known key format, a login in an address. Something like `login('admin', 'x')` is not recognised. They can also open the files they describe, so keep real passwords out of code.
+- A document that Evyasys has no record of (written before version 4.5, or by hand) is treated as yours: its line numbers are not corrected by themselves, and you are told once. After `/evyasys:Docs --update` it is followed like the others.
+- Your request is compared with the rules before Claude starts. In a very large documentation that takes longer than four seconds, this comparison is skipped for that request; a change that breaks a rule is then found after the code is changed.
+- If the computer stops in the middle of an update, the next check finishes it.
+- Switch it off with `EVYASYS_DOCS_SYNC=off`, or only for architecture or security with `auto_docs: off` in `client/overrides.md`.
 
 ## `/evyasys:Update`, `/evyasys:Repair`, `/evyasys:Diagnose`
 See [Update, repair and upgrade](TROUBLESHOOTING.md). Diagnose also runs the documentation health check.

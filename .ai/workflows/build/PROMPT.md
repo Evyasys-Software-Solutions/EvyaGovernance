@@ -67,6 +67,8 @@ Probe in parallel with the ambiguity analysis:
 
 Then send **Gate 1** exactly as `QUESTIONING.md` describes: the unit-test choice (unless a flag answered it) plus every genuine **technical** question — the whole technical checklist in `QUESTIONING.md` is walked, the answered ones are stated as assumptions and only the open ones are asked — in one message. Nothing technical is asked after Gate 1, so ask everything now. No genuine ambiguity and a flag given → skip silently: `✅ Gate 1 — nothing to ask.`
 
+**Against what is written down?** Run `node "$EVYA_AI/../scripts/lib/docs-sync.js" against --text "<story title, goal and criteria>"` (free). When the story really goes against a listed rule or decision, it is a Gate 1 question, worded as in `<plugin-ai>/core/docs-sync.md` (how it is now, what would change, three ways, your recommendation).
+
 If the test runner is missing and tests were chosen, resolve it here (add one per project convention, or switch to skip) — never discover it later.
 
 ---
@@ -220,9 +222,11 @@ The module documents are updated **by this run, not by hand**, from the final co
 
 Emit its `EVYA_DOC` blocks in your output and copy only the `unchanged` and `newModules` of its `KB` object into each story's `EVYABUILD` as `kb`. The hook checks that **every module the change touches was updated or has a written reason in `kb.unchanged`** — a touched module with neither blocks the story. Nothing is written until the hook's confirmation; the written files go into the same commit / pull request as the code. If the user declines the Build, no documentation changes.
 
-## Phase 7 — Other docs to update (queue only)
+**All other documents, in the same step** (architecture, security, project documents, rules, digests, guides). Run `node "$EVYA_AI/../scripts/lib/docs-sync.js" brief --files <filesChanged> --without-modules`: it finds the affected sections without a model and writes one small brief per package. Spawn one `evyasys-docs-updater` for each package, in the same message as the `evyasys-kb-writer`, with the `model` the package names and only `Brief: <path>`. No packages → nothing to do. Copy the `EVYA_DOCPART` blocks unchanged into your output, with one `EVYADOCSYNC` manifest (see Output). The hook asks before a written rule changes; `agreed` holds what the person already answered at Gate 1. Code changed after the brief → make the brief again. `own` in the result are the person's documents: name them at Gate 3, never write them.
 
-Module documents are handled in Phase 6b — do not queue them. New pattern → `PATTERNS.md` · new response shape → `API_STANDARDS.md` · new schema/migration → `DB_STANDARDS.md` · new enum/permission → `LOCALISATION.md`, `RBAC.md` · new standard → `STANDARDS.md`, `RULES.md`. Do not edit them; list them (`/evyasys:Docs --retrain`).
+## Phase 7 — Documents that do not exist yet (queue only)
+
+Existing documents are handled in Phase 6b — do not queue them. When one of these is missing: new pattern → `PATTERNS.md` · new response shape → `API_STANDARDS.md` · new schema/migration → `DB_STANDARDS.md` · new enum/permission → `LOCALISATION.md`, `RBAC.md` · new standard → `STANDARDS.md`, `RULES.md`. Do not create them; list them (`/evyasys:Docs --update`).
 
 ## Phase 7b — Delivery report (feeds the pull request and the story; only when `prFlow`)
 
@@ -316,6 +320,7 @@ Per story, emit one metadata comment (valid JSON only) then four artefact blocks
 - `EVYASECURITY` — **always, one block per story**, emitted after the `EVYABUILD` block: the security reviewer's final block as it returned it (`{ "summary", "rounds", "findings": [ { "severity", "category", "text", "file", "line", "fix", "status": "open|fixed" } ] }`). The hook computes the decision from the findings still open and also runs the same scan as step 0 of Phase 5; a story without this block, or with an open critical / high finding, is BLOCKED and cannot be accepted away.
 - `kb` — **always**, in `EVYABUILD`: `{ "unchanged": { "<module>": "why no document changed, 15+ characters" }, "newModules": [ { "name", "code", "entityPrefix", "route", "status", "summary" } ] }` (both optional — `{}` when every touched module was updated). A new module name is kebab-case: letters, digits, `-` or `_`, no spaces.
 - `EVYA_DOC` blocks — Phase 6b: `=== EVYA_DOC: knowledge/modules/<module>/<file>.md ===` … `=== END_EVYA_DOC: … ===`, one per module document written; only `knowledge/modules/**` is accepted from Build.
+- `EVYADOCSYNC` and `EVYA_DOCPART` blocks — Phase 6b, once for the whole run and only when the brief had packages: `<!-- EVYADOCSYNC { "unchanged": { "<document>": "why it is still right" }, "agreed": { "<document>": "what the person answered to this rule" } } -->`, then the blocks as the specialists returned them. A document that is missing here never blocks the story; it is found again afterwards.
 - `prReport` — **required when the project raises pull requests (`prFlow`)** (Phase 7b): `{ "deployment": ["Run migration 0042 before the API starts", "Set LOGIN_RATE_LIMIT (default 5)"], "regression": ["Password login unchanged — tests/login.test.js::accepts valid password"], "risks": ["Rate limit can lock out shared office IPs"], "skipped": [{ "item": "Mobile layout check", "reason": "no device available in this environment" }], "notDone": [], "rollback": "Revert the PR; migration 0042 is additive" }`. Use `["none"]` for `deployment` / `risks` only when you checked.
 - **Only if the user passed `--commit`** (or the project raises pull requests, where it is optional — the hook uses the branch the story was started on, else a name from the project's pattern; leave `commitMessage` out to use the story's title), also add `"featureBranch": "feature/EVYA-XXXX-short-title"` and `"commitMessage": "feat(EVYA-XXXX): <title>\n\n<body>"` (escape `\n` and `\"`). The hook writes the first line in the project's own commit style with your words, whatever prefix you give it. Omit both otherwise.
 

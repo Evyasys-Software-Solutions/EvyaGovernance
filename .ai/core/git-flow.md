@@ -34,6 +34,8 @@ Optional fields for `start` — leave out what the person did not say:
 | `quiet` | `true` only when a command starts the task by itself, never when the person asked |
 | `identity` | `{ "name": "…", "email": "…" }` when Git has none; it is set for this project only |
 
+**Documents first:** when Evyasys said in this session that documents no longer match the code and that is still open, bring them up to date (`docs-sync.md`) before `save`, so both arrive together.
+
 Fields for `save`:
 
 ```

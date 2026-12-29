@@ -88,4 +88,4 @@ function persist({ cfg, prepared, record, today, domain = 'architecture' }) {
   return { written, adopted, preserved, seeded };
 }
 
-module.exports = { collect, prepare, persist, MODES, TAGS };
+module.exports = { collect, prepare, persist, currentInner, MODES, TAGS };

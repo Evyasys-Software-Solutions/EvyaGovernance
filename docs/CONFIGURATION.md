@@ -39,6 +39,7 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 | Lower token use | `/evyasys:Setup` offers context compression (needs Python 3.8+); `EVYASYS_COMPRESS=0` bypasses it. Saved in `~/.evyasys/settings.json`, kept across updates |
 | Network timeout | Every outbound request times out after 30 s so a stalled connection cannot hang a run; change with `EVYASYS_HTTP_TIMEOUT_MS` (milliseconds) |
 | Cache housekeeping | Stale files in `.evyasys/.cache` are pruned at session start (files that are not run state are held under 20 MB); `EVYASYS_CACHE_PRUNE=off` disables the automatic run (the command line still works) |
+| Documents that follow the code | On when the project has documents. `EVYASYS_DOCS_SYNC=off` switches the check off (at the start of a session, with each request, after each change); `auto_docs: off` in `client/overrides.md` does it for architecture or security only |
 | Force a tool per run | `EVYASYS_PM_TOOL`, `EVYASYS_NOTIFY_TOOL`, `EVYASYS_REPO_ROOT` environment variables |
 
 **Notifications your channel receives** (after your approval). Teams cards share one layout — a coloured header band (blue planning · amber in flight · green done · red action required), 3–6 key facts, a table with real columns, a **Next:** line naming the command to run, and an **Open in Azure DevOps / Jira / GitHub** button. Board IDs are clickable.
@@ -205,6 +206,8 @@ The slash commands call these; you can run them directly. Path: your plugin fold
 | `node docs-scan.js [--summary]` | Map of the whole repository: languages, significant folders, module candidates, existing Claude files |
 | `node setup-status.js [--json] [--part <part>]` | What is set up in this project, what is skipped, what is open and what each setting means; changes nothing, never shows a secret |
 | `node docs-check.js [--json]` | Documentation health check (structure, links, measured facts, wiring, **folder-guide coverage**) — exit 1 on errors; ideal for CI |
+| `node docs-sync.js status` | Which documents and sections no longer match the code, and why; changes nothing. `against --text "…"` lists the rules a request may go against |
+| `node arch-decide.js add \| change \| decline \| list \| find [--security]` | Your recorded decisions; `change` adds a new line that replaces the earlier one |
 | `node docs-versions.js scan \| write` | Project inventory (name, version, framework, dependencies) / write version documents |
 | `node project-checks.js detect \| run \| evidence` | Detect and run your project's lint / type-check / build / test and record evidence |
 | `node cache-prune.js [--dry-run] [--all]` | Remove stale cache files now; `--all` removes every removable file at once, including pending hook result files, Build evidence and run status (not `.gitignore`, `build/baseline.json` or `run/history.json`) |

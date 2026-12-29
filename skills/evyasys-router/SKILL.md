@@ -24,6 +24,7 @@ Follow `<plugin-ai>/core/intake.md` (including §6: "remember / forget / what do
 | security of the project: secrets, access, input handling | **Security** | "check security", "is this safe", "review security" |
 | how to use a command, what a command does, "help" | **any command with `--help`** | "how do I use Plan", "what does Qa do", "help" — run `/evyasys:<Command> --help` (or `node scripts/lib/command-help.js` for the list) |
 | project documentation, rules, module knowledge | **Docs** | "document", "learn the codebase", "update the docs", "the module docs are wrong" (a plain question such as "what does module X do" is an **Ask** — answered from the module knowledge, no command) |
+| the existing documents to match the code again, or to know whether they do | **none** — follow `<plugin-ai>/core/docs-sync.md` | "update the docs for this change", "are the docs still right" |
 | only to start a task ("start EVYA-1042" creates its branch, then offers Build in one line), save or share their work, get the latest version, or know where they are | **none** — follow `<plugin-ai>/core/git-flow.md` | "start EVYA-1042", "save my work", "commit this", "open a pull request", "get the latest", "am I up to date", "which branch am I on" |
 | install, configure, update, repair, health check | **Setup / Update / Repair / Diagnose** | "set up", "connect Azure DevOps", "something is broken" |
 

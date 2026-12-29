@@ -10,11 +10,12 @@ the work, and return a short structured result. The hooks and libraries still co
 |---|---|---|
 | **Design** | `app-mapper` → questions (conductor) → `workflow-designer` → `ui-designer` ⇄ `design-reviewer` (loop, one person iterating) | haiku · opus · sonnet · opus |
 | **Plan** | `plan-scout` → `plan-architect` → `architect` (enablers) → `security-advisor` (enablers) → `task-writer` (one per story, parallel) → `plan-reviewer` | haiku · opus · opus · opus · sonnet · opus |
-| **Build** | `reference-scout` → `architect` (plan) → `security-advisor` (plan) → conductor implements → `test-author` (only with tests on) → `spec-reviewer` → `architect` (review) → `quality-reviewer` → `security-reviewer` (fix loop) → (checks run by `project-checks.js`) → `pr-reviewer` (only with a pull request) → `kb-writer` | haiku · opus · opus · — · sonnet · opus · opus · opus · opus · opus · sonnet |
+| **Build** | `reference-scout` → `architect` (plan) → `security-advisor` (plan) → conductor implements → `test-author` (only with tests on) → `spec-reviewer` → `architect` (review) → `quality-reviewer` → `security-reviewer` (fix loop) → (checks run by `project-checks.js`) → `pr-reviewer` (only with a pull request) → `kb-writer` + `docs-updater` (only affected documents, parallel) | haiku · opus · opus · — · sonnet · opus · opus · opus · opus · opus · sonnet · set by the brief |
 | **Qa** | `qa-designer` → `qa-runner` → `failure-analyst` | opus · sonnet · sonnet |
 | **Security** | `sec-scan.js brief` (free) → `security-advisor` (advise / init) → hook writes `.evyasys/security/evyasys/` documents (`client/` always wins) | — · opus |
 | **Architecture** | `arch-scan.js brief` (free) → `architect` (advise / init) → hook writes `evyasys/` documents (`client/` always wins) | — · opus |
 | **Docs** | `docs-mapper` → `docs-writer` (one per document group, parallel) → `claim-checker` | haiku · sonnet · haiku |
+| Documents follow the code (no command, `core/docs-sync.md`) | `docs-sync.js brief` (free) → `docs-updater` (one per package, parallel) → hook | — · set by the brief: opus for security, haiku for guides, else sonnet |
 | Setup · Update · Repair · Diagnose | conductor only — they are short, deterministic and need no specialist | — |
 
 The `security-advisor` is the architect's counterpart for security: it names, before any code, the controls a story must use and the permissions and input schemas it must declare, and drafts enabler stories for missing controls (`arch-stories.js --security`); the independent `security-reviewer` still judges the final diff. Both read the security rules (`.evyasys/security/evyasys/RULES.md`, the client's decisions on top).

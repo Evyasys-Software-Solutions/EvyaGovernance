@@ -65,6 +65,8 @@ If you overrode a workflow in `.evyasys/workflows/<old-name>/`, move it to `plan
 
 **Does it work with Jira, GitHub or only Azure DevOps?** Azure DevOps, Jira and GitHub Projects are supported, plus a "local" mode that keeps everything in files.
 
+**Do I have to run Docs, Architecture or Security after a change?** No. The documents that describe the changed code are brought up to date by themselves, also when you asked for the change in your own words. If a change goes against a written rule you are asked first. See [Documents that follow the code](COMMANDS.md#documents-that-follow-the-code).
+
 **Will it change my board or message my team without asking?** No. Every board update, notification, bug and overwrite waits for your approval, and `EVYASYS_DRY_RUN=1` previews them.
 
 **Can it harm production data?** No. QA never writes to production or unregistered environments — enforced in code, not just instructions.

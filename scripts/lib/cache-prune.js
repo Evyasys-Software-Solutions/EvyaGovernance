@@ -7,7 +7,8 @@
  * never throws — a problem here must not stop a session or a command.
  *
  * Kept for good (later runs read them): `.gitignore`, `build/baseline.json` (the last delivered baseline for pull-request
- * readiness) and `run/history.json` (the durations that make the estimate accurate). `hook/*` is kept too: a confirmation can wait
+ * readiness), `run/history.json` (the durations that make the estimate accurate) and `docs/baseline.tsv` (which code the documents
+ * describe, until the shared list exists) and `docs/journal.json` (an interrupted update of documents, finished by the next one). `hook/*` is kept too: a confirmation can wait
  * days (a Friday gate answered on Monday) and a replay needs the agent's result file; there are only a few fixed names, each
  * overwritten on every run. Only `--all` removes them.
  *
@@ -38,7 +39,7 @@ const DEFAULT_MAX_AGE = 14 * MS_DAY;
 const OFF_RE          = /^(off|0|false|no)$/i;
 const EXIT_USAGE      = 2;
 
-const KEEP = new Set(['.gitignore', 'build/baseline.json', 'run/history.json']);
+const KEEP = new Set(['.gitignore', 'build/baseline.json', 'run/history.json', 'docs/baseline.tsv', 'docs/journal.json']);
 
 // Run state: removed by age only, never by the size limit. First match wins.
 const STATE = [

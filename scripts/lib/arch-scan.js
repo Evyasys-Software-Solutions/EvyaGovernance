@@ -524,13 +524,15 @@ function scanChanged(repoRoot, paths, opts = {}) {
   const found   = [];
   const base    = gitOps.workBase(repoRoot);
   const moved   = renamesSince(repoRoot, base);
+  const wanted  = paths.filter(wants);
+  const nameOf  = rel => `${base}:./${moved.get(rel) || rel}`;
+  const texts   = gitOps.blobs(repoRoot, wanted.map(nameOf));
   let deleted   = null;
-  for (const rel of paths) {
-    if (!wants(rel)) continue;
+  for (const rel of wanted) {
     const abs = path.join(repoRoot, rel);
     let text;
     try { const st = fs.statSync(abs); if (!st.isFile() || st.size > MAX_BYTES) continue; text = fs.readFileSync(abs, 'utf8'); } catch { continue; }
-    let before = textAt(repoRoot, base, moved.get(rel) || rel);
+    let before = texts.get(nameOf(rel));
     if (before === null) { deleted = deleted || deletedAtHead(repoRoot); before = similarDeleted(repoRoot, base, text, deleted); }
     const legacy = new Map();
     if (before !== null) for (const f of scanOne(before, rel, profile)) legacy.set(fingerprintOf(f), (legacy.get(fingerprintOf(f)) || 0) + 1);

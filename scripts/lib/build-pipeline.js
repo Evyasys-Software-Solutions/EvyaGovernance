@@ -11,7 +11,9 @@
  * API:
  *   collectStories(output)                    → { stories, artefacts, batch, reviews, securityReviews, architectureReviews, kb, warnings, unterminated }
  *   verifyAll({ repoRoot, stories, artefacts, flags, securityReviews, architectureReviews, kb }) → { deliver, blocked }
- *   persistKnowledge({ cfg, prepared, today }) → the module-knowledge write result (after the confirmation, never before)
+ *   persistKnowledge({ cfg, prepared, deliver, today }) → { result, paths } or { error, paths: [] }   module knowledge (after the confirmation, never before)
+ *   persistRegistries({ cfg, deliver, today }) → { archDocs, secDocs }   the documents that are generated from the code
+ *   persistFollowing({ cfg, living, refused, kb, unchanged, today }) → { paths, message }   every other document the change affects (docs-sync.js)
  *   assessAll(cfg, deliver, reviews)                   → attaches the pull-request readiness to every delivered story
  *   finaliseAll({ cfg, deliver, commitEnabled, prMode, labels }) → per-story result entries
  *   commitRecords({ cfg, results })                    → commits what is only known after the delivery (traceability, CONTEXT.md)
@@ -35,6 +37,10 @@ const { collectReviews } = require('./build-review');
 const { collectSecurity } = require('./build-security');
 const { collectArchitecture } = require('./build-architecture');
 const kbUpdate     = require('./kb-update');
+const docsSync     = require('./docs-sync');
+const archRegistry = require('./arch-registry');
+const secRegistry  = require('./sec-registry');
+const docsReport   = require('./docs-sync-report');
 const { verifyStory, writeArtefacts } = require('./build-verify');
 const { changedFiles, REPORT_ARTEFACT } = require('./build-entry');
 
@@ -96,8 +102,36 @@ function verifyAll({ repoRoot, stories, artefacts, flags, securityReviews, archi
 }
 
 /** Module knowledge is written once, after the confirmation, and only when at least one story is delivered. */
-function persistKnowledge({ cfg, prepared, today }) {
-  try { return { result: kbUpdate.persist({ cfg, prepared, today }) }; } catch (err) { return { error: err.message }; }
+function persistKnowledge({ cfg, prepared, deliver, today }) {
+  try {
+    return docsSync.whenFree(cfg.repoRoot, () => {
+      const result = kbUpdate.persist({ cfg, prepared, today });
+      return { result, paths: [...kbUpdate.paths(cfg.repoRoot, result), ...kbUpdate.syncSources(cfg.repoRoot, deliver)] };
+    });
+  } catch (err) { return { error: err.message, paths: [] }; }
+}
+
+/** Architecture and security documents follow the code by themselves: registry, rules and the decision log, in the same commit. */
+function persistRegistries({ cfg, deliver, today }) {
+  const { repoRoot } = cfg;
+  const entries = reviewOf => deliver.map(d => ({ storyId: d.story.storyId, review: reviewOf(d) }));
+  try {
+    return docsSync.whenFree(repoRoot, () => ({
+      archDocs: archRegistry.sync({ repoRoot, today, entries: entries(d => d.architectureReview) }),
+      secDocs:  secRegistry.sync({ repoRoot, today, entries: entries(d => (d.securityReview ? { created: d.securityReview.created, decisions: d.securityReview.decisions } : null)) }),
+    }));
+  } catch (err) {
+    const none = { written: [], paths: [], adopted: [] };
+    return { archDocs: { ...none, error: `architecture and security documents could not be refreshed (${err.message}) — the delivery is unaffected; run /evyasys:Architecture and /evyasys:Security` }, secDocs: none };
+  }
+}
+
+function persistFollowing({ cfg, living, refused, kb, unchanged, today }) {
+  const modules = [...kb.plan.map(d => kbUpdate.moduleOf(d.rel)), ...Object.values(unchanged).flatMap(reasons => Object.keys(reasons))].filter(Boolean).map(m => m.toLowerCase());
+  try {
+    const result = docsSync.persist({ cfg, prepared: living, refused, modules, today });
+    return { paths: result.paths, message: docsReport.renderFinal({ prepared: living, result, refused }) };
+  } catch (err) { return { paths: [], message: `⚠️  The documents could not follow this change (${err.message}). The delivery goes on; they are found again afterwards.` }; }
 }
 
 /** The branch this story is on, else the one the agent named, else the name the project's pattern gives. */
@@ -277,4 +311,4 @@ async function finaliseAll({ cfg, deliver, commitEnabled, prMode, shareOnly = fa
   return results;
 }
 
-module.exports = { collectStories, verifyAll, persistKnowledge, assessAll, finaliseAll, commitRecords };
+module.exports = { collectStories, verifyAll, persistKnowledge, persistRegistries, persistFollowing, assessAll, finaliseAll, commitRecords };
