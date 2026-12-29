@@ -22,6 +22,7 @@ const secRegistry    = require('../../scripts/lib/sec-registry');
 const stories        = require('../../scripts/lib/arch-stories');
 const model          = require('../../scripts/lib/arch-model');
 const docsWire       = require('../../scripts/lib/docs-wire');
+const docsSync       = require('../../scripts/lib/docs-sync');
 const { renderKept } = require('../../scripts/lib/docs-report');
 const { scanProject } = require('../../scripts/lib/sec-scan');
 
@@ -77,11 +78,13 @@ module.exports = async function (ctx) {
   }
 
   // 4. Write — each step on its own
-  const result = attempt(ctx, 'Writing the security documents', () => pipeline.persist({ cfg, prepared, today, domain: DOMAIN, record: { controlsPresent: scan.controls.present.length, controlsMissing: scan.controls.missing.map(c => c.id), findings: scan.summary.bySeverity } }));
+  // They describe this state of the code; what changes from here on is found by itself.
+  const settled = { covers: d => d.group === DOMAIN, wrote: d => d.group === DOMAIN && prepared.plan.some(p => p.name === d.name), except: DOMAIN, today };
+  const { result, unsaved } = attempt(ctx, 'Writing the security documents', () => docsSync.settleCommand(cfg.repoRoot, settled, () => pipeline.persist({ cfg, prepared, today, domain: DOMAIN, record: { controlsPresent: scan.controls.present.length, controlsMissing: scan.controls.missing.map(c => c.id), findings: scan.summary.bySeverity } }))) || {};
   const saved  = attempt(ctx, 'Saving the story drafts', () => stories.save(cfg.repoRoot, drafts, DOMAIN).saved) || [];
   saved.filter(d => !d.ready).forEach(d => ctx.send(`⚠️  Story draft "${d.title}" was not saved — ${d.problems.join('; ')}. Ask the advisor to rewrite it in business terms.`));
   if (result) ctx.send(report.renderFinal({ result, manifest: prepared.manifest, backlog: saved.filter(d => d.ready).length }));
-  const synced = secRegistry.sync({ repoRoot: cfg.repoRoot, today, entries: [], scan, force: true });
+  const synced = attempt(ctx, 'Regenerating the rules', () => docsSync.whenFree(cfg.repoRoot, () => secRegistry.sync({ repoRoot: cfg.repoRoot, today, entries: [], scan, force: true }))) || { error: 'The generated rules are as they were.' };
   if (synced.error) ctx.send(`⚠️  ${synced.error}`);
   else ctx.send(`🔄 Security rules and controls regenerated from the code: ${synced.written.join(', ') || 'already current'}. From now on Build keeps them current by itself.`);
   if (wire && !synced.error) {
@@ -89,5 +92,6 @@ module.exports = async function (ctx) {
     if (wired) [...wired.problems, renderKept(wired.kept)].filter(Boolean).forEach(note => ctx.send(`⚠️  ${note}`));
     if (wired) ctx.send(`🔗 Evyasys block ${wired.written.length > 0 ? 'refreshed — every AI tool is now pointed at the security rules' : 'already points at the security rules'}.`);
   }
+  if (unsaved) ctx.send(unsaved);
   if (scan.truncated) ctx.send('ℹ️  The project is larger than the scan limit — part of it was not read; add `ignore:` for the rest in client/overrides.md.');
 };

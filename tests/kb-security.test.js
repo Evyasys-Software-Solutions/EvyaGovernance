@@ -422,3 +422,35 @@ test('ladder: resolve reports how sure it is and what to do next; survey looks o
   assert.ok(!JSON.stringify(seen).includes('unrelated'), 'folders nobody touched or imports are never listed');
   assert.deepEqual(standard.survey(root, ['../outside.js']), [], 'a path that escapes the repository is ignored');
 });
+
+test('hook: every other document the change affects follows in the same run, a changed rule is asked about, and what is missing never holds the story', async () => {
+  const arch     = require('../scripts/lib/arch-model');
+  const docsSync = require('../scripts/lib/docs-sync');
+  const root = gitRepo();
+  const DOC  = '.evyasys/architecture/evyasys/ARCHITECTURE.md';
+  const text = limit => `# Architecture\n\n## Login\n\nThe login is checked in \`src/login/auth.js:1\` before anything else happens in the application.\n\n## Rules\n\nA login may fail at most ${limit} times (\`src/login/auth.js:1\`).\n`;
+  write(root, 'src/login/auth.js', 'module.exports = 5;\n');
+  arch.persistDoc({ repoRoot: root, name: 'ARCHITECTURE.md', body: text(5), today: '2026-12-01' });
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  git('add', '.'); git('commit', '-qm', 'login');
+  require('../scripts/lib/docs-drift').begin(root);
+  write(root, 'src/login/auth.js', 'module.exports = 9;\n');
+  write(root, 'tests/login/auth.test.js', "const assert = require('assert');\ntest('rejects bad input', () => { assert.ok(true); });\n");
+  await projectChecks.run(root, { storyId: 'S-1', files: ['src/login/auth.js', 'tests/login/auth.test.js'], checks: ['lint', 'test'], scope: 'full' });
+
+  const kb       = { unchanged: { login: 'the documents of this module name no limit at all' } };
+  const { packages } = docsSync.brief(root, { files: ['src/login/auth.js'], withoutModules: true });
+  assert.deepEqual(packages.map(p => p.documents), [[DOC]]);
+  const parts    = ['<!-- EVYADOCSYNC {} -->', `=== EVYA_DOCPART: ${DOC} ===\n## Rules\n\nA login may fail at most 9 times (\`src/login/auth.js:1\`).\n=== END_EVYA_DOCPART: ${DOC} ===`];
+
+  const silent = await runHook(root, output({ kb }), false);
+  assert.equal(silent.prompts.length, 1, 'no documents given: the usual single question');
+  const done = await runHook(root, output({ kb, docs: parts }));
+  assert.match(done.prompts[0], /Documents that follow the code: architecture\/evyasys\/ARCHITECTURE\.md \(Rules\)/);
+  assert.match(done.prompts[1], /Now \(line \d+\): "A login may fail at most 5 times/);
+  assert.equal(done.prompts.length, 2);
+  assert.match(read(root, DOC), /at most 9 times/);
+  assert.match(read(root, DOC), /before anything else happens/);
+  assert.match(done.out, /Build complete/);
+  assert.deepEqual(docsSync.brief(root).packages, [], 'module knowledge and architecture are both settled');
+});

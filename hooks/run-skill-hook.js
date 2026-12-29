@@ -16,7 +16,7 @@
  * with the answers so far.
  *
  * Config source: the hook's own (env > ~/.evyasys/credentials > .evyasys/project.yaml > plugin defaults);
- * the repository is the current directory unless EVYASYS_REPO_ROOT is set.
+ * the repository is the current directory unless EVYASYS_REPO_ROOT is set (docs-sync also finds it from a folder below).
  *
  * CLI:
  *   node run-skill-hook.js <skill> --result <file | -> [--delete-result] [--answers yes,no,...] [-- <command args>]
@@ -30,12 +30,15 @@ const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
 const { resolveRepoRoot } = require('../scripts/lib/config');
+const { projectRoot }     = require('../scripts/lib/docs-map');
 
 const EXIT_FAILED  = 1;
 const EXIT_USAGE   = 2;
 const EXIT_PENDING = 3;
 const EXIT_REJECTED = 4;
 
+// It runs by itself, wherever Claude stands at that moment; every other command is started in the project folder.
+const FROM_ANYWHERE = 'docs-sync';
 const STDIN         = '-';
 const SKILL_NAME_RE = /^[a-z][a-z-]*$/;
 const YES_RE        = /^(y|yes|true)$/i;
@@ -137,6 +140,11 @@ async function main() {
   if (!args.skill || !SKILL_NAME_RE.test(args.skill)) return usage('Give the skill name, e.g. build.');
   if (!args.result) return usage('--result <file> is required.');
 
+  const root = args.skill === FROM_ANYWHERE ? projectRoot([process.cwd()]) : null;
+  if (root) {
+    process.env.EVYASYS_REPO_ROOT = root;
+    if (args.result && args.result !== STDIN && !fs.existsSync(args.result)) args.result = path.resolve(root, args.result);
+  }
   const hook = loadHook(args.skill);
   if (!hook) return usage(`No hook found for skill "${args.skill}".`);
   if (args.result !== STDIN && !fs.existsSync(args.result)) return usage(`Result file not found: ${args.result}`);

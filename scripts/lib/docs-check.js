@@ -22,6 +22,7 @@
  * API:
  *   check(repoRoot, { today }) → { errors, warnings, info, stats }      (each entry: { where, message })
  *   renderCheck(result)        → string for the terminal
+ *   parseClaims(text) · measure(claim, repoFiles, repoRoot) → the rows of CLAIMS.tsv · the number the code has now
  */
 const fs   = require('fs');
 const path = require('path');
@@ -233,4 +234,4 @@ if (require.main === module) {
   process.exit(result.errors.length > 0 ? 1 : 0);
 }
 
-module.exports = { check, renderCheck, parseClaims };
+module.exports = { check, renderCheck, parseClaims, measure };

@@ -27,7 +27,7 @@ const HELP = {
   },
   Docs: {
     summary: 'Learn the code and write the documentation every other command works from: rules, digests, module knowledge, per-folder guides, playbooks.',
-    when: 'Once per project, then after big changes or when the health check says a document is out of date.',
+    when: 'Once per project; existing documents then follow every change by themselves. Again for new parts nobody described yet, or when the health check says a document is out of date.',
     args: [['--learn', 'first scan and full set of documents'], ['--update [path…]', 'refresh only what changed'], ['--retrain', 'rebuild from scratch'], ['--modules [Name…]', 'bring module knowledge to the standard'], ['--check', 'report only: are the documents well-formed, linked and still true']],
     examples: ['/evyasys:Docs', '/evyasys:Docs --check'],
     writes: ['.evyasys/docs/ · knowledge/modules/ · memory/', 'a marked block in CLAUDE.md / AGENTS.md and .claude/ (only text inside our markers)'],
@@ -36,7 +36,7 @@ const HELP = {
   },
   Architecture: {
     summary: 'Keep the architecture sound: scan the structure, write the architecture documents, advise generic building blocks, module layout, queries and theme, and draft stories for what is missing.',
-    when: 'Once to set the standard (or design a core structure if there is none); after that the documents update themselves after every Build.',
+    when: 'Once to set the standard (or design a core structure if there is none); after that the documents follow every change of the code by themselves.',
     args: [['--scan', 'document what exists (default)'], ['--advise', 'also advise and draft enabler stories for missing building blocks'], ['--init', 'no core structure yet: design one that covers everything'], ['--check', 'report only: are the generated documents in step with the code']],
     examples: ['/evyasys:Architecture --advise', '/evyasys:Architecture --check', 'say a decision in plain words: "we always put money helpers in shared/finance" — it is recorded once under `## Decided` in client/overrides.md, shown in RULES.md, and never asked again'],
     writes: ['.evyasys/architecture/evyasys/ (ours, regenerated: RULES, REGISTRY, RECIPES, DECISIONS and the architect\'s documents)', '.evyasys/architecture/README.md (the map — start here)', 'story drafts in .evyasys/architecture/evyasys/stories/'],
@@ -45,7 +45,7 @@ const HELP = {
   },
   Security: {
     summary: 'Keep the project secure without noise: scan for what is proven, find the security controls that exist and the ones missing, write the security documents, and draft stories for gaps. Works with the architecture; the stricter rule wins where they meet.',
-    when: 'Once to set the standard (or design a security core if there is none); after that the documents update themselves after every Build, where a security plan, an independent review and a scan of what the change added already run.',
+    when: 'Once to set the standard (or design a security core if there is none); after that the documents follow every change by themselves, and in Build a security plan, an independent review and a scan of what the change added already run.',
     args: [['--scan', 'document what exists (default)'], ['--advise', 'also advise and draft enabler stories for missing controls'], ['--init', 'no security core yet: design one that covers every area'], ['--check', 'report only: are the generated documents in step with the code']],
     examples: ['/evyasys:Security --advise', '/evyasys:Security --check', 'say a decision in plain words: "session tokens last 15 minutes" — it is recorded once under `## Decided` in .evyasys/security/client/overrides.md, shown in RULES.md, and never asked again'],
     writes: ['.evyasys/security/evyasys/ (ours, regenerated: RULES, CONTROLS, RECIPES, DECISIONS and the advisor\'s documents)', '.evyasys/security/README.md (the map — start here)', 'story drafts in .evyasys/security/evyasys/stories/'],

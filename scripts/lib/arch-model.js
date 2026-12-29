@@ -35,7 +35,7 @@
 const fs     = require('fs');
 const path   = require('path');
 const crypto = require('crypto');
-const { readJson, readText } = require('./fs-utils');
+const { readJson, readText, writeWhole } = require('./fs-utils');
 
 // The same two-folder model (client on top, ours below) serves every standard: architecture and security.
 const DOMAIN_PATHS   = { architecture: ['.evyasys', 'architecture'], security: ['.evyasys', 'security'] };
@@ -323,10 +323,19 @@ function seedOverrides(repoRoot, domain) {
 const DECIDED_HEAD = '## Decided';
 const DECISION    = /^- (D-\d+) \| (\d{4}-\d{2}-\d{2}) \| ([^|]+?) \| ([^|]+?)(?: \| replaces ([\w-]+))?\s*$/;
 
-/** Every decision the client recorded, in order: { id, date, topic, rule, replaces }. */
+/**
+ * Every decision that holds, in order: { id, date, topic, rule, replaces }. One that a later decision replaced (`replaces D-007`) stays in the file as
+ * history and is left out here; if it took the place of one of our rules, its successor does so too.
+ */
 function listDecisions(repoRoot, domain) {
   const found = loadOverrides(repoRoot, domain);
-  return found.body.split('\n').map(l => l.match(DECISION)).filter(Boolean).map(m => ({ id: m[1], date: m[2], topic: m[3].trim(), rule: m[4].trim(), replaces: m[5] || null }));
+  const all   = new Map();
+  for (const m of found.body.split('\n').map(l => l.match(DECISION)).filter(Boolean)) {
+    const earlier = all.get(m[5]);
+    all.delete(m[5]);
+    all.set(m[1], { id: m[1], date: m[2], topic: m[3].trim(), rule: m[4].trim(), replaces: earlier ? earlier.replaces : m[5] || null });
+  }
+  return [...all.values()];
 }
 
 const rulesOf = domain => (domain === 'security' ? require('./sec-model').STANDARD.map(c => ruleId(c, 'S')) : STANDARD.map(c => ruleId(c)));
@@ -337,19 +346,22 @@ const topicKey = t => String(t).toLowerCase().replace(/[^a-z0-9:-]+/g, '-').repl
 /**
  * Record a decision once. The topic decides identity: the same topic again changes nothing and returns the existing id, so a question
  * is never asked twice and an answer never duplicated. Appended to the client's file under "## Decided" — nothing already there is rewritten.
+ * `change`: the person changed their mind about a recorded topic; the new line names the one it replaces.
  * Returns { status: 'recorded' | 'exists', decision }.
  */
-function appendDecision(repoRoot, { topic, rule, replaces, today, domain }) {
+function appendDecision(repoRoot, { topic, rule, replaces, today, domain, change = false }) {
   const key  = topicKey(topic);
   const text = String(rule || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim().slice(0, 300);
   if (!key || !text) throw new Error('a decision needs a topic and a rule');
   if (replaces && !knownRule(replaces, domain)) throw new Error(`${replaces} is not a rule of the ${domain || 'architecture'} standard (rules: ${rulesOf(domain).join(', ')})`);
   const known = listDecisions(repoRoot, domain).find(d => topicKey(d.topic) === key);
-  if (known) return { status: 'exists', decision: known };
+  if (change && !known) throw new Error(`nothing is decided about "${key}" yet — record it with "add"`);
+  if (known && (!change || known.rule === text)) return { status: 'exists', decision: known };
+  const instead = change ? known.id : replaces;
   seedOverrides(repoRoot, domain);
   const file     = path.join(clientDir(repoRoot, domain), OVERRIDES_FILE);
   const next     = listDecisions(repoRoot, domain).reduce((n, d) => Math.max(n, Number(d.id.slice(2))), 0) + 1;
-  const decision = { id: `D-${String(next).padStart(3, '0')}`, date: today, topic: key, rule: text, replaces: replaces || null };
+  const decision = { id: `D-${String(next).padStart(3, '0')}`, date: today, topic: key, rule: text, replaces: instead || null };
   const current  = LF(fs.readFileSync(file, 'utf8'));
   const line     = `- ${decision.id} | ${decision.date} | ${decision.topic} | ${decision.rule}${decision.replaces ? ` | replaces ${decision.replaces}` : ''}`;
   // The line goes at the end of the "## Decided" section (before the next heading), so text adopted later never swallows it.
@@ -414,9 +426,9 @@ function persistDoc({ repoRoot, name, body: raw, today, domain }) {
   const next = applyManaged({ existing: found.state === 'ok' ? existing : null, block: body });
   const same = existing === next.text;
   fs.mkdirSync(dir, { recursive: true });
-  if (!same) fs.writeFileSync(file, next.text, 'utf8');
+  if (!same) writeWhole(file, next.text);
   state.blocks[name] = { sha: sha(body), text: body };
-  fs.writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  writeWhole(stateFile, `${JSON.stringify(state, null, 2)}\n`);
   return { status: existing === null ? 'create' : same ? 'unchanged' : 'update', adopted, preserved };
 }
 

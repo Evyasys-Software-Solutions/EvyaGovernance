@@ -13,13 +13,13 @@ const GUIDE = {
     asks: ['Only what is open: which board and project, which notification channel, which Git rules, if any. What does not apply to your project is left out.'],
   },
   Docs: {
-    where: 'Step 2 — right after Setup, then after big changes.',
+    where: 'Step 2 — right after Setup. Existing documents then follow every change by themselves.',
     steps: ['It scans the code (read-only) and works out the modules, rules and conventions.', 'It drafts the documents every other command reads — rules, summaries, one knowledge folder per module, short guides per folder.', 'You confirm, then they are written under .evyasys/ and a short pointer is added to CLAUDE.md / AGENTS.md so every AI tool finds them.', '/evyasys:Docs --check later tells you which document went out of date.'],
     asks: ['Which folders count as modules (only if it cannot tell).'],
   },
   Architecture: {
-    where: 'Any time after Docs — and it keeps itself current after every Build.',
-    steps: ['It scans the structure (read-only): modules, core services, constants, theme, data access, duplicated code.', 'It writes our standard into .evyasys/architecture/evyasys/ and leaves your own decisions in .evyasys/architecture/client/ — yours always win.', 'Missing building blocks are drafted as business-language stories for Plan; nothing is built or changed.', 'After this you never need to run it by hand: Build refreshes RULES.md and REGISTRY.md itself.'],
+    where: 'Any time after Docs — and it keeps itself current after every change.',
+    steps: ['It scans the structure (read-only): modules, core services, constants, theme, data access, duplicated code.', 'It writes our standard into .evyasys/architecture/evyasys/ and leaves your own decisions in .evyasys/architecture/client/ — yours always win.', 'Missing building blocks are drafted as business-language stories for Plan; nothing is built or changed.', 'After this you never need to run it by hand: the documents follow every change, and you are asked first when a change goes against a rule.'],
     asks: ['Only when something is unclear — and each answer is recorded once under "## Decided", never asked again.'],
   },
   Security: {

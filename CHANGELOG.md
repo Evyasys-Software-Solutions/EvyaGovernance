@@ -10,6 +10,23 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.6.0] - 2026-12-29
+
+> **Nothing is required.** Projects without documents see no difference. If your documents may already be out of date, run `/evyasys:Docs --update` once: from then on changes are followed.
+
+- **Documents follow the code by themselves.** Change code in Build, or just ask for a change in your own words: every document that describes that code is brought up to date (modules, architecture, security, project documents, rules, digests, guides). Nobody has to run Docs, Architecture or Security for it.
+- **Found by comparing, not by remembering.** A script compares the code with what the documents describe and finds the affected sections. It also sees changes made in your editor or by a colleague: these are mentioned in one line when a session starts.
+- **Few tokens.** Lists, line numbers, moved files, counted facts and version pages are corrected without a model. Only affected sections, with only their part of the change, go to specialists that work side by side. A change that affects nothing costs nothing.
+- **Against a rule? You are asked first.** You see how it is now and where it is written, what would change, and three ways: change the rule, keep it, or record an exception, with a recommendation. When your request already shows it, you are asked before any code is changed. In a document, a rule only changes, and a new one is only added, after your yes.
+- **Your text stays yours.** What you wrote in a document is kept, also its line numbers, and your own files are only named, never changed.
+- **It never holds you up.** The check takes four seconds at most; what needs longer goes on in the background. Switching branches or pulling is not mistaken for your work.
+- **Secrets stay out.** Files that `.gitignore` names are not listed, values of settings files are not copied for the specialists, and what looks like a password or key in code is hidden.
+- **A decision can be changed:** `arch-decide.js change` adds a new line that replaces the earlier one, which stays as history.
+- **New:** `docs-sync.js status` ("are the docs still right?"), the agent `evyasys-docs-updater`, and `EVYASYS_DOCS_SYNC=off` to switch it off. Commit `.evyasys/.docs-state/` with your documents.
+- Limits are described in `docs/COMMANDS.md`, "Documents that follow the code".
+
+---
+
 ## [4.5.0] - 2026-12-27
 
 > **Nothing is required.** Projects set up earlier keep their branch names and settings. Run `/evyasys:Setup` again to record your role and the new Git settings and to refresh the guard.

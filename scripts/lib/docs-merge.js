@@ -15,12 +15,17 @@
  * API:
  *   mergeDoc({ mine, base, next, rows })  → { text, kept[], conflicts[], added[] }   names of the parts; rows: true for a .tsv file
  *   linesMissing(from, inText)            → the lines of `from` that `inText` does not have
+ *   markdownParts(text)                   → [{ key, lines[] }]   the parts of a document in order; TOP is the text above the first section
+ *   replaceParts(text, part)              → `text` with the `## ` sections of `part` in place of its own: new ones go to the end, one whose
+ *                                           body is `(remove)` is taken out, everything else (also the front matter) stays as it is
  */
 const HEADING_RE = /^##\s+(.+?)\s*#*\s*$/;
 const FENCE_RE   = /^ {0,3}(`{3,}|~{3,})/;
 const KEY_RE     = /^([A-Za-z_][\w-]*):/;
 const TOP        = 'the text at the top';
 const CLAIM_COLUMNS = 6;
+const REMOVED    = '(remove)';
+const FRONT      = 'front matter: ';
 // A date we write ourselves says nothing about the content.
 const OUR_KEY    = 'front matter: updated';
 
@@ -130,4 +135,17 @@ function mergeDoc({ mine, base, next, rows = false }) {
   return result;
 }
 
-module.exports = { mergeDoc, linesMissing };
+function replaceParts(text, part) {
+  const parts = markdownParts(text).map(p => ({ key: p.key, text: p.lines.join('\n') }));
+  for (const { key, lines } of markdownParts(part)) {
+    const next = lines.join('\n');
+    if (key.startsWith(FRONT) || tidy(next) === '') continue;
+    const at = parts.findIndex(p => p.key === key);
+    if (key !== TOP && tidy(lines.slice(1).join('\n')) === REMOVED) { if (at !== -1) parts.splice(at, 1); }
+    else if (at === -1) parts.push({ key, text: next });
+    else parts[at].text = next;
+  }
+  return assemble(parts.map(p => p.text));
+}
+
+module.exports = { mergeDoc, linesMissing, markdownParts, replaceParts, TOP, FRONT };

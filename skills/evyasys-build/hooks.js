@@ -12,7 +12,8 @@
  *  1. Load config; parse and guard the agent output (nothing is written until it is known complete)
  *  2. Independently verify every story — BLOCKED stories are never delivered, their report is kept
  *  3. Single confirmation gate showing the verified numbers — before any artefact, PM or notify action
- *  4. Module knowledge (the documents the change affects, validated like /evyasys:Docs output; its files ride in the same commit), then
+ *  4. The documents the change affects, module knowledge and all others (scripts/lib/docs-sync.js); their files ride in the same commit. A written rule
+ *     that would change is asked about right after the gate. A document that is still missing never holds the story: it is named, and found again later. Then
  *     per story: artefacts (+ generated Verification) → optional git (--commit only) → PM state
  *     Ready for QA → notification → traceability
  *  5. Refresh CONTEXT.md once; status report
@@ -39,9 +40,10 @@ const buildPr         = require('../../scripts/lib/build-pr');
 const gitInstall      = require('../../scripts/lib/git-install');
 const gitOps          = require('../../scripts/lib/git-ops');
 const kbUpdate        = require('../../scripts/lib/kb-update');
-const archRegistry    = require('../../scripts/lib/arch-registry');
-const secRegistry    = require('../../scripts/lib/sec-registry');
-const { collectStories, verifyAll, persistKnowledge, assessAll, finaliseAll, commitRecords } = require('../../scripts/lib/build-pipeline');
+const docsSync       = require('../../scripts/lib/docs-sync');
+const docsReport     = require('../../scripts/lib/docs-sync-report');
+const { changedFiles } = require('../../scripts/lib/build-entry');
+const { collectStories, verifyAll, persistKnowledge, persistRegistries, persistFollowing, assessAll, finaliseAll, commitRecords } = require('../../scripts/lib/build-pipeline');
 
 const READY_STATE = 'Ready for QA';
 
@@ -108,21 +110,25 @@ module.exports = async function (ctx) {
   });
   if (prMode) assessAll(cfg, deliver, parsed.reviews);
   const kb = kbUpdate.prepare({ cfg, collected: kbUpdate.scopeToDelivered(cfg.repoRoot, parsed.kb, deliver, blocked) });
-  if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, shareOnly, labels, kb })))) {
+  const today  = new Date().toISOString().slice(0, 10);
+  const living = docsSync.prepareDelivery({ cfg, output: ctx.agentResult, files: deliver.flatMap(d => changedFiles(d.story).map(f => f.path)), today });
+  const follow = living && living.plan ? docsReport.renderPlanned(living) : [];
+  if (!(await ctx.confirm(report.renderConfirm({ deliver, flagMode: flags.testsMode, commitEnabled, prMode, shareOnly, labels, kb, follow })))) {
     ctx.send('Cancelled — nothing was delivered or notified. Your working-tree changes are intact.');
     return;
   }
+  const refused = living && living.plan ? await docsReport.askAboutRules(ctx, living) : new Set();
 
   // 4. Per-story pipeline
   if (cfg.pmTool !== 'local') labels.pmReady = await available(ctx, `Updating ${labels.pmLabel}`, () => pm.ensureCredentials(cfg));
   if (hasNotify) labels.hasNotify = await available(ctx, `The ${labels.notifyLabel} message`, () => notify.ensureCredentials(cfg));
-  const knowledge = kb.plan.length > 0 ? persistKnowledge({ cfg, prepared: kb, today: new Date().toISOString().slice(0, 10) }) : null;
+  // Before the module documents, which arrive complete: line numbers are corrected in what is there now.
+  const followed  = living && living.plan ? persistFollowing({ cfg, living, refused, kb, unchanged: parsed.kb.unchanged, today }) : { paths: [], message: '' };
+  const knowledge = kb.plan.length > 0 ? persistKnowledge({ cfg, prepared: kb, deliver, today }) : null;
   if (knowledge && knowledge.error) ctx.send(`⚠️  Module knowledge could not be written: ${knowledge.error}`);
-  const kbPaths = knowledge && knowledge.result ? [...kbUpdate.paths(cfg.repoRoot, knowledge.result), ...kbUpdate.syncSources(cfg.repoRoot, deliver)] : [];
-  // Architecture documents follow the code by themselves: registry, rules and the decision log are regenerated here, after the confirmation, and ride in the same commit.
-  const archDocs = archRegistry.sync({ repoRoot: cfg.repoRoot, today: new Date().toISOString().slice(0, 10), entries: deliver.map(d => ({ storyId: d.story.storyId, review: d.architectureReview })) });
-  const secDocs = secRegistry.sync({ repoRoot: cfg.repoRoot, today: new Date().toISOString().slice(0, 10), entries: deliver.map(d => ({ storyId: d.story.storyId, review: d.securityReview ? { created: d.securityReview.created, decisions: d.securityReview.decisions } : null })) });
-  const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, shareOnly, labels, kbPaths: [...kbPaths, ...archDocs.paths, ...secDocs.paths] });
+  const kbPaths = knowledge ? knowledge.paths : [];
+  const { archDocs, secDocs } = persistRegistries({ cfg, deliver, today });
+  const results = await finaliseAll({ cfg, deliver, commitEnabled, prMode, shareOnly, labels, kbPaths: [...new Set([...kbPaths, ...followed.paths, ...archDocs.paths, ...secDocs.paths])] });
 
   // 5. Context + status report
   const refreshed = contextDoc.regenerate(cfg.repoRoot);
@@ -135,6 +141,7 @@ module.exports = async function (ctx) {
   if (archDocs.written.length > 0) ctx.send(`🏗️  Architecture documents updated automatically: ${archDocs.written.join(', ')}${archDocs.adopted.length > 0 ? ` (${archDocs.adopted.length} edit(s) of yours kept in client/overrides.md)` : ''}`);
   if (kbPaths.length > 0) ctx.send(`📚 Module knowledge updated: ${knowledge.result.written.join(', ') || 'nothing changed'}`);
   if (knowledge && knowledge.result && knowledge.result.kept.length > 0) ctx.send(renderKept(knowledge.result.kept));
+  if (followed.message) ctx.send(followed.message);
   results.forEach(r => ctx.send(report.renderStatus(r, labels)));
   ctx.send(report.renderFinal({ results, blockedCount: blocked.length, commitEnabled, pmLabel: labels.pmLabel, usesGit }));
 };
