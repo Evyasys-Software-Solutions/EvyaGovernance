@@ -15,7 +15,7 @@
 | **Output Block Protocol** | The structured delimiter format (`=== EVYA_STORY: ID ===`, `<!-- EVYABATCH {...} -->`) that the AI agent embeds in its response for hooks.js to parse. |
 | **EVYABATCH** | The JSON manifest block embedded in the AI agent's output by the Plan command. Contains the full list of epics and stories with metadata for the hook to process. |
 | **EVYACONFIG** | The JSON config block output by the Setup command. Contains non-sensitive project config for `project.yaml`. |
-| **EVYARELEASE** | The JSON block output by `/evyasys:Qa release`. Contains version, date, story IDs, and markdown content for the PDF generator. |
+| **EVYARELEASE** | The JSON block output by `/evyasys:Qa release`. Contains the release name, version, date, preparer, story IDs, stories grouped by epic, executive summary, quality gates, known issues, deployment notes and rollback; the PDF generator renders it. |
 | **EVYA_DOC** | The block `/evyasys:Docs` uses for each generated document: `=== EVYA_DOC: <path> === … === END_EVYA_DOC: <path> ===`. |
 | **runIntegration()** | The wrapper function in `scripts/lib/dryrun.js` that intercepts all external API calls. Returns `{ dryRun: true }` in dry-run mode, `{ result }` on success, or `{ error }` on failure — never throws. |
 | **pm-adapter** | `scripts/lib/pm-adapter.js` — routes PM operations (createEpic, createStory, setState, createBug) to the configured PM tool adapter. |
@@ -44,3 +44,4 @@
 | **Reference Doc Archive** | When a reference document is passed to Plan, the original reference document is copied to `.evyasys/board/referencedoc/{date}/` with the BA+Architect analysis and Q&A appended. Provides the traceability chain from "what was asked" to "what was built". |
 | **PM Tool** | Project Management Tool — the external board system where stories and epics are tracked. Supported: Azure DevOps, JIRA, GitHub Projects, or Local (no tool). |
 | **Impacted Areas** | The architectural domains that a story touches: Security, DB, Frontend, API, Performance. Flagged as checkboxes in the story template. |
+

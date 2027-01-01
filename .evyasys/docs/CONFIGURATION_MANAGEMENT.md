@@ -54,9 +54,9 @@ Implemented in `scripts/lib/config.js:loadConfig()`. All hooks must call `loadCo
 | `EMAIL_TO` | Recipient email address for team notifications | If notification_tool=email | — | project.yaml |
 | `RELEASE_COMPANY_NAME` | Company name for PDF release note header | No | project.name | env |
 | `RELEASE_LOGO_PATH` | Path to company logo for PDF (PNG/JPEG, relative to project root) | No | — | env |
-| `RELEASE_BRAND_COLOR` | Hex colour for PDF header/cover bands | No | `#0078d4` | env |
+| `RELEASE_BRAND_COLOR` | Hex colour for PDF header/cover bands | No | `#000000` | env |
 | `RELEASE_OUTPUT_DIR` | Output directory for generated PDFs | No | `.evyasys/releases` | env |
-| `RELEASE_NAMING_CONV` | PDF filename convention (`v{version}`, `Sprint-{N}`, `{date}`, `custom`) | No | `v{version}` | env |
+| `RELEASE_NAMING_CONV` | Release naming convention (`v{version}`, `Sprint-{N}`, `{date}`, `custom`). The PDF file name does not use it: it is `<releaseName>_<YYYY-MM-DD>.pdf` (`scripts/lib/pdf-generator.js:118`) | No | `v{version}` | env |
 
 ---
 
@@ -156,3 +156,4 @@ if (!cfg.azure.pat) {
 | `evyaflow.json` | `.ai/memory/evyaflow.json` | Plugin runtime state, delivery rules, glossary, workflow states |
 | `.env.example` | project root | Documents all env var overrides for CI use |
 | `project-template/.evyasys/.env.example` | plugin root | Documents project-level env overrides |
+

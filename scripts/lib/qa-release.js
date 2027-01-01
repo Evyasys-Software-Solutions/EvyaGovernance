@@ -38,10 +38,8 @@ function storyPointsOf(releaseData) {
 }
 
 function describe(cfg, releaseData) {
-  const releaseName = releaseData.releaseName || 'Release';
+  const { releaseName, date, base } = pdfGen.releaseNames(releaseData);
   const outputDir   = path.resolve(cfg.repoRoot, (cfg.releaseNotes && cfg.releaseNotes.outputDir) || DEFAULT_OUTPUT);
-  const date        = releaseData.releaseDate || new Date().toISOString().split('T')[0];
-  const base        = `${releaseName.replace(/[^a-zA-Z0-9._\- ]/g, '_').replace(/\s+/g, '_')}_${date}`;
   return {
     releaseName, date, outputDir, mdPath: path.join(outputDir, `${base}.md`), pdfPath: path.join(outputDir, `${base}.pdf`),
     storyCount: (releaseData.storyIds || []).length, epicCount: (releaseData.epicGroups || []).length, storyPoints: storyPointsOf(releaseData),

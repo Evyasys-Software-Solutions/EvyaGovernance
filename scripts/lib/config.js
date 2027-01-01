@@ -269,7 +269,7 @@ async function loadConfig({ ctx } = {}) {
   const releaseNotes = {
     companyName:       process.env.RELEASE_COMPANY_NAME  || rn.company_name        || project.name || '',
     logoPath:          process.env.RELEASE_LOGO_PATH     || rn.logo_path           || '',
-    brandColor:        process.env.RELEASE_BRAND_COLOR   || rn.brand_color         || '#0078d4',
+    brandColor:        process.env.RELEASE_BRAND_COLOR   || rn.brand_color         || '#000000',
     outputDir:         process.env.RELEASE_OUTPUT_DIR    || rn.output_dir          || '.evyasys/releases',
     namingConvention:  process.env.RELEASE_NAMING_CONV   || rn.naming_convention   || 'v{version}',
   };

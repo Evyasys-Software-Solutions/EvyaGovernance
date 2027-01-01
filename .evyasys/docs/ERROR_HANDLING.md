@@ -74,6 +74,7 @@ These are intentionally descriptive and tell the user exactly what to do.
 |---|---|---|
 | `[evyasys:dry-run]` | Any external call skipped in dry-run mode | `[evyasys:dry-run] devops:create-story args={...}` |
 | `[evyasys:error]` | Any caught exception in `runIntegration()` | `[evyasys:error] devops:create-story failed: ...` |
+| `[evyasys:pdf]` | Project or shipped release fonts are there but not usable, so the PDF moves on to the next choice: project fonts, then the shipped IBM Plex Sans, then Helvetica (`scripts/lib/pdf-generator.js:78`) | `[evyasys:pdf] Project fonts not usable: ...` |
 
 **Rule**: Never use `console.log()` without one of these prefixes in production code paths. Debug logging must be removed before merging.
 
@@ -124,3 +125,4 @@ Python scripts called as subprocesses must:
 - Never print non-JSON to `stdout` (would break the Node.js subprocess parser)
 
 The repo scanner is called with `subprocess.check_output()` + `stderr=subprocess.DEVNULL` in the AI agent context. If it fails, the agent falls back to manual exploration.
+

@@ -36,6 +36,12 @@
 | `pdfkit` | `scripts/lib/pdf-generator.js` via `scripts/lib/ensure-package.js` | PDF generation for `/evyasys:Qa release` |
 | `nodemailer` | `scripts/integrations/email.js` | SMTP email notifications |
 
+### Bundled assets
+
+| Asset | Used by | Purpose |
+|---|---|---|
+| IBM Plex Sans (`IBMPlexSans-Regular.woff`, `IBMPlexSans-Bold.woff`, `IBMPlexSans-Italic.woff`) in `assets/fonts/ibm-plex-sans/` | `scripts/lib/pdf-generator.js` | Release PDF fonts when the project's `.evyasys/release-fonts/` files are not usable; pdfkit's Helvetica is the last resort |
+
 ## PM Tool Integrations
 
 | Tool | API | Auth method | File |
@@ -77,6 +83,7 @@
 | Field | Value |
 |---|---|
 | Plugin name | evyasys |
-| Current version | 0.2.0 |
+| Current version | 4.6.1 |
 | Min Node.js | 16.0.0 |
 | License | MIT |
+
