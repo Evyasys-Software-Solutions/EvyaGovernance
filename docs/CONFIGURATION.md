@@ -179,7 +179,7 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 |---|---|---|---|---|---|
 | **Company or project name** | The name on the first page and at the bottom of each page. | /evyasys:Qa release (PDF). | The name your customers know. | The project name is used, else "Evyasys". | `release_notes.company_name` |
 | **Logo** | A picture (PNG or JPEG) in this project. | /evyasys:Qa release (PDF, first page). | Your logo, when the document goes to customers. | The document has no logo. | `release_notes.logo_path` |
-| **Colour** | The colour of the headings. | /evyasys:Qa release (PDF). | Your company's colour. | A blue (#0078d4) is used. | `release_notes.brand_color` |
+| **Colour** | The colour of the headings. | /evyasys:Qa release (PDF). | Your company's colour. | Black (#000000) is used. | `release_notes.brand_color` |
 | **Folder** | Where the documents are saved. | /evyasys:Qa release. | The suggested folder. | .evyasys/releases/ is used. | `release_notes.output_dir` |
 | **How releases are named** | The name of each release. | /evyasys:Qa release. | v1.2.0 for a product, Sprint-15 for sprints, the date when you publish all the time. | v1.2.0 is used. | `release_notes.naming_convention` |
 
@@ -196,6 +196,18 @@ Artefact names are fixed: `<StoryID>_<Artefact>.md`. The complete tree is below.
 | **Project name** | The name of the project in messages and documents. | Messages to the team, release documents. | The name your team uses. | The name of the folder, or none, is shown. | `name` |
 | **Story defaults** | The letters story numbers start with, how many points the team does in a sprint, and the allowed points. | Read as background by Qa release; no command enforces them. | Leave them out. | Story numbers start with EVYA. | `story.id_prefix`, `story.velocity`, `story.point_scale` |
 | **Names of the item types** | What your Azure DevOps process calls an epic, a story and a task. | Plan, when it creates items in Azure DevOps. | Change "story" to "Product Backlog Item" when your project uses Scrum. | Epic, User Story and Task are used. | `work_item_types.epic`, `work_item_types.story`, `work_item_types.task` |
+
+### Fonts and colour of the release PDF
+
+The PDF of `/evyasys:Qa release` uses IBM Plex Sans, which ships with Evyasys, and the brand colour `#000000` (black) (change it with `release_notes.brand_color`).
+
+To use your own copies of the font, for example another version, put all three files in `.evyasys/release-fonts/`:
+
+- `IBMPlexSans-Regular.woff`
+- `IBMPlexSans-Bold.woff`
+- `IBMPlexSans-Italic.woff`
+
+When one of your files is missing, damaged or cannot be used, the whole PDF uses the shipped font. Keep the licence of your files with them.
 
 ## Command-line tools (for CI and power users)
 

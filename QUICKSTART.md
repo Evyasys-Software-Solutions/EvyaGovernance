@@ -177,7 +177,7 @@ Configure branding in `.evyasys/project.yaml` under `release_notes:` — or let 
 |---|---|---|
 | `company_name` | PDF header + footer text | project name |
 | `logo_path` | Company logo on cover page (PNG/JPEG) | none |
-| `brand_color` | Header/cover band color (hex) | `#0078d4` |
+| `brand_color` | Header/cover band color (hex) | `#000000` |
 | `output_dir` | Where PDFs are saved | `.evyasys/releases/` |
 | `naming_convention` | `v{version}` / `Sprint-{N}` / `{date}` | `v{version}` |
 

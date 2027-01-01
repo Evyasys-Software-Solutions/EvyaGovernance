@@ -2,7 +2,7 @@
  * PDF generator for Evyasys release notes.
  *
  * Requires pdfkit: npm install pdfkit
- * (pure Node.js — no browser, no external font deps)
+ * (pure Node.js — no browser; the fonts are the project's own or the ones in assets/fonts)
  *
  * Entry point:
  *   const pdf = require('./pdf-generator');
@@ -21,7 +21,8 @@ const CW      = A4_W - MARGIN * 2;   // 495.28 pt usable width
 const HDR_H   = 38;                   // running header height (non-cover pages)
 const FTR_H   = 28;                   // footer height
 
-const C_BRAND_DEF = '#0078d4';
+const EVYASYS_URL = 'https://evyasys.com/';
+const C_BRAND_DEF = '#000000';
 const C_DARK      = '#1a1a2e';
 const C_BODY      = '#333333';
 const C_MUTED     = '#666666';
@@ -29,15 +30,92 @@ const C_LINE      = '#e0e0e0';
 const C_PASS      = '#16a34a';
 const C_FAIL      = '#dc2626';
 const C_NA        = '#6b7280';
-const C_CARD_BG   = '#f0f7ff';
-const C_TBL_HDR   = '#e8f0fe';
+const C_CARD_BG   = '#f5f5f5';
+const C_TBL_HDR   = '#ededed';
 const C_WHITE     = '#ffffff';
+const FTR_LINE_H  = 12;            // one footer line at size 8, in Helvetica or the project font
+const COVER_NAME_H  = 54;   // three lines of the company name, clear of the release name below
+
+// Release fonts: the project's own files, else the IBM Plex Sans shipped with the plugin; all three from one folder.
+const PROJECT_FONT_DIR = path.join('.evyasys', 'release-fonts');
+const SHIPPED_FONT_DIR = path.join(__dirname, '..', '..', 'assets', 'fonts', 'ibm-plex-sans');
+const RELEASE_FONTS    = [
+  { replaces: 'Helvetica',         name: 'Release-Regular', file: 'IBMPlexSans-Regular.woff' },
+  { replaces: 'Helvetica-Bold',    name: 'Release-Bold',    file: 'IBMPlexSans-Bold.woff' },
+  { replaces: 'Helvetica-Oblique', name: 'Release-Italic',  file: 'IBMPlexSans-Italic.woff' },
+];
+const FONT_SAMPLE = 'AaBbGgQq 0123456789 .,:;#()/ · — • ✓ …';
 
 // ── pdfkit loader (auto-installs if missing) ──────────────────────────────────
 const { ensurePackage } = require('./ensure-package');
 
 function getPDFDocument(log) {
   return ensurePackage('pdfkit', log);
+}
+
+// ── Release fonts ──────────────────────────────────────────────────────────────
+// pdfkit reads a font at first use and embeds it at end(), so a damaged file is
+// only found by producing a throwaway document with all three.
+function useFonts(doc, PDFDocument, source, log) {
+  const fonts = RELEASE_FONTS.map(f => ({ ...f, path: path.join(source.dir, f.file) }));
+  if (!fonts.every(f => fs.existsSync(f.path))) return false;
+  try {
+    const probe = new PDFDocument();
+    for (const f of fonts) probe.registerFont(f.name, f.path).font(f.name).text(FONT_SAMPLE);
+    probe.end();
+  } catch (e) {
+    warnFontFallback(log, source, e);
+    return false;
+  }
+  doc.evyaFonts = {};
+  for (const f of fonts) {
+    doc.registerFont(f.name, f.path);
+    doc.evyaFonts[f.replaces] = f.name;
+  }
+  return true;
+}
+
+function warnFontFallback(log, source, error, problem = 'not usable') {
+  const warn = typeof log === 'function' ? log : console.warn;
+  warn(`[evyasys:pdf] ${source.label} fonts ${problem}: ${error.message}`);
+}
+
+/**
+ * The finished document in the first fonts that can draw it: the project's, the shipped ones, then pdfkit's Helvetica.
+ * The probe reads only a sample of characters, so damage elsewhere in a font shows up while drawing.
+ */
+function drawInBestFonts({ PDFDocument, newDocument, draw, repoRoot, log }) {
+  const sources = [
+    { label: 'Project', dir: path.resolve(repoRoot, PROJECT_FONT_DIR) },
+    { label: 'Shipped', dir: SHIPPED_FONT_DIR },
+  ];
+  for (const source of sources) {
+    const doc = newDocument();
+    if (!useFonts(doc, PDFDocument, source, log)) continue;
+    try {
+      draw(doc);
+      return doc;
+    } catch (e) {
+      warnFontFallback(log, source, e, 'drawing with them failed');
+    }
+  }
+  const doc = newDocument();
+  draw(doc);
+  return doc;
+}
+
+// ── Release names ──────────────────────────────────────────────────────────────
+/**
+ * Name, date and file base of a release. The data comes from the agent, so only a plain YYYY-MM-DD date is taken:
+ * anything else could carry a path into the file name.
+ */
+function releaseNames(data) {
+  const releaseName = data.releaseName || 'Release Notes';
+  const date        = typeof data.releaseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.releaseDate)
+    ? data.releaseDate
+    : new Date().toISOString().split('T')[0];
+  const safeName    = releaseName.replace(/[^a-zA-Z0-9._\- ]/g, '_').replace(/\s+/g, '_');
+  return { releaseName, date, base: `${safeName}_${date}` };
 }
 
 // ── Low-level drawing helpers ──────────────────────────────────────────────────
@@ -52,13 +130,26 @@ function hLine(doc, y, x0 = MARGIN, x1 = A4_W - MARGIN, color = C_LINE, width = 
 
 function textAt(doc, str, x, y, opts = {}) {
   if (!str) return;
+  if (!opts.belowMargin) { drawTextAt(doc, str, x, y, opts); return; }
+  // pdfkit starts a new page for text below the bottom margin, so lift it for footer texts only.
+  const margins = doc.page.margins;
+  const { bottom } = margins;
+  margins.bottom = 0;
+  drawTextAt(doc, str, x, y, opts);
+  margins.bottom = bottom;
+}
+
+function drawTextAt(doc, str, x, y, opts) {
+  const font = opts.font || 'Helvetica';
   doc.save()
-    .font(opts.font || 'Helvetica')
+    .font((doc.evyaFonts || {})[font] || font)
     .fontSize(opts.size || 10)
     .fillColor(opts.color || C_BODY)
     .text(String(str), x, y, {
       width:    opts.width  || CW,
       align:    opts.align  || 'left',
+      // A joined "fi" or "fl" is copied out of the PDF with a letter missing.
+      features: { liga: false },
       lineGap:  opts.lineGap || 2,
       ...opts.extra,
     })
@@ -71,7 +162,7 @@ function drawRunningHeader(doc, releaseName, brandColor) {
   textAt(doc, releaseName, MARGIN, 12,
     { font: 'Helvetica-Bold', size: 11, color: C_WHITE, width: CW * 0.65 });
   textAt(doc, 'Evyasys · Release Notes', A4_W - MARGIN - 160, 14,
-    { font: 'Helvetica', size: 9, color: 'rgba(255,255,255,0.7)', width: 150, align: 'right' });
+    { font: 'Helvetica', size: 9, color: C_WHITE, width: 150, align: 'right' });
   // Reset cursor to below header
   doc.y = HDR_H + 16;
 }
@@ -81,9 +172,10 @@ function drawFooter(doc, pageNum, totalPages, companyName, brandColor) {
   const y = A4_H - FTR_H;
   hLine(doc, y, MARGIN, A4_W - MARGIN, C_LINE, 0.5);
   textAt(doc, `Prepared by Evyasys · ${companyName}`, MARGIN, y + 7,
-    { font: 'Helvetica', size: 8, color: C_MUTED, width: CW * 0.55 });
+    { font: 'Helvetica', size: 8, color: C_MUTED, width: CW * 0.55, belowMargin: true,
+      extra: { height: FTR_LINE_H, ellipsis: true } });
   textAt(doc, `Page ${pageNum} of ${totalPages}`, MARGIN, y + 7,
-    { font: 'Helvetica', size: 8, color: C_MUTED, width: CW, align: 'right' });
+    { font: 'Helvetica', size: 8, color: C_MUTED, width: CW, align: 'right', belowMargin: true });
 }
 
 // ── Section header (full-width color bar with white title) ─────────────────────
@@ -123,18 +215,19 @@ function drawCoverPage(doc, data, brandColor, companyName, cfg) {
   fillRect(doc, 0, 0, A4_W, 340, brandColor);
 
   // Logo (optional)
+  let nameLeft = MARGIN;
   if (cfg.releaseNotes && cfg.releaseNotes.logoPath) {
     const abs = path.isAbsolute(cfg.releaseNotes.logoPath)
       ? cfg.releaseNotes.logoPath
       : path.join(cfg.repoRoot, cfg.releaseNotes.logoPath);
     if (fs.existsSync(abs)) {
-      try { doc.image(abs, MARGIN, 36, { fit: [72, 72] }); } catch (_) { /* skip */ }
+      try { doc.image(abs, MARGIN, 36, { fit: [72, 72] }); nameLeft = MARGIN + 84; } catch (_) { /* skip */ }
     }
   }
 
   // Company name (top-right)
-  textAt(doc, companyName, A4_W - MARGIN - 180, 52,
-    { font: 'Helvetica', size: 12, color: 'rgba(255,255,255,0.7)', width: 170, align: 'right' });
+  textAt(doc, companyName, nameLeft, 52,
+    { font: 'Helvetica', size: 12, color: C_WHITE, width: MARGIN + CW - 10 - nameLeft, align: 'right', extra: { height: COVER_NAME_H, ellipsis: true } });
 
   // Release name (large centred)
   textAt(doc, data.releaseName || 'Release Notes', MARGIN, 118,
@@ -143,12 +236,12 @@ function drawCoverPage(doc, data, brandColor, companyName, cfg) {
   // Version
   if (data.version) {
     textAt(doc, `Version ${data.version}`, MARGIN, 172,
-      { font: 'Helvetica', size: 15, color: 'rgba(255,255,255,0.82)', width: CW, align: 'center' });
+      { font: 'Helvetica', size: 15, color: C_WHITE, width: CW, align: 'center' });
   }
 
   // Date
-  textAt(doc, data.releaseDate || new Date().toISOString().split('T')[0], MARGIN, 204,
-    { font: 'Helvetica', size: 12, color: 'rgba(255,255,255,0.65)', width: CW, align: 'center' });
+  textAt(doc, releaseNames(data).date, MARGIN, 204,
+    { font: 'Helvetica', size: 12, color: C_WHITE, width: CW, align: 'center' });
 
   // Info card on white background
   fillRect(doc, MARGIN, 276, CW, 160, C_WHITE);
@@ -172,7 +265,7 @@ function drawCoverPage(doc, data, brandColor, companyName, cfg) {
   // Bottom band
   fillRect(doc, 0, A4_H - 44, A4_W, 44, brandColor);
   textAt(doc, 'Generated by Evyasys · EvyaGovernance', MARGIN, A4_H - 27,
-    { font: 'Helvetica', size: 8, color: 'rgba(255,255,255,0.65)', width: CW, align: 'center' });
+    { font: 'Helvetica', size: 8, color: C_WHITE, width: CW, align: 'center', belowMargin: true, extra: { link: EVYASYS_URL } });
 }
 
 // ── Table of Contents page ─────────────────────────────────────────────────────
@@ -335,16 +428,13 @@ async function generate(cfg, data, log) {
   const brandColor  = rn.brandColor  || C_BRAND_DEF;
   const companyName = rn.companyName || cfg.project.name || 'Evyasys';
   const outputDir   = path.resolve(cfg.repoRoot, rn.outputDir || '.evyasys/releases');
-  const releaseName = data.releaseName || 'Release Notes';
+  const { releaseName, base } = releaseNames(data);
 
   fs.mkdirSync(outputDir, { recursive: true });
 
-  const safeName = releaseName.replace(/[^a-zA-Z0-9._\- ]/g, '_').replace(/\s+/g, '_');
-  const date     = data.releaseDate || new Date().toISOString().split('T')[0];
-  const fileName = `${safeName}_${date}.pdf`;
-  const filePath = path.join(outputDir, fileName);
+  const filePath = path.join(outputDir, `${base}.pdf`);
 
-  const doc = new PDFDocument({
+  const newDocument = () => new PDFDocument({
     size:    'A4',
     margins: { top: HDR_H + 8, bottom: FTR_H + 8, left: MARGIN, right: MARGIN },
     bufferPages: true,
@@ -356,9 +446,22 @@ async function generate(cfg, data, log) {
     },
   });
 
+  const look = { brandColor, companyName, releaseName };
+  const draw = doc => drawDocument(doc, cfg, data, look);
+  const doc  = drawInBestFonts({ PDFDocument, newDocument, draw, repoRoot: cfg.repoRoot, log });
+
+  // Opened only now, so a failed attempt never leaves a partial file behind.
   const stream = fs.createWriteStream(filePath);
   doc.pipe(stream);
 
+  return new Promise((resolve, reject) => {
+    stream.on('finish', () => resolve(filePath));
+    stream.on('error', reject);
+  });
+}
+
+// ── All pages of one release document; ends the document ──────────────────────
+function drawDocument(doc, cfg, data, { brandColor, companyName, releaseName }) {
   // ── 1. Cover page ────────────────────────────────────────────────────────────
   drawCoverPage(doc, data, brandColor, companyName, cfg);
 
@@ -438,11 +541,6 @@ async function generate(cfg, data, log) {
 
   doc.flushPages();
   doc.end();
-
-  return new Promise((resolve, reject) => {
-    stream.on('finish', () => resolve(filePath));
-    stream.on('error', reject);
-  });
 }
 
-module.exports = { generate };
+module.exports = { generate, releaseNames };

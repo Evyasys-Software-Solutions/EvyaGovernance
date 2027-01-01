@@ -10,6 +10,29 @@ Versioning: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [4.6.1] - 2026-12-30
+
+> **Nothing is required.**
+
+- **Release PDF:** all text on the coloured bands is white.
+- **Release PDF:** the cover footer and page footers no longer add blank or stray pages. A very long company name is cut to one line in the page footer.
+- **New:** the release PDF uses IBM Plex Sans, shipped with Evyasys (SIL Open Font License, `assets/fonts/ibm-plex-sans/`). Your own three `.woff` files in `.evyasys/release-fonts/` take priority. A damaged font file never stops the document.
+
+---
+
+### Changed
+
+- **Release PDF:** the cover footer links to `https://evyasys.com/`.
+- **Release PDF colour:** black (`#000000`) is the default, with neutral grey panels. `release_notes.brand_color` still sets your own.
+- Words with "fi" or "fl" in the release PDF can now be searched and copied.
+
+### Fixed
+
+- A release date that is not plain `YYYY-MM-DD` is replaced with today's date, so it can no longer carry a path into the release file names.
+- The release, epic, story and task emails show titles and notes as text; they can no longer insert links or images of their own.
+- Without a release name, the reported PDF path now matches the file written.
+- A long company name on the cover stays above the release name and beside the logo, in at most three lines.
+
 ## [4.6.0] - 2026-12-29
 
 > **Nothing is required.** Projects without documents see no difference. If your documents may already be out of date, run `/evyasys:Docs --update` once: from then on changes are followed.
@@ -159,6 +182,11 @@ Hooks now run (fixes [#1](https://github.com/Evyasys-Software-Solutions/EvyaGove
 - **Azure DevOps ids are strict:** `setState` refuses an Evyasys id instead of turning it into a stranger's work item number. States are read from the work item's type ("In Progress" → Active / Committed / Doing; "Ready for QA" → Resolved or In Progress when the process has no such state).
 - The **git guard** also blocks aliases, Windows `git.exe` paths, wrapper commands (`env`, `timeout`, `nice`), `bash -xc`, `iex`, `push origin @` and the other spellings of a blocked operation; a broken policy file refuses push instead of switching rules off.
 - The README is now short; detail lives in `docs/` (getting started, commands, configuration, troubleshooting).
+
+### Changed
+
+- **Release PDF colour:** black (`#000000`) is the default, with neutral grey panels. `release_notes.brand_color` still sets your own.
+- Words with "fi" or "fl" in the release PDF can now be searched and copied.
 
 ### Fixed
 - Build, Qa, Docs and Plan output is persisted (#1). Qa bug approvals are asked with the gate, before any state change, and a replay never duplicates run history, remarks or defect files.
@@ -371,6 +399,11 @@ re-derived from recorded evidence. **Breaking: `/evyasys:Deliver` is removed** (
   batch load with `CONTEXT.md`, idempotency guards, architecture reference scan + brainstorm gate, independent reviewer, verifier
   fact-check, docs-to-update queue, traceability, `CONTEXT.md` refresh, epic batching, opt-in `--commit`. Artefact names and
   locations are unchanged, so `StartQa` / `FinishQa` and in-flight stories keep working.
+
+### Changed
+
+- **Release PDF colour:** black (`#000000`) is the default, with neutral grey panels. `release_notes.brand_color` still sets your own.
+- Words with "fi" or "fl" in the release PDF can now be searched and copied.
 
 ### Fixed
 - Deliver passed an unmapped story's Evyasys ID to the PM tool, which strips it to digits and could update an unrelated work item;
@@ -588,6 +621,11 @@ sessions, and a full 20-point health check.
 Deliver command hardening — a critical review of v1.4.0 surfaced 5 Critical and 5 Important
 issues. All Critical + top Important fixed before rollout.
 
+### Changed
+
+- **Release PDF colour:** black (`#000000`) is the default, with neutral grey panels. `release_notes.brand_color` still sets your own.
+- Words with "fi" or "fl" in the release PDF can now be searched and copied.
+
 ### Fixed
 - **`skills/evyasys-deliver/hooks.js`** — `parseArtefactBlocks` now treats the delimiter
   `EVYADELIVER: EVYA-XXXX` as authoritative and validates the JSON body's `storyId` matches.
@@ -719,6 +757,11 @@ Team-readiness hardening pass — audit found several friction points and one au
   decryption if the credentials file is modified out-of-band. New format: `v2:<iv>:<tag>:<ciphertext>`.
   Legacy CBC format (from ≤ v1.3.0) is still decrypted transparently for backwards compatibility,
   so no user action needed on existing credentials — the next Setup re-save writes v2.
+
+### Changed
+
+- **Release PDF colour:** black (`#000000`) is the default, with neutral grey panels. `release_notes.brand_color` still sets your own.
+- Words with "fi" or "fl" in the release PDF can now be searched and copied.
 
 ### Fixed
 - **`scripts/lib/ensure-compress.js`** — `ensureCompress()` now verifies `isMcpRegistered()`
@@ -922,6 +965,11 @@ Team-readiness hardening pass — audit found several friction points and one au
 - README Troubleshooting table: added row for stale `.ai/` folder shadowing issue with
   fix command (`rm -rf .ai` / `Remove-Item -Recurse .ai`).
 - Command count in README updated to 12 (added Update and Repair).
+
+### Changed
+
+- **Release PDF colour:** black (`#000000`) is the default, with neutral grey panels. `release_notes.brand_color` still sets your own.
+- Words with "fi" or "fl" in the release PDF can now be searched and copied.
 
 ### Fixed
 - Update hook no longer imports unused `getCompressState` — dead import removed.

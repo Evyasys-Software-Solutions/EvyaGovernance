@@ -93,7 +93,7 @@ async function ensureMyToolCreds(cfg) {
 ```js
 if (tool === 'mychannel') {
   const mc = require('../integrations/my-channel');
-  return mc.send({ event, storyId, ...extras });
+  return mc.send(cfg, { event, storyId, ...extras });
 }
 ```
 
@@ -183,3 +183,4 @@ decrypt(encoded)                       → string
 | Parallel Python/JS Teams implementations | `teams_webhook.py` and `teams_webhook.js` | Same divergence risk as ADO | High |
 | Missing `evyaflow.json` runtime update | `evyaflow.json → story_id_counter` | Counter is initialised to 1001 but hooks.js scans the board folder to find the actual next ID rather than reading/updating this counter. The counter field is misleading. | Medium |
 | `azure_devops.js` uses snake_case filename | `scripts/integrations/azure_devops.js` | Inconsistent with kebab-case convention for new JS files | Low |
+

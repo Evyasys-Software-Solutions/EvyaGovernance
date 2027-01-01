@@ -66,10 +66,10 @@ function wrapEmail(meta, bodyHtml) {
 function buildEpicsHtml(meta, epics) {
   const rows = epics.map(e => `
     <tr>
-      <td style="${TD}">${e.epicId}</td>
-      <td style="${TD}">${e.title}</td>
+      <td style="${TD}">${escapeHtml(e.epicId)}</td>
+      <td style="${TD}">${escapeHtml(e.title)}</td>
       <td style="${TD}">${e.status === 'New' ? '🆕 New' : '✓ Existing'}</td>
-      <td style="${TD}">${e.pmId ? '#' + e.pmId : '—'}</td>
+      <td style="${TD}">${e.pmId ? '#' + escapeHtml(e.pmId) : '—'}</td>
     </tr>`).join('');
   const tableHtml = `
     <table style="border-collapse:collapse;width:100%">
@@ -80,16 +80,16 @@ function buildEpicsHtml(meta, epics) {
 }
 
 function buildStoriesBatchHtml(meta, stories, projectName) {
-  const header   = projectName ? `<p style="margin:0 0 12px;font-size:15px">Project: <strong>${projectName}</strong></p>` : '';
+  const header   = projectName ? `<p style="margin:0 0 12px;font-size:15px">Project: <strong>${escapeHtml(projectName)}</strong></p>` : '';
   const rows = stories.map(s => {
     const icon = s.status === 'synced' ? '✅' : s.status === 'sync-failed' ? '⚠️' : '💾';
     return `
     <tr>
-      <td style="${TD}">${s.storyId}</td>
-      <td style="${TD}">${s.title}</td>
-      <td style="${TD}">${s.epicId || '—'}</td>
-      <td style="${TD};text-align:center">${s.points || '?'}</td>
-      <td style="${TD}">${s.pmId ? '#' + s.pmId : '—'}</td>
+      <td style="${TD}">${escapeHtml(s.storyId)}</td>
+      <td style="${TD}">${escapeHtml(s.title)}</td>
+      <td style="${TD}">${escapeHtml(s.epicId || '—')}</td>
+      <td style="${TD};text-align:center">${escapeHtml(s.points || '?')}</td>
+      <td style="${TD}">${s.pmId ? '#' + escapeHtml(s.pmId) : '—'}</td>
       <td style="${TD};text-align:center">${icon}</td>
     </tr>`;
   }).join('');
@@ -106,24 +106,24 @@ function buildStoriesBatchHtml(meta, stories, projectName) {
 
 function buildSubtasksBatchHtml(meta, stories, sharedTasks, crossStoryFlags, projectName) {
   const totalTasks = stories.reduce((n, s) => n + (s.taskCount || 0), 0);
-  const header     = projectName ? `<p style="margin:0 0 12px;font-size:15px">Project: <strong>${projectName}</strong></p>` : '';
+  const header     = projectName ? `<p style="margin:0 0 12px;font-size:15px">Project: <strong>${escapeHtml(projectName)}</strong></p>` : '';
   const rows       = stories.map(s => {
     const icon    = s.status === 'synced' ? '✅' : s.status === 'sync-failed' ? '⚠️' : '💾';
     const pmStr   = s.pmIds && s.pmIds.length > 0 ? s.pmIds.map(id => '#' + id).join(', ') : '—';
     return `
     <tr>
-      <td style="${TD}">${s.storyId}</td>
-      <td style="${TD}">${s.title || '—'}</td>
-      <td style="${TD}">${s.epicId || '—'}</td>
+      <td style="${TD}">${escapeHtml(s.storyId)}</td>
+      <td style="${TD}">${escapeHtml(s.title || '—')}</td>
+      <td style="${TD}">${escapeHtml(s.epicId || '—')}</td>
       <td style="${TD};text-align:center">${s.taskCount || 0}</td>
-      <td style="${TD}">${pmStr}</td>
+      <td style="${TD}">${escapeHtml(pmStr)}</td>
       <td style="${TD};text-align:center">${icon}</td>
     </tr>`;
   }).join('');
 
   let crossFlagsHtml = '';
   if (crossStoryFlags && crossStoryFlags.length > 0) {
-    const items = crossStoryFlags.map(f => `<li style="margin:4px 0;font-size:13px">${f}</li>`).join('');
+    const items = crossStoryFlags.map(f => `<li style="margin:4px 0;font-size:13px">${escapeHtml(f)}</li>`).join('');
     crossFlagsHtml = `
     <p style="margin:16px 0 6px;font-size:13px;font-weight:600">Cross-Story Notes</p>
     <ul style="margin:0;padding-left:20px">${items}</ul>`;
@@ -164,13 +164,13 @@ function buildReleaseGeneratedHtml(meta, { storyId, version, executiveSummary, e
   const storiesHtml = (epicGroups || []).map(eg => {
     const rows = (eg.stories || []).map(s => `
       <tr>
-        <td style="${TD};white-space:nowrap">${s.id}</td>
-        <td style="${TD}">${s.title || ''}</td>
-        <td style="${TD}">${s.summary || ''}</td>
-        <td style="${TD};white-space:nowrap">${s.testOutcome || ''}</td>
+        <td style="${TD};white-space:nowrap">${escapeHtml(s.id)}</td>
+        <td style="${TD}">${escapeHtml(s.title || '')}</td>
+        <td style="${TD}">${escapeHtml(s.summary || '')}</td>
+        <td style="${TD};white-space:nowrap">${escapeHtml(s.testOutcome || '')}</td>
       </tr>`).join('');
     return `
-      <p style="margin:14px 0 4px;font-size:13px;font-weight:600">📦 ${eg.epicTitle || eg.epicId || 'Stories'}</p>
+      <p style="margin:14px 0 4px;font-size:13px;font-weight:600">📦 ${escapeHtml(eg.epicTitle || eg.epicId || 'Stories')}</p>
       <table style="border-collapse:collapse;width:100%">
         <thead><tr>
           <th style="${TH}">ID</th><th style="${TH}">Title</th>
@@ -182,12 +182,12 @@ function buildReleaseGeneratedHtml(meta, { storyId, version, executiveSummary, e
 
   const issuesHtml = (knownIssues || []).length > 0
     ? `<p style="margin:14px 0 4px;font-size:13px;font-weight:600">⚠️ Known Issues</p>` +
-      (knownIssues || []).map(i => `<p style="margin:2px 0 2px 8px;font-size:13px">• ${i}</p>`).join('')
+      (knownIssues || []).map(i => `<p style="margin:2px 0 2px 8px;font-size:13px">• ${escapeHtml(i)}</p>`).join('')
     : '';
 
   const bodyHtml = `
-    <p style="margin:0 0 6px;font-size:15px"><strong>${storyId}</strong>${version ? `<span style="margin-left:8px;font-size:12px;color:#666">v${version}</span>` : ''}</p>
-    ${executiveSummary ? `<p style="margin:0 0 12px;font-size:13px;color:#444;font-style:italic">${executiveSummary}</p>` : ''}
+    <p style="margin:0 0 6px;font-size:15px"><strong>${escapeHtml(storyId)}</strong>${version ? `<span style="margin-left:8px;font-size:12px;color:#666">v${escapeHtml(version)}</span>` : ''}</p>
+    ${executiveSummary ? `<p style="margin:0 0 12px;font-size:13px;color:#444;font-style:italic">${escapeHtml(executiveSummary)}</p>` : ''}
     <p style="margin:10px 0 4px;font-size:13px;font-weight:600">🔍 Quality Gates</p>
     ${gatesHtml}
     ${storiesHtml}

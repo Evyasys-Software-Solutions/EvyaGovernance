@@ -176,7 +176,7 @@ teams:
 release_notes:                # Optional — for Qa release
   company_name: "Acme Corp"
   logo_path: "assets/logo.png"
-  brand_color: "#0078d4"
+  brand_color: "#000000"
   output_dir: ".evyasys/releases/"
   naming_convention: "v{version}"
 ```

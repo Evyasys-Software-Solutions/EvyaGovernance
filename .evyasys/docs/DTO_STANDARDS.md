@@ -128,13 +128,47 @@ Parsed by: `scripts/lib/qa-release.js`.
 ```
 <!-- EVYARELEASE
 {
-  "version": "v1.3.0",
-  "date": "2026-06-17",
-  "stories": ["EVYA-1042", "EVYA-1043"],
-  "markdownContent": "# Release v1.3.0\n..."
+  "releaseName": "Release v1.2.0",
+  "version": "1.2.0",
+  "releaseDate": "YYYY-MM-DD",
+  "preparedBy": "QA Team",
+  "storyIds": ["EVYA-1042", "EVYA-1043"],
+  "storyCount": 2,
+  "totalSP": 13,
+  "epicGroups": [
+    {
+      "epicId": "EP-001",
+      "epicTitle": "Customer Portal",
+      "stories": [
+        {
+          "id": "EVYA-1042",
+          "title": "User Login Enhancement",
+          "summary": "Users can now log in via SSO — one click replaces the password flow",
+          "storyPoints": 5,
+          "pmId": "12345",
+          "testOutcome": "All 8 TCs ✅"
+        }
+      ]
+    }
+  ],
+  "executiveSummary": "1–2 sentence tagline here.",
+  "qualityGates": {
+    "security": "PASS",
+    "performance": "N/A",
+    "accessibility": "PASS",
+    "dataIntegrity": "N/A"
+  },
+  "knownIssues": [],
+  "deploymentNotes": "No deployment steps required.",
+  "rollback": "N/A — no rollback required."
 }
 -->
 ```
+
+**Rules**:
+- `releaseDate` is used only when it is a plain `YYYY-MM-DD` string; anything else, or no value, becomes today's date (`scripts/lib/pdf-generator.js:114`).
+- A missing `releaseName` becomes `Release Notes` (`scripts/lib/pdf-generator.js:113`).
+- The release files are named `{name}_{date}`: characters in the name other than letters, digits, `.`, `_`, `-` and space become `_`, and so do spaces (`scripts/lib/pdf-generator.js:117`). The PDF generator and `scripts/lib/qa-release.js:41` share this naming.
 
 ---
 
@@ -182,3 +216,4 @@ Stripped content:
 - The `## Confirmation` section and all content after it
 
 The local `.md` file is never modified.
+

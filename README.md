@@ -3,7 +3,7 @@
 **Plan, design, build, test and release software with AI, from the first idea to sign-off, inside [Claude Code](https://docs.anthropic.com/en/docs/claude-code).**
 It's an open-source plugin that connects Claude Code to **Azure DevOps, Jira, GitHub Projects, Microsoft Teams, Slack, WhatsApp and Email**. Nothing leaves your machine without your approval.
 
-[![Version](https://img.shields.io/badge/version-4.6.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.6.1-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.anthropic.com/en/docs/claude-code)
 [![Commands](https://img.shields.io/badge/slash%20commands-11-orange)](#the-commands)

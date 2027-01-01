@@ -78,7 +78,9 @@ These state names are the Evyasys canonical values. Each PM adapter maps them to
 
 Valid event names that can be passed to `notify.send(cfg, { event, ... })`:
 
-`story-created` | `epics-created` | `stories-batch-created` | `subtasks-created` | `subtasks-batch-created` | `dev-kickoff` | `review-passed` | `review-no-go` | `dev-finished` | `qa-started` | `qa-finished` | `bug-found` | `release-generated`
+`story-created` | `epics-created` | `stories-batch-created` | `subtasks-created` | `subtasks-batch-created` | `design-final` | `dev-kickoff` | `review-passed` | `review-no-go` | `dev-finished` | `qa-started` | `qa-finished` | `bug-found` | `release-generated` | `pr-raised` | `pr-blocked` | `pr-reviewed` | `pr-merged` | `released`
+
+`pr-merged` and `released` come from the server automation and are not sent by email, which needs a package a build server does not have (`scripts/lib/notify-adapter.js:11`).
 
 **Rule**: Never pass an undeclared event string to `notify.send()`. Add new events to the JSDoc comment in `notify-adapter.js` before using them.
 
@@ -121,3 +123,4 @@ The following hardcoded values were found in the codebase and should be extracte
 | `scripts/lib/config.js` | `0o600` file permission | `CredentialConst.FILE_PERMISSIONS` |
 | `scripts/lib/config.js` | `'587'` default SMTP port | `EmailConst.DEFAULT_SMTP_PORT` |
 | `evyaflow.json` | `1001` story ID start | Already configurable — but not enforced at runtime |
+

@@ -92,6 +92,7 @@ Implemented in `scripts/integrations/whatsapp.js`.
 **Port**: 587 (default, configurable via `EMAIL_SMTP_PORT`)
 **TLS**: STARTTLS on port 587
 **Auth**: SMTP username + password
+**Body**: HTML; text from the event data is HTML-escaped before it goes into a body (`escapeHtml`, `scripts/integrations/email.js:200`)
 
 Implemented in `scripts/integrations/email.js`.
 
@@ -114,3 +115,4 @@ All integration adapters must follow these rules to be routable by `pm-adapter.j
 There is currently no built-in retry or rate-limit handling in any adapter. This is a known gap.
 
 **Recommended addition**: wrap `adoFetch()`, JIRA, and GitHub API calls with exponential backoff on 429 (rate limited) and 503 (service unavailable) responses. Until implemented, `runIntegration()` will report the failure and continue processing remaining items.
+

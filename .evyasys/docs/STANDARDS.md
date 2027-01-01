@@ -89,8 +89,8 @@ Target convention is `kebab-case.js`. Existing `azure_devops.js` and `teams_webh
 | Test Plan | `{storyId}_TestPlan.md` | `EVYA-1042_TestPlan.md` |
 | Release Notes (story) | `{storyId}_ReleaseNotes.md` | `EVYA-1042_ReleaseNotes.md` |
 | Subtasks | `{storyId}_Subtasks.md` | `EVYA-1042_Subtasks.md` |
-| Release document | `Release_{version}_{YYYY-MM-DD}.md` | `Release_v1.2.0_2026-06-17.md` |
-| Release PDF | `Release_{version}_{YYYY-MM-DD}.pdf` | `Release_v1.2.0_2026-06-17.pdf` |
+| Release document | `{releaseName}_{YYYY-MM-DD}.md` | `Winter_Drop_2026-06-17.md` |
+| Release PDF | `{releaseName}_{YYYY-MM-DD}.pdf` | `Winter_Drop_2026-06-17.pdf` |
 | ADO ID map | `.ado-map.json` (fixed name, dot-prefixed) | `.ado-map.json` |
 
 ### Files — Config and memory
@@ -106,6 +106,7 @@ Target convention is `kebab-case.js`. Existing `azure_devops.js` and `teams_webh
 | Project modules | `.evyasys/memory/modules.md` | fixed |
 | Quality gate docs | `.evyasys/docs/{NAME}.md` | SCREAMING_SNAKE_CASE |
 | Quality gate docs (subdir) | `.evyasys/docs/fe/{NAME}.md` | SCREAMING_SNAKE_CASE |
+| Release PDF fonts (optional) | `.evyasys/release-fonts/` | fixed: `IBMPlexSans-Regular.woff`, `IBMPlexSans-Bold.woff`, `IBMPlexSans-Italic.woff`; all three or none |
 
 ---
 
@@ -844,3 +845,4 @@ for story in batch.stories:
 
 - Own-line comment: same indentation as the code it precedes; no blank line between the comment and the statement it describes
 - End-of-line comment: two spaces between the end of the statement and the comment delimiter, then one space before the comment text
+
