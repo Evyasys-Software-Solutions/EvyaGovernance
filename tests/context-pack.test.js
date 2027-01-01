@@ -199,6 +199,9 @@ test('review fixes: kb-standard flags in any order and empty files, imports that
   assert.equal(run(root, 'resolve', '--text', 'billing export', '--files', 'src/billing/a.js').status, 0, '--text before --files');
   assert.deepEqual(JSON.parse(run(root, 'survey', '--files', '').stdout), [], 'survey of nothing is nothing');
   assert.equal(run(root, 'affected').status, 1, 'affected still needs files');
+  const audited = run(root, 'audit');
+  assert.equal(audited.status, 0, audited.stderr);
+  assert.equal(JSON.parse(audited.stdout)[0].module, 'billing');
 
   put(root, 'src/a.js', "require('../../../etc/x');\nrequire('./b');\n");
   put(root, 'src/b.js', 'x');

@@ -304,6 +304,9 @@ function syncSources(repoRoot, moduleName, files) {
   return rel;
 }
 
+// Exported before the CLI runs: `audit` loads docs-model, which requires this file back.
+module.exports = { STANDARD_DOCS, SHARED_MODULE, docTypeOf, lintStandard, audit, affected, resolve, survey, suggestCode, takenCodes, syncSources };
+
 if (require.main === module) {
   const repoRoot = require('./config').resolveRepoRoot();
   const [command, ...args] = process.argv.slice(2);
@@ -320,5 +323,3 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-
-module.exports = { STANDARD_DOCS, SHARED_MODULE, docTypeOf, lintStandard, audit, affected, resolve, survey, suggestCode, takenCodes, syncSources };
